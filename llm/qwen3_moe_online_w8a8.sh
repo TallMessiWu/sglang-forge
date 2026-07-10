@@ -42,5 +42,4 @@ sglang serve \
     --tp 1 \
     --reasoning-parser qwen3 \
     --context-length 5000 \
-    --trust-remote-code \
-    --disable-cuda-graph
+    --trust-remote-code
