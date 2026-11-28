@@ -18,6 +18,7 @@ llm/.ais_bench_configs/
 /docs/learning/
 
 # Interpreter/tool caches.
+.venv/
 __pycache__/
 *.pyc
 .pytest_cache/
