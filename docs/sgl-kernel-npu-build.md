@@ -54,7 +54,7 @@ git -C sgl-kernel-npu/main branch --set-upstream-to=upstream/main main
 先看当前分支帮助，避免沿用旧命令：
 
 ```bash
-cd sgl-kernel-npu
+cd sgl-kernel-npu/<worktree>   # 例如 sgl-kernel-npu/main
 bash build.sh -h
 ```
 
@@ -97,14 +97,14 @@ python -m pytest \
   tests/python/sgl_kernel_npu/test_gemma_rmsnorm_provider.py \
   tests/python/sgl_kernel_npu/test_target_provider.py -q
 
-# 安装后稳定 API
-python -c "from sgl_kernel_npu.norm.gemma_rmsnorm import npu_gemma_rms_norm; print(npu_gemma_rms_norm)"
+# 从干净环境确认实际导入路径和安装的 provider 实现
+python -I -c "import inspect; from sgl_kernel_npu.norm.gemma_rmsnorm import npu_gemma_rms_norm as op; print(inspect.getfile(op)); print(inspect.getsource(op))"
 ```
 
 构建验收至少检查：
 
-1. 910 和 950 的 `build/lib/sgl_kernel_npu/norm/gemma_rmsnorm.py` 分别只包含目标 provider。
-2. wheel 内不含 `target_providers/` 目录，也没有另一个 target 的 provider；顶层 Python 包只能有 `sgl_kernel_npu`。历史 `find_namespace_packages` 曾漏排除 `build_tools`，检查实际发现的包及产物，不能只断言 setup.py 中出现了 exclude 字符串。
+1. 每次构建后，在 `python/sgl_kernel_npu/build/lib*/sgl_kernel_npu/norm/gemma_rmsnorm.py` 检查 staged 实现，与目标的 `target_providers/<target>/norm/gemma_rmsnorm.py` 对照。
+2. 选定上一步构建的具体 wheel，用 `unzip -Z1 "$wheel"` 检查清单，用 `unzip -p "$wheel" sgl_kernel_npu/norm/gemma_rmsnorm.py` 对照 staged 实现（`wheel` 取该产物路径）。顶层 Python 包应只有 `sgl_kernel_npu`，排除 `target_providers/` 和曾被意外打包的 `build_tools/`。
 3. 安装后的 `site-packages` 与 wheel 内容一致。
 4. 950 跑 ordinary/residual 数值测试与 Qwen3.5 e2e；910B/910C 跑 native provider smoke。
 

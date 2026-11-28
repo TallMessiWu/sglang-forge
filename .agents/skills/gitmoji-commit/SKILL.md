@@ -1,43 +1,25 @@
 ---
 name: gitmoji-commit
-description: Analyzes staged code changes and conversation context to generate a Gitmoji-compliant commit message in English, then commits it and pushes to the remote (a force-push needs confirmation).
+description: Review task-scoped changes, create an English Gitmoji commit, and publish it with a normal push when authorized.
 ---
 
-# Gitmoji Commit Skill
+# Gitmoji commits
 
-This Skill automates the Git commit process. You will analyze code changes and current conversation context (user instructions and your modifications) to generate a commit message following the [Gitmoji](https://gitmoji.dev/) specification.
+## Select the changes
 
-## Core Principles
-1.  **Always use ENGLISH** for the commit Subject and Body.
-2.  **COMMIT, THEN PUSH**: Execute the commit, then push to the current branch's remote. Do **not** stop at a local commit and hand the push over as a suggestion. The only push that needs confirmation is one that rewrites published history (`--force` / `--force-with-lease`).
-3.  **ALWAYS use Gitmoji CODE, NEVER raw emoji characters**: You MUST write `:sparkles:` — **NEVER** `✨`. Raw Unicode emoji characters are strictly forbidden in commit messages. This applies everywhere: the subject, body, and proposed message shown to the user.
-4.  **Formatting Standard**: `<emoji-code> <type>(<scope>): <subject>`
-    * **Emoji**: Always use the Gitmoji text code (e.g., `:sparkles:`, `:bug:`, `:recycle:`). Raw Unicode characters (e.g., `✨`, `🐛`, `♻️`) are **FORBIDDEN**.
-    * **Subject**: A concise English description, starting with an imperative verb (e.g., Add, Fix, Update), limited to 50 characters. This acts as the first `-m` title.
-    * **Body (Optional)**: **Strongly recommend using a single `-m` parameter** unless the commit involves massive, multi-layered changes where the title alone cannot convey the core intent. If the `Subject` sufficiently summarizes the intent, keep it simple.
-    * *Example (Default/Concise)*: `git commit -m ":sparkles: feat(auth): add user login functionality"`
-    * *Example (Complex/Split)*: `git commit -m ":bug: fix(nav): resolve navbar alignment issue" -m "1. Fix margin calculation bug on mobile\n2. Standardize z-index for glassmorphism components"`
+1. Check the target checkout, branch, remote, and [repository publication rules](../../../AGENTS.md#提交与发布). Inspect `git status --short`, `git diff`, and `git diff --cached` to identify the task's changes and any existing staged work.
+2. If the index is empty, stage the authorized paths with `git add -- <paths>`. Use `git add -p` when a file also contains unrelated unstaged changes. Read the staged diff before committing.
+3. If unrelated work is already staged, leave it in place. When the task owns the entire selected files, stage any new files by exact path so Git knows about them, then review `git diff HEAD -- <paths>` and commit with `git commit --only -m "…" -- <paths>`. This records the working-tree versions of those paths and preserves other paths in the index. If a path includes unrelated staged hunks, clarify the intended split before touching those hunks.
 
-## Execution Steps
+## Write and publish the commit
 
-### 1. Check Staging Area
-First, verify if there are any staged files:
-```powershell
-git diff --cached --name-only
-```
-* **If empty**: Prompt the user: "The staging area is empty. Please stage your files using `git add` first," and halt execution.
-* **If staged files exist**: Proceed to the next step.
+Use `:gitmoji_code: type(scope): subject`. Choose a text code from the table, write the subject in English, start it with an imperative verb, and limit the subject to 50 characters. Add an English body only when the reasoning needs one.
 
-### 2. Analyze Changes & Context
-Run `git diff --cached` to get the detailed diff. You **MUST** review the current conversation history:
-- What did the user just request?
-- What are the specific code changes?
-- If there are multiple changes, what is the **primary intent**? (e.g., If a script was built and a minor typo was fixed, prioritize the script build. By default, generate a single commit capturing the primary intent).
+Example: `:bug: fix(loader): preserve scale offsets across ranks`.
 
-### 3. Generate Commit Message
-Select the **most accurate** Emoji and Type from the reference table based on your analysis.
+After an authorized commit, push normally to the intended remote branch unless the user asked for a local-only commit. Report the branch and the push result. Follow repository rules for any extra version checks. If the push is rejected, inspect the reason. Rewriting published history, including with `--force-with-lease`, requires explicit confirmation.
 
-#### Gitmoji Reference
+## Gitmoji Reference
 
 | Emoji | Code | Description |
 | :--- | :--- | :--- |
@@ -117,32 +99,3 @@ Select the **most accurate** Emoji and Type from the reference table based on yo
 | ✈️ | `:airplane:` | Improve offline support. |
 | 🦖 | `:t-rex:` | Code that adds backwards compatibility. |
 | 🤖 | `:robot:` | Agent/automation related changes. |
-
-*(Agent Note: Prioritize the most specific context when choosing. E.g., if updating version in `package.json`, `:arrow_up:` or `:heavy_plus_sign:` is better than the generic `:package:` or `:wrench:`. If purely tweaking CSS, you must use `:lipstick:`)*
-
-### 4. User Interaction & Execution
-Display the proposed commit command, then execute it. **Do not wait for confirmation** — a normal commit + push is pre-authorized.
-
-**Example Conversation**:
-> **Agent**: The staging area contains dependency updates in `package.json`.
-> `git commit -m ":arrow_up: chore(deps): upgrade vue version to 3.4"`
-> → committed `a1b2c3d`, pushed to `origin/main`
-
-```powershell
-# Simple Commit + Push
-git commit -m ":your-emoji: type(scope): subject"
-git push origin HEAD
-
-# Complex Commit + Push
-git commit -m ":your-emoji: type(scope): subject" -m "1. Detail one\n2. Detail two"
-git push origin HEAD
-```
-
-Still stop and ask in these cases only:
-- The push would rewrite published history (`--force` / `--force-with-lease`).
-- The target branch is not the one this work belongs to, or you are unsure which remote/branch to push.
-- The user explicitly asked not to push this time.
-
-## Important Notes
-- If the user is unsatisfied with the proposed message, adjust it based on their feedback; amend the commit and re-push (`--force-with-lease`, which does need confirmation).
-- Once committed and pushed, report the local SHA, the remote branch, and that ahead/behind is `0 0`. Do not end the turn with an unpushed commit unless the user asked for one.

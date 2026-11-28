@@ -44,12 +44,13 @@
       <h1>Diffusion NPU Profiler<br>代码走读</h1>
       <div class="top-tools">
         <a href="https://github.com/sgl-project/sglang/pull/47856" target="_blank" rel="noopener noreferrer">PR #47856 · 联网查看</a>
-        <span>源码版本 <code>14bcb8e3d4</code></span>
+        <span>本走读的历史版本 <code>14bcb8e3d4</code></span>
         <span>中文学习版 · 离线可读</span>
         <button class="button js-only" id="print-button" type="button">打印</button>
       </div>
       <p class="lead">沿一次 profiling 请求，理解如何在<strong>不修改 worker 的 <code>daemon=True</code></strong> 的前提下，选对 NPU profiler，并让采集结果自动变成可查看的 trace。</p>
-      <p class="thesis"><code>stop()</code> 结束采集。<br><code>finish()</code> 完成本次请求的 profiling 收尾。</p>
+      <p class="callout-line"><strong>评审后的行为（2026-11-19 核对）</strong>　下文演示的旧版通过 <code>finish()</code> 等待解析。现在 Diffusion 的 NPU daemon 在停止采集后把解析交给后台，生成请求可先返回。解析进度或错误可在 <code>sglang_analysis.json</code> 和日志中单独查看，解析失败时保留 raw 数据。<a href="https://github.com/sgl-project/sglang/blob/10f972dd77d79aa10c9af5c60d1f376e0e2128e9/python/sglang/srt/observability/profile_analysis_npu.py#L78-L130">评审后的实现</a> · <a href="https://github.com/sgl-project/sglang/pull/47856#discussion_r4510798001">原始评审</a></p>
+      <p class="thesis">旧版的 <code>stop()</code> 结束采集。<br><code>finish()</code> 等待解析并完成收尾。</p>
       <p class="meta">读完应该能解释：为什么需要两个方法、为什么解析要换进程、为什么“没有抛异常”不等于成功。</p>
     </header>
 
