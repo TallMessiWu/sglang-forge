@@ -1,6 +1,6 @@
 # Ascend MXFP 目标与验收
 
-更新：2026-11-17（#47856 按评审收敛 NPU profiler 停止流程，等待用户依次执行单测、Diffusion、LLM 验证；其他 PR 沿用原记录日期）。本文件只维护目标、PR 状态、关键证据与未测范围；分支/HEAD 在 [branches.md](branches.md)，格式契约在 [量化概览](quantization-overview.md)，故障机制在 [已知陷阱](known-pitfalls.md)。历史过程由 Git 追溯，不另存流水表。
+更新于 2026-11-19。PR 状态按本次 GitHub 核对结果记录，验收证据保留各自的日期、版本和配置。分支与恢复点见[分支表](branches.md)，格式契约和故障机制见[量化概览](quantization-overview.md)与[已知陷阱](known-pitfalls.md)。
 
 范围：SGLang Ascend 的 SRT Dense/MoE 与 Diffusion，在线 BF16/FP16 量化及离线 ModelSlim。相同执行契约复用 kernel；加载、量化准备与推理分开。Dense 双级 FP4 与 MoE/ModelSlim 单级格式不强行合并，模型名不成为复制量化实现的理由。
 
@@ -10,43 +10,46 @@
 
 | 目标 | 当前结论 | 剩余工作 |
 | --- | --- | --- |
-| G1：格式与边界正确性 | MXFP8 partial-scale / TP 对齐已随 #32745 合入；在线 MoE W4A8 在 #43739；#32602 按评审重新基于 #43739 接入 W4A4 | Diffusion partial-scale 与各 TP/EP、dtype、backend 分别验证；不从单配置推断全覆盖 |
+| G1：格式与边界正确性 | MXFP8 partial-scale / TP 对齐已随 #32745 合入；在线 MoE W4A8 已随 #43739 合入；#32602 按评审重新基于 #43739 接入 W4A4 | Diffusion partial-scale 与各 TP/EP、dtype、backend 分别验证；不从单配置推断全覆盖 |
 | G2.1：Dense W4A8 公共执行 | #44363；ModelSlim gate/up 混精另列 #44364。原验收版本在线/离线功能通过 | 新发布 head 的真机结果与原验收版本分开记录；数值等价未测 |
 | G2.2：Diffusion MXFP8 公共执行 | #44365；原验收版本 I2V 输出正常 | 当前 PR 的 CI 失败归因与 review；新 head 真机未验收 |
 | G2.3：局部能力描述和提前拒绝 | #44366，依赖 #44365；原版本 I2V 功能通过 | Draft；17 条描述不等于全部硬件组合通过 |
 | G3：权重生命周期 | #43739 提供完成度 loader，#32602 已复用；W4A8 / W4A4 各自已有用户回传的指定版本加载 allocator 峰值对照 | 逐源缓冲 NPU 释放追踪及整次启动/整卡 HBM 峰值未测；加载窗口不等于完整推理验收 |
 | G4：代际差异归属 | Gemma 构建期 provider（kernel #638）与 SGLang #32745 已合入 | 部署核对 target wheel；仅跨组件表示契约按需进入 DeviceOperator |
 | G5：硬件与精度证据 | 已有下述用户功能反馈、GSM8K 对照和标准测试结果 | 静态、CPU/mock、NPU kernel、模型功能、精度、性能分别记录 |
-| G6：W4A8 serving 性能 | **归档、暂停；未来独立 PR，不阻塞 #43739 功能评审** | 用户恢复任务后再开展；没有稳定端到端收益，不继续扫参或要求重复整机测试 |
+| G6：W4A8 serving 性能 | **归档、暂停；与已合入的 #43739 功能改动分开，恢复后另行评审** | 用户恢复任务后再开展；没有稳定端到端收益，不继续扫参或要求重复整机测试 |
 
 <a id="pr-merge-status"></a>
 
 ## 活跃 PR
 
-原 9 项的整体核对结论为 2026-10-29 快照；后续刷新和新增以各行日期为准。11-17 更新 #47856，其余 PR 保留原记录。GitHub 合并检查不是验收结论，操作前仍需刷新。
+11-19 已逐项核对 GitHub。原表 10 个 PR 中有 2 个已合入，下面 8 个仍开放，均以 `main` 为目标。GitHub 对这 8 个 PR 均显示仍需正式 review，head 的检查汇总均为 `FAILURE`。汇总包含门禁和测试，具体原因须查对应运行。模型与硬件验收按下文的版本、日期和配置单独记录。
 
-| PR | 单一职责 | 当前阻塞 / 下一步 |
+| PR | 职责 | 状态与下一步（未标日期沿用 11-19） |
 | --- | --- | --- |
-| [#43739](https://github.com/sgl-project/sglang/pull/43739) | 在线 MoE W4A8、加载生命周期与权重策略 | 10-30 补齐本地 K 与 per-matmul 通用修复；48 项隔离 CPU/mock 通过、7 项跳过，组合分支同轮同步；用户回传当前 head 加载窗口/峰值对照；warmup、请求、准确率待验收 |
-| [#32602](https://github.com/sgl-project/sglang/pull/32602) | 在线 MoE W4A4 / 融合 GMM，依赖 #43739 | 10-30 rebase、评审修复及父分支通用修复的普通 merge 已发布；82 项隔离 CPU/mock 通过、7 项跳过；用户回传 ND/NZ 小算子及指定版本完整加载窗口/峰值对照；warmup、请求、准确率待验收 |
-| [#43740](https://github.com/sgl-project/sglang/pull/43740) | Ascend 950 FIA mixed split | Draft；77 项 attention、10 项 batch/TBO 隔离回归通过，缺当前 head 真机结果 |
-| [#40419](https://github.com/sgl-project/sglang/pull/40419) | speculative SSM/intermediate state BF16 | kernel #808 已合入；缺 run-ci，待 review |
-| [#44363](https://github.com/sgl-project/sglang/pull/44363) | Dense W4A8 公共执行 | 6 项 CPU/mock 通过；缺 run-ci，待 review |
-| [#44364](https://github.com/sgl-project/sglang/pull/44364) | Qwen3.5 Dense ModelSlim gate/up 混精 | 缺 run-ci；本次 mergeability 查询为 UNKNOWN，不写成无冲突 |
-| [#44365](https://github.com/sgl-project/sglang/pull/44365) | Diffusion MXFP8 委托公共 kernel | 有 run-ci，存在实际 CI 失败；本地落后远端 1 个维护者提交，未自动同步 |
-| [#44366](https://github.com/sgl-project/sglang/pull/44366) | MXFP 能力描述与 preflight | Draft、缺 run-ci；15 项能力及 3 项 adapter CPU/mock 通过，等待 #44365 |
-| [#45550](https://github.com/sgl-project/sglang/pull/45550) | Diffusion MXFP8 自动选择 FA | 10 项隔离 CPU 回归通过；缺 run-ci，自动 FA + I2V 真机待验收；本次 mergeability 为 UNKNOWN |
-| [#47856](https://github.com/sgl-project/sglang/pull/47856) | NPU profiler patch 兼容、共享停止与后台解析 | 11-17 将三处 patch、callback 和 NPU stop 策略收进无状态 helper；PipelineExecutor 使用通用异常清理入口。本机隔离 CPU/mock 与真实两 rank Gloo 合计 32 项 / 24 子测试通过；4 项 Linux parser 测试在 macOS 跳过，完整 pytest 收集受缺 Triton 阻断。代码、测试、上游文档已推送；等待用户按单测 → Diffusion → LLM 验证。11-11 真机反馈仅覆盖旧版本单 rank 场景，新 head 真机与 CI/review 待确认 |
+| [#32602](https://github.com/sgl-project/sglang/pull/32602) | 在线 MoE W4A4 / 融合 GMM | 11-26 已普通合入 `main` 并发布。11-27 用户回报应用 [GDN kernel 封装修复](https://github.com/TallMessiWu/sgl-kernel-npu/commit/489731a) 后，`curl.sh` 能正常返回，未再观察到乱码。#32602 修复 NPU 采样的布尔输入错误后，用户回报 GSM8K 最新一轮 **95.98%**，已更新到 [PR 验证记录](https://github.com/sgl-project/sglang/pull/32602#november-27-online-w4a4-validation-user-reported)。前置 #43739 已合入，仍需正式审批及 `run-ci`。 |
+| [#43740](https://github.com/sgl-project/sglang/pull/43740) | Ascend 950 FIA mixed split | Draft，缺 `run-ci`。旧版有 77 项 attention、10 项 batch/TBO 隔离回归记录，当前 head 真机结果待补。 |
+| [#40419](https://github.com/sgl-project/sglang/pull/40419) | speculative verify 的 BF16 SSM/intermediate state | 配套 kernel #808 已合入，待 review，缺 `run-ci`。 |
+| [#44363](https://github.com/sgl-project/sglang/pull/44363) | Dense W4A8 公共执行 | 待 review，缺 `run-ci`。此前有 6 项 CPU/mock 通过。 |
+| [#44364](https://github.com/sgl-project/sglang/pull/44364) | Qwen3.5 Dense ModelSlim gate/up 混精 | 待 review，缺 `run-ci`。 |
+| [#44365](https://github.com/sgl-project/sglang/pull/44365) | Diffusion MXFP8 委托公共 kernel | 已有 `run-ci`，待核对失败检查。本地对应 worktree 与 PR head 不同，复现时先选对版本。 |
+| [#44366](https://github.com/sgl-project/sglang/pull/44366) | MXFP 能力描述与提前检查 | Draft，缺 `run-ci`，等待 #44365。此前有 15 项能力和 3 项 adapter CPU/mock 通过。 |
+| [#47856](https://github.com/sgl-project/sglang/pull/47856) | NPU profiler 兼容、停止采集与后台解析 | 已有 `run-ci`，待正式审批。11-17 本地测试和 11-11 单 rank 真机结果见下文；当前 PR 版本的 Diffusion、LLM 真机结果待核实。 |
 
-**#43739 / #32602 的 NPU CI**：10-30 当前 head 的 gate 日志均明确报 `Missing required label 'run-ci'`，且 `PR Draft: false`；NPU suites 被跳过，不是已执行的 kernel 测试失败。证据：[W4A8 gate](https://github.com/sgl-project/sglang/actions/runs/40997985727/job/123875580008)、[W4A4 gate](https://github.com/sgl-project/sglang/actions/runs/40998260885/job/123876442842)。本地隔离回归不能替代 CI 或真机验收。
+**本轮已合入的两项**
 
-**#44365 的 CI**：10-22 已查日志包含 NPU z-image TextEncodingStage 超阈值、CPU 缺 `sgl_kernel.shm_group_initialize`、AMD 子测试无 GPU，以及 offload/encoder 测试失败。本次仍有失败；未做全量归因或同 main 对照，不能统称环境问题或本 PR 回归。
+- [#45550](https://github.com/sgl-project/sglang/pull/45550) 于 **11-05** 合入，提供 Diffusion MXFP8 自动选择 FA。此前有 10 项隔离 CPU 回归通过。11-11 的自动 FA 加 I2V 真机日志来自 profiler 评审分支的单 rank 配置，见下文 NPU profiling。
+- [#43739](https://github.com/sgl-project/sglang/pull/43739) 于 **11-08** 合入，提供在线 MoE W4A8 和按逻辑权重完成度加载。10-30 的加载峰值和用户回报的 GSM8K 对照见下文在线 W4A8；各项证据仍归属各自的测量版本。
+
+**历史 CI 证据。** 10-30，#43739 和 #32602 当时运行的 NPU gate 均报缺少 `run-ci`，两次 suite 均被跳过。[W4A8 gate](https://github.com/sgl-project/sglang/actions/runs/40997985727/job/123875580008) · [W4A4 gate](https://github.com/sgl-project/sglang/actions/runs/40998260885/job/123876442842)
+
+10-22，#44365 的失败日志涉及 NPU z-image TextEncodingStage 超阈值、CPU 缺 `sgl_kernel.shm_group_initialize`、AMD 子测试无 GPU 和 offload/encoder 测试失败。当时未完成全量归因或同 main 对照。
 
 <a id="merge-dependencies"></a>
 
 ### 依赖
 
-- 未合入的线性依赖：**#44365 → #44366**、**#43739 → #32602**。10-30 用户批准 W4A4 重新基于 W4A8，以复用完成度 loader，其他入口不因此增加依赖。
+- 尚待合入的前置为 **#44365 → #44366**。#32602 复用 #43739 的完成度 loader；#43739 已于 11-08 合入，#32602 可直接对 `main` 评审。
 - 已合入前置：SGLang #32745，kernel #638/#808/#824。源码合入不代表部署 wheel 已包含修复。
 - #45550 延续已关闭 #32041 的自动路由增量；核心 MXFP8 attention 已由 #39438 合入，不重复实现。
 - #47856 直接基于 main，仅修复 profiler，无未合入功能依赖；11-17 在正式 PR 分支追加评审重构，历史 review 分支不再作为本次部署入口。已继承上游自动 FA；旧 NPU CI 和真机结果不代替新 head 的验证。
@@ -78,7 +81,8 @@
 - rebase 后、修复前：**61 项隔离 CPU/mock 通过、7 项 CUDA 跳过**；合入父分支通用修复后：**82 通过、7 跳过**。新增回归检查 W4A4/W4A8 的 cast 参数、共享入口、scale 校验及转置视图，错误套用 W4A8 cast 的故障注入被捕获；此前 7 类故障注入被捕获，覆盖权重策略、源释放、重复 shard、融合 bias/opt-in、本地 K 和离线二次量化。原生 shard loader、W4A4 准备逻辑和 runner 被执行，NPU 算子及无关 serving 导入仍隔离；标准 unittest 入口在 `orjson` 缺失处阻断，不能写成标准环境测试通过。语法、Ruff、isort、codespell、注册测试检查和 diff 检查通过。
 - 加载峰值采集已有独立入口 `llm/record_w4a4_load_memory.sh`，旧/新 checkout 使用同一个脚本，原有启动脚本和 SGLang 源码不变。按 worker 记录 `ModelRunner.load_model` 窗口的 NPU allocator allocated/reserved 峰值、结束占用和实际源码版本；不含后续 KV/graph/warmup，不冒充整卡 HBM 或整次启动峰值。共用工具的 12 项 CPU/mock（含实际 spawn 控制流及 W4A8 启动参数）回归通过，主仓 LLM 全部 116 项测试通过；NPU 采集结果见下述用户回传。命令和完整性边界见 [LLM 说明](../llm/README.md#w4a4-加载峰值记录)。
 - **用户加载内存对照**：同一采集工具汇总的 TP rank 0 / logical device 0 / target 两条记录均为 `ok`（完整加载窗口）。修改前 `745da0dccd45`：peak allocated/reserved **65.964 / 66.139 GiB**，end allocated/reserved **19.505 / 20.166 GiB**；修改后 `831438498f89`：**22.541 / 22.904 GiB**、**19.499 / 20.129 GiB**。按显示精度，allocated 峰值减少 **43.423 GiB（约 65.83%）**，reserved 峰值减少 **43.235 GiB（约 65.37%）**，结束 allocated 基本不变。记录来源为用户输出 `before-20261030-143224-tAgZ0O` / `after-20261030-142337-S79Fwq`，不是本机执行；汇总未展示完整配置/物理设备映射，仍需保留原始 JSON 与 server.log 作为复核依据。
-- 上述对照支持整组修改降低加载期临时占用的结论，但不是 loader 单因素实验或逐源张量释放追踪，也不覆盖整次启动峰值、总 HBM、W4A8 配置、warmup/请求/准确率。当前 head 的该次 `load_model` 窗口已报告成功；剩余为 NPU 源缓冲释放的独立证据、完整模型推理/离线 checkpoint 范围、warmup/请求与 BF16 准确率对照。旧 W4A4 benchmark 或 W4A8 GSM8K 不覆盖这些范围。
+- 10-30 对照支持该组修改降低加载期临时占用的结论。逐个源缓冲的释放、完整启动峰值及模型推理各需独立证据。作者后来[汇总八条行内意见和正式 review 的第九项，并补充 GSM8K](https://github.com/sgl-project/sglang/pull/32602#issuecomment-6516855371)：部署用户回报在线 W4A4 为 95.60%，引用 #43739 的 BF16 对照为 96.13%。逐次服务版本、原始评测配置和日志未附，11-19 PR head 的精度仍待核实。
+- 11-27 用户回报在线 W4A4 的最新一轮 GSM8K 真机结果为 **95.98%**，已补入 PR 验证记录。
 - `llm/diagnostics/probe_w4a4_layout.py` 提供单次真实算子检查：每次只选一个 layout/source，输出 format/dtype/shape/stride 和数值差异至 `llm/logs/`；离线输入为合成 packed uint8，不是 ModelSlim checkpoint 验收。当前已收到 current/ND 两份报告，不继续扫 cast 参数。探针冷导入顺序错误已在主仓 `508e14d` 修复，2 项 CPU 导入契约回归通过；NPU 执行证据来自用户，不是本机执行。
 
 ### 其他已报告功能
