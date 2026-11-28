@@ -1,6 +1,6 @@
 ---
 name: sgl-kernel-npu-dev
-description: Develop, review, build and validate sgl-kernel-npu changes, including target-specific wheels and paired SGLang integrations.
+description: Develop, review, build, and validate sgl-kernel-npu changes (operators, C++/Python schemas, or build-time target providers), 910/950 target wheels, and paired SGLang integrations.
 ---
 
 # sgl-kernel-npu development
@@ -13,7 +13,10 @@ Make kernel changes in a dedicated worktree directly under `sgl-kernel-npu/` (le
 
 ## Build and verify the wheel
 
-- Use the [build guide](../../../docs/sgl-kernel-npu-build.md#构建) for target aliases, commands and expected compiler and wheel targets. Select the kernel-only build for a kernel wheel.
-- For a provider change, follow the [provider API and packaging contract](references/target-wheel.md). SGLang calls the same public API on both targets. Check the symbol, argument order, return values and handling of incompatible packages at both ends.
-- Follow the [artifact checks](../../../docs/sgl-kernel-npu-build.md#验证) from the selected provider in `build/lib`, through the wheel contents, to the module in a clean installation's `site-packages`. Verify the selected implementation at all three points.
-- Report what ran at each layer. For hardware claims, identify the wheel, device and exercised path. Gemma changes use ordinary and residual correctness on 950, the paired Qwen3.5 load/warmup/request, and native-provider smoke on 910B/910C as applicable.
+- Use the [build guide](../../../docs/sgl-kernel-npu-build.md#构建) for target aliases, commands, and expected compiler/wheel targets. Select the kernel-only build (`-a kernels`) for a kernel wheel.
+- For build-time target-provider changes, follow the [target-provider API and packaging contract](../../../docs/sgl-kernel-npu-build.md#当前-gemma-rmsnorm-架构) as the single source of truth. Verify matching module sets across targets, argument order, return values, and incompatible-package handling on both kernel and SGLang sides.
+- Follow the [artifact checks](../../../docs/sgl-kernel-npu-build.md#验证) from `build/lib`, through the wheel contents, to the module in a clean installation's `site-packages`.
+- Verify changes at the appropriate layer and report each layer separately:
+  - For operator, schema, or registration changes: verify host/device target guards, Python/C++ schema alignment, and paired SGLang call sites.
+  - For target-provider changes (for example Gemma RMSNorm): verify staged/packaged/installed artifacts and target-specific correctness (e.g., ordinary/residual checks and paired model smoke on 950, native-provider smoke on 910B/910C).
+  - For any hardware claim, identify the wheel, device, and exercised path.

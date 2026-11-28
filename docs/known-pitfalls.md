@@ -39,6 +39,7 @@
 - checkpoint 参数名、Parameter 类型、loader 属性与分片轴必须保留。共享执行仅消费准备后的张量，不接管各来源的加载语义。
 - scale rank 相同不代表轴相同；在线量化原始四维 scale 与转置/配对后的 GMM 四维 scale 必须区分。准备应可识别完成状态，避免二次 transpose。
 - bias 的 dtype/shape 属于算子契约：W4A8 Dense 当前使用 BF16 `[1,N]`。如缓存准备后 bias，原参数替换、原地更新与重载都需失效处理。
+- 权重与激活量化策略相互独立；需在选定分支分别核对 `round_mode`、`scale_alg`、`dst_type_max`，不要将一方策略直接套用到另一方。
 
 ### partial-scale 与 TP
 
@@ -77,6 +78,7 @@ Qwen 视觉 fc2 的 K=4304 不满足当前 W4A8 调用对齐要求时保留 BF16
 
 - GMM 的 group list 是 COUNT 还是 CUMSUM 必须逐调用确认；融合 GMM1/SwiGLU 与 GMM2 可以不同，不能只复制一个 dtype/shape。
 - dispatcher 的 payload、scale、原输出 dtype 及 DeepEP normal/low-latency 契约分别检查。上游已重构过 Ascend dispatcher，不按旧类名推断当前路径。
+- MoE 输入量化复用不得跨 forward 或在不兼容后端间残留旧张量，需显式验证生命周期与作用域。
 - `vllm-ascend` 已存在 W4A8 MoE 参考；应查当前 checkout 的 `w4a8_mxfp4.py`，不沿用“只有 Dense”的旧结论。
 - 跨平台顶层 `torch_npu` import 受 `sglang.srt.utils.is_npu()` 保护；不能用插件未加载时恒假的 platform 判断代替。CPU 可构造的类不要在 `__init__` 提前绑定缺失 NPU op，按调用惰性解析。
 - 在线 W4A4 `"mxfp4"` 配置需正确标明动态模式（`is_static_cfg=False`）；已在上游注册的模块不要重复装饰器注册。

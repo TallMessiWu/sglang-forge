@@ -27,11 +27,11 @@ git -C sgl-kernel-npu/main branch --set-upstream-to=upstream/main main
 
 [sgl-kernel-npu #638](https://github.com/sgl-project/sgl-kernel-npu/pull/638) 与 [SGLang #32745](https://github.com/sgl-project/sglang/pull/32745) 配对：
 
-- SGLang 始终调用 `sgl_kernel_npu.norm.gemma_rmsnorm.npu_gemma_rms_norm`。
+- SGLang 始终调用 `sgl_kernel_npu.norm.gemma_rmsnorm.npu_gemma_rms_norm(input, weight, eps=1e-6) -> (output, rstd)`。
 - 910 wheel（A2/A3）只安装 native Gemma ACLNN provider。
 - 950 wheel（A5）只安装基于 `npu_rms_norm(input, 1 + weight, eps)` 的 ACLNN provider。
-- provider 源码按 target 放在 `python/sgl_kernel_npu/target_providers/<target>/`（`Ascend910`、`Ascend950`），相对路径就是最终模块路径；setuptools `build_py` 只把 `SGL_KERNEL_NPU_BUILD_TARGET` 对应的那棵树 staging 进 `sgl_kernel_npu/`，该变量未设置时构建直接失败。最终 `build/lib`、wheel、`site-packages` 只含目标实现，不做运行时 SoC 分支。
-- ordinary 与 residual API 保持稳定；residual `add_gemma_rms_norm` 使用 `npu_add_rms_norm(..., 1 + weight, eps)`。
+- provider 源码按 target 放在 `python/sgl_kernel_npu/target_providers/<target>/`（`Ascend910`、`Ascend950`），相对路径就是最终模块路径；setuptools `build_py` 调用 `build_tools/target_provider.py`，要求 `SGL_KERNEL_NPU_BUILD_TARGET` 为 `Ascend910` 或 `Ascend950`（未设置时构建直接失败），将选定目标的 `.py` 文件 staging 进 `sgl_kernel_npu/`、禁止与公共模块冲突、要求两个目标提供一致的模块集合，并在打包 wheel 时排除 `target_providers/`。最终 `build/lib`、wheel、`site-packages` 只含目标实现，不做运行时 SoC 分支。
+- ordinary 与 residual API 保持稳定；residual `sgl_kernel_npu.norm.add_rmsnorm_bias.add_gemma_rms_norm(hidden_state, weight, residual, variance_epsilon) -> (norm_output, residual_sum)` 使用 `npu_add_rms_norm(hidden_state, residual, 1.0 + weight, variance_epsilon)`。
 
 逻辑 wheel target 与底层编译 target 分离：wheel target 只决定 Gemma provider，CMake target 决定 C++ kernel 如何编译。`csrc/CMakeLists.txt` 按 `Ascend950*` 选择 `arch35` 并启用 A5 专属算子（如 `kv_compress_epilog`），所以 A5 的 kernels 必须用具体 A5 型号编译，不能再用 `Ascend910_9382` 兼容目标。
 
