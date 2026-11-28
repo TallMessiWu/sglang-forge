@@ -7,7 +7,7 @@ npu_prepare_launch 1 "$@" || exit $?
 
 sglang generate \
     --model-path /home/weights/Wan2.2-TI2V-5B-Diffusers \
-    --image-path "$SCRIPT_DIR/gyro.jpg" \
+    --image-path "$SCRIPT_DIR/assets/gyro.jpg" \
     --prompt "Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage." \
     --height 704 --width 1280 \
     --num-gpus "$NPU_TP_SIZE" \

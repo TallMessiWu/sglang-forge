@@ -15,7 +15,6 @@ import unittest
 
 LLM_DIR = Path(__file__).resolve().parents[1]
 CLEANER = LLM_DIR / "npu-cleaner.sh"
-LORA = LLM_DIR / "ascend_moe_lora/serve.sh"
 LLM_LAUNCHERS = sorted(LLM_DIR.glob("qwen*.sh")) + [
     LLM_DIR / "a5_fia_mixed_split_serve.sh"
 ]
@@ -180,7 +179,7 @@ class NpuCleanerTests(unittest.TestCase):
         return path.read_text() if path.exists() else ""
 
     def assert_parallel_size(self, script, launch, size):
-        option = "--num-gpus" if script in DIFFUSION_LAUNCHERS else "--tp-size" if script == LORA else "--tp"
+        option = "--num-gpus" if script in DIFFUSION_LAUNCHERS else "--tp"
         self.assertRegex(launch, rf"{option} {size}(?: |$)")
 
     def process_row(self, output, pid):
@@ -191,8 +190,6 @@ class NpuCleanerTests(unittest.TestCase):
     def command(self, script, args):
         if script.name == "a5_fia_mixed_split_serve.sh" and (not args or args[0] not in ("on", "off")):
             args = ["on", *args]
-        if script == LORA and (not args or args[0] not in ("baseline", "lora")):
-            args = ["baseline", "graph", *args]
         # Execute via the shebang so missing executable bits fail like on servers.
         return [str(script), *args]
 
@@ -840,19 +837,6 @@ class NpuCleanerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("--quantization mxfp_w4a8", self.contents(self.launch_log))
 
-    def test_lora_uses_installed_environment_without_checkout_override(self):
-        self.mock(
-            "sglang",
-            'printf "pythonpath:%s\\n" "${PYTHONPATH-<unset>}" > "$TEST_LAUNCH_LOG"\n',
-        )
-        result = self.run_script(
-            LORA, args=("baseline", "eager", "0"),
-            overrides={"SGLANG_DIR": str(self.root / "missing"), "PYTHONPATH": "caller-path"},
-        )
-        self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(self.contents(self.launch_log), "pythonpath:caller-path\n")
-        self.assertEqual(self.contents(self.kill_log), "")
-
     def test_moe_bf16_and_w4a8_forward_explicit_cache_budget(self):
         extra = "--max-mamba-cache-size 872 --max-total-tokens 2828544"
         for name in ("qwen3.5_moe_bf16.sh", "qwen3.5_moe_online_w4a8.sh"):
@@ -891,7 +875,7 @@ class NpuCleanerTests(unittest.TestCase):
         self.assertIn(f"--model-path {self.online} ", self.contents(self.launch_log))
 
     def test_launchers_default_ssm_dtype_by_model_family(self):
-        for script in [*LLM_LAUNCHERS, LORA]:
+        for script in LLM_LAUNCHERS:
             with self.subTest(script=script.name):
                 result = self.run_script(script, args=())
                 self.assertEqual(result.returncode, 0, result.stdout)
@@ -910,7 +894,7 @@ class NpuCleanerTests(unittest.TestCase):
 
     def test_launchers_preserve_explicit_ssm_dtype(self):
         # Only tests env forwarding, not NPU support for these override values.
-        for script in [*LLM_LAUNCHERS, LORA]:
+        for script in LLM_LAUNCHERS:
             for dtype in ("float32", "float16", "bfloat16"):
                 with self.subTest(script=script.name, dtype=dtype):
                     result = self.run_script(
@@ -935,18 +919,18 @@ class NpuCleanerTests(unittest.TestCase):
                     self.assertIn("--speculative-algorithm NEXTN", launch)
 
     def test_launchers_are_executable(self):
-        for script in [CLEANER, *LAUNCHERS, LORA]:
+        for script in [CLEANER, *LAUNCHERS]:
             with self.subTest(script=script.name):
                 self.assertTrue(os.access(script, os.X_OK), f"Not executable: {script}")
 
     def test_shell_syntax(self):
-        for script in [CLEANER, LLM_DIR / "common/npu-launch.sh", *LAUNCHERS, LORA]:
+        for script in [CLEANER, LLM_DIR / "common/npu-launch.sh", *LAUNCHERS]:
             with self.subTest(script=script.name):
                 result = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_device_count_and_all_for_every_launcher(self):
-        for script in [*LAUNCHERS, LORA]:
+        for script in LAUNCHERS:
             for count in (1, 2, 8):
                 with self.subTest(script=script.name, count=count):
                     result = self.run_script(
@@ -961,7 +945,7 @@ class NpuCleanerTests(unittest.TestCase):
                     self.assertEqual(self.contents(self.device_log), "<unset>\n")
 
     def test_nonzero_device_ids_determine_tp_by_count(self):
-        for script in [*LAUNCHERS, LORA]:
+        for script in LAUNCHERS:
             for devices in (("3",), ("5", "3")):
                 with self.subTest(script=script.name, devices=devices):
                     result = self.run_script(script, devices, {"TEST_SMI_ROWS": ""})
@@ -995,7 +979,7 @@ class NpuCleanerTests(unittest.TestCase):
         for args in ((), ("all",)):
             for overrides in ({"TEST_DEVICE_STATUS": "1"}, {"TEST_NPU_COUNT": "0"}, {"TEST_NPU_COUNT": "invalid"}):
                 cases.append((args, overrides))
-        for script in [*LAUNCHERS, LORA]:
+        for script in LAUNCHERS:
             for args, overrides in cases:
                 with self.subTest(script=script.name, args=args, overrides=overrides):
                     result = self.run_script(script, args, overrides)
@@ -1034,14 +1018,14 @@ class NpuCleanerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         launch = self.contents(self.launch_log)
         self.assertIn("args:generate ", launch)
-        self.assertIn(f"--image-path {DIFFUSION_DIR}/gyro.jpg ", launch)
+        self.assertIn(f"--image-path {DIFFUSION_DIR}/assets/gyro.jpg ", launch)
         self.assertIn("--output-path ./outputs_bf16", launch)
         self.assertIn("--guidance-scale 5.0 --fps 24 --seed 42", launch)
 
         result = self.run_script(DIFFUSION_DIR / "i2v_offline_mxfp8.sh", args=())
         self.assertEqual(result.returncode, 0, result.stdout)
         launch = self.contents(self.launch_log)
-        self.assertIn(f"--image-path {DIFFUSION_DIR}/gyro.jpg ", launch)
+        self.assertIn(f"--image-path {DIFFUSION_DIR}/assets/gyro.jpg ", launch)
         self.assertIn(f"--output-path {self.root}/outputs_i2v_mxfp8_fa_check ", launch)
         self.assertTrue((self.root / "outputs_i2v_mxfp8_fa_check/run.log").exists())
 
@@ -1069,7 +1053,7 @@ class NpuCleanerTests(unittest.TestCase):
         original_python = (self.bin_dir / "python3").read_text()
         self.mock(
             "python3",
-            'if [[ "$1" == */analyze_npu_profile.py || "$1" == */wait_npu_profile.py ]]; then\n'
+            'if [[ "$1" == */wait_npu_profile.py ]]; then\n'
             '    exec env PYTHONPATH="$TEST_MOCK_PACKAGE" "$TEST_REAL_PYTHON" "$@"\n'
             'fi\n' + original_python,
         )
@@ -1137,7 +1121,7 @@ class NpuCleanerTests(unittest.TestCase):
             self.assertNotIn("arg:--attention-backend\n", launch)
             self.assertNotIn("arg:--quantization\n", launch)
             self.assertIn("arg:--profile-all-stages\n", launch)
-            self.assertIn(f"arg:{DIFFUSION_DIR}/gyro.jpg\n", launch)
+            self.assertIn(f"arg:{DIFFUSION_DIR}/assets/gyro.jpg\n", launch)
             directories = list((self.root / "outputs_i2v_profile").glob(f"{mode}-*"))
             self.assertEqual(len(directories), 1)
             self.assertTrue((directories[0] / "run.log").is_file())
@@ -1219,27 +1203,6 @@ class NpuCleanerTests(unittest.TestCase):
         self.assertIn("期望 2 份", result.stdout)
         self.assertFalse((self.root / "analysis.log").exists())
 
-    def test_i2v_profile_offline_analysis_recovers_all_ranks_without_generation(self):
-        self.mock_i2v_profiler()
-        traces = self.root / "saved traces"
-        for rank in (0, 1):
-            capture = traces / f"rank{rank}_ascend_pt"
-            capture.mkdir(parents=True)
-            (capture / "raw.data").write_text("saved")
-        script = DIFFUSION_DIR / "analyze_npu_profile.py"
-        for _ in range(2):
-            result = subprocess.run(
-                [str(self.bin_dir / "python3"), str(script), str(traces)],
-                env=self.env, cwd=self.root, capture_output=True, text=True, timeout=5,
-            )
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("NPU trace:"), 2)
-        # A repeat invocation reuses existing parsed traces and does not regenerate.
-        self.assertEqual(len((self.root / "analysis.log").read_text().splitlines()), 2)
-        self.assertEqual(self.contents(self.launch_log), "")
-        self.assertEqual(self.contents(self.query_log), "")
-        self.assertTrue(all(path.read_text() == "saved" for path in traces.rglob("raw.data")))
-
     def test_i2v_profile_bad_inputs_do_not_launch_or_clean(self):
         cases = [(("oops",), {}), (("bf16",), {"MODEL_PATH": ""}),
                  (("bf16",), {"MODEL_PATH": str(self.offline)}),
@@ -1274,7 +1237,7 @@ class NpuCleanerTests(unittest.TestCase):
         self.assertIn("steps=40", result.stdout)
         self.assertNotIn("--attention-backend", launch)
         self.assertNotIn("--quantization", launch)
-        self.assertIn(f"--image-path {DIFFUSION_DIR}/gyro.jpg ", launch)
+        self.assertIn(f"--image-path {DIFFUSION_DIR}/assets/gyro.jpg ", launch)
         self.assertFalse((self.root / "outputs_i2v_mxfp8").exists())
 
     def test_i2v_mxfp8_attention_check_preserves_explicit_opt_out(self):
@@ -1285,21 +1248,12 @@ class NpuCleanerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("mxfp8_attention:0\n", self.contents(self.launch_log))
 
-    def test_a5_modes_and_lora_modes_accept_all(self):
+    def test_a5_modes_accept_all(self):
         script = LLM_DIR / "a5_fia_mixed_split_serve.sh"
         for mode in ("on", "off"):
             result = self.run_script(script, (mode, "-f", "all"))
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertRegex(self.contents(self.launch_log), r"--tp 8(?: |$)")
-        for kind in ("baseline", "lora"):
-            for mode in ("eager", "graph"):
-                for devices, tp in (((), 1), (("all",), 8), (("3", "5"), 2)):
-                    with self.subTest(kind=kind, mode=mode, devices=devices):
-                        result = self.run_script(LORA, (kind, mode, *devices))
-                        self.assertEqual(result.returncode, 0, result.stdout)
-                        self.assertRegex(self.contents(self.launch_log), rf"--tp-size {tp}(?: |$)")
-                        self.assertEqual(self.contents(self.query_log), "")
-                        self.assertEqual(self.contents(self.kill_log), "")
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@ echo "[MXFP8 FA check] 检查运行时 MXFP8 专用日志；仅选到 fa 后端�
 
 sglang generate \
   --model-path /mnt/share/weight/Wan2.2-I2V-A14B-Diffusers-MXFP8-G2 \
-  --image-path "$script_dir/gyro.jpg" \
+  --image-path "$script_dir/assets/gyro.jpg" \
   --prompt "A man slowly blinks, his hair and clothes move gently in the wind, raindrops fall, subtle natural motion, stable camera." \
   --height 720 --width 1024 --num-gpus "$NPU_TP_SIZE" \
   --num-frames 81 --num-inference-steps 40 \

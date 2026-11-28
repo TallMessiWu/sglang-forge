@@ -25,7 +25,7 @@
 
 `sgl-kernel-npu/` 同样是被 Git 忽略的独立 worktree 容器（`sgl-kernel-npu/main/` 持有共享 `.git` 并追踪 `upstream/main`）。`vllm-ascend/`、`MindIE-SD/`、`msmodelslim/` 是参考子模块，实际 checkout 与主仓 gitlink 分开管理，清理不顺手记录版本变化。
 
-`llm/`、`diffusion/` 保留普通启动器、评测、聚焦诊断和量化描述样例。退出使用的补丁、重复 Python 启动器和历史演示由 Git 恢复，不继续作为另一套运行说明。
+`llm/`、`diffusion/` 保留普通启动器、评测、聚焦工具及图片素材（`assets/`）。退出使用的补丁、重复 Python 启动器、一次性诊断脚本、量化描述样例和历史演示由 Git 恢复，不继续作为另一套运行说明。
 
 ## 量化与验证
 

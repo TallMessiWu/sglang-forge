@@ -60,7 +60,7 @@
 
 ### 在线 W4A8（G1/G3/G5）
 
-- 加载峰值入口 `llm/record_w4a8_load_memory.sh` 复用 W4A4 的采集器，显式使用 `mxfp_w4a8`，不改原有启动器或 SGLang。修改前取完成度 loader 引入前的历史提交，修改后取正式 PR head，不用 #36426 组合分支；版本见 [分支表](branches.md#43739-加载峰值对照基线)，命令见 [LLM 说明](../llm/README.md#w4a8-load-memory)。采集器已验证启动参数、错误退出与控制流，用户已回传下述 NPU 前后对照。
+- 加载峰值入口 `llm/record_w4a8_load_memory.sh`（已归档退役，可从 Git 恢复）复用 W4A4 的采集器，显式使用 `mxfp_w4a8`，不改原有启动器或 SGLang。修改前取完成度 loader 引入前的历史提交，修改后取正式 PR head，不用 #36426 组合分支；版本见 [分支表](branches.md#43739-加载峰值对照基线)。采集器已验证启动参数、错误退出与控制流，用户已回传下述 NPU 前后对照。
 - **用户加载内存对照**：`493372ce8fee` → `c0e0fab8e6a0`，两条 TP rank 0 / logical device 0 / target 记录均为 `ok`（完整 `load_model` 窗口）。peak allocated **65.964 → 20.603 GiB**，减少 **45.361 GiB（约 68.77%）**；peak reserved **66.129 → 20.869 GiB**，减少 **45.260 GiB（约 68.44%）**；end allocated **19.495 → 19.494 GiB**，end reserved **20.156 → 19.869 GiB**。按汇总显示精度计算，结束 allocated 基本不变。原始目录为 `w4a8_before-20261030-152508-0JfWaU` / `w4a8_after-20261030-154247-hrJEEq`；完整配置、软件及物理卡映射未在汇总中展示，保留 JSON/server.log 供复核。
 - 这是用户报告的加载阶段 allocator 数据，不是本机 NPU 执行；包含构造、权重加载和 post-load，不含后续 KV/graph/warmup 或整卡总 HBM。版本间还有主干同步、权重策略和其他修复，不能作 loader 单因素或逐源缓冲追踪结论，也不代表推理显存、精度或吞吐。W4A8/W4A4 的 A8/A4 不规定加载阶段峰值的大小顺序。
 - 10-30 将 #32602 中适用于 W4A8 的通用修复归入 #43739：按已绑定 TP group 检查本地 K；runner 初始化/执行都以 W13 判断融合；W4A8 kernel 新增 keyword-only `weight_prefix`，保留旧 `dynamic_quant_kwargs` 位置参数。在线、ModelSlim、compressed-tensors、DeepSeek FP4、FP8-config 的 FP4 专家入口均显式绑定前缀，W2 不创建融合组件。没有带入 W4A4 功能或修改权重/激活量化策略。
@@ -79,11 +79,11 @@
 - 意见 3 已整理为公共 `prepare_mxfp4_moe_weight`：W4A4 显式保留 packed-byte cast，W4A8 保留原 FP4 unpack/cast 参数及兼容入口，共享 scale 校验与转置；不改生产默认布局，也不将所有 FP4 GMM 泛化为必须 NZ。评审线程未自行关闭。
 - **用户真机证据**：Ascend950DT_9582、torch `2.10.0+cpu`、torch_npu `2.10.0.post7`，online，E=2/H=128/I=256、每专家 4 token。默认 current 的 W13/W2 实测 format=29（NZ）；跳过 cast 的 ND 对照为 format=2，权重仍是 packed `uint8`。两次融合/非融合链均执行成功、输出有限；两份报告的 relative L2 与 max_abs 全部相同：非融合/浮点参考 `0.2666974664 / 0.6075800657`，融合/浮点参考 `0.2657815814 / 0.5879714489`，融合/非融合 `0.0169498660 / 0.046875`。这是相同汇总指标，不证明跨运行逐元素一致，也不是模型精度或性能结论。这两份小算子报告未附源码 SHA；后续指定版本的加载窗口证据见下，不等于重新跑过融合/非融合 GMM 数值对照。
 - rebase 后、修复前：**61 项隔离 CPU/mock 通过、7 项 CUDA 跳过**；合入父分支通用修复后：**82 通过、7 跳过**。新增回归检查 W4A4/W4A8 的 cast 参数、共享入口、scale 校验及转置视图，错误套用 W4A8 cast 的故障注入被捕获；此前 7 类故障注入被捕获，覆盖权重策略、源释放、重复 shard、融合 bias/opt-in、本地 K 和离线二次量化。原生 shard loader、W4A4 准备逻辑和 runner 被执行，NPU 算子及无关 serving 导入仍隔离；标准 unittest 入口在 `orjson` 缺失处阻断，不能写成标准环境测试通过。语法、Ruff、isort、codespell、注册测试检查和 diff 检查通过。
-- 加载峰值采集已有独立入口 `llm/record_w4a4_load_memory.sh`，旧/新 checkout 使用同一个脚本，原有启动脚本和 SGLang 源码不变。按 worker 记录 `ModelRunner.load_model` 窗口的 NPU allocator allocated/reserved 峰值、结束占用和实际源码版本；不含后续 KV/graph/warmup，不冒充整卡 HBM 或整次启动峰值。共用工具的 12 项 CPU/mock（含实际 spawn 控制流及 W4A8 启动参数）回归通过，主仓 LLM 全部 116 项测试通过；NPU 采集结果见下述用户回传。命令和完整性边界见 [LLM 说明](../llm/README.md#w4a4-加载峰值记录)。
+- 加载峰值采集当时通过独立入口 `llm/record_w4a4_load_memory.sh` 完成，旧/新 checkout 使用同一个脚本，原有启动脚本和 SGLang 源码不变（该套件现已退役，可从 Git 恢复）。按 worker 记录 `ModelRunner.load_model` 窗口的 NPU allocator allocated/reserved 峰值、结束占用和实际源码版本；不含后续 KV/graph/warmup，不冒充整卡 HBM 或整次启动峰值。共用工具的 12 项 CPU/mock（含实际 spawn 控制流及 W4A8 启动参数）回归通过，主仓 LLM 全部 116 项测试通过；NPU 采集结果见下述用户回传。
 - **用户加载内存对照**：同一采集工具汇总的 TP rank 0 / logical device 0 / target 两条记录均为 `ok`（完整加载窗口）。修改前 `745da0dccd45`：peak allocated/reserved **65.964 / 66.139 GiB**，end allocated/reserved **19.505 / 20.166 GiB**；修改后 `831438498f89`：**22.541 / 22.904 GiB**、**19.499 / 20.129 GiB**。按显示精度，allocated 峰值减少 **43.423 GiB（约 65.83%）**，reserved 峰值减少 **43.235 GiB（约 65.37%）**，结束 allocated 基本不变。记录来源为用户输出 `before-20261030-143224-tAgZ0O` / `after-20261030-142337-S79Fwq`，不是本机执行；汇总未展示完整配置/物理设备映射，仍需保留原始 JSON 与 server.log 作为复核依据。
 - 10-30 对照支持该组修改降低加载期临时占用的结论。逐个源缓冲的释放、完整启动峰值及模型推理各需独立证据。作者后来[汇总八条行内意见和正式 review 的第九项，并补充 GSM8K](https://github.com/sgl-project/sglang/pull/32602#issuecomment-6516855371)：部署用户回报在线 W4A4 为 95.60%，引用 #43739 的 BF16 对照为 96.13%。逐次服务版本、原始评测配置和日志未附，11-19 PR head 的精度仍待核实。
 - 11-27 用户回报在线 W4A4 的最新一轮 GSM8K 真机结果为 **95.98%**，已补入 PR 验证记录。
-- `llm/diagnostics/probe_w4a4_layout.py` 提供单次真实算子检查：每次只选一个 layout/source，输出 format/dtype/shape/stride 和数值差异至 `llm/logs/`；离线输入为合成 packed uint8，不是 ModelSlim checkpoint 验收。当前已收到 current/ND 两份报告，不继续扫 cast 参数。探针冷导入顺序错误已在主仓 `508e14d` 修复，2 项 CPU 导入契约回归通过；NPU 执行证据来自用户，不是本机执行。
+- `llm/diagnostics/probe_w4a4_layout.py`（已退役，可从 Git 恢复）曾提供单次真实算子检查：每次只选一个 layout/source，输出 format/dtype/shape/stride 和数值差异至 `llm/logs/`；离线输入为合成 packed uint8，不是 ModelSlim checkpoint 验收。当时收到 current/ND 两份报告后已停止扫 cast 参数。探针冷导入顺序错误曾在主仓 `508e14d` 修复，2 项 CPU 导入契约回归通过；NPU 执行证据来自用户，不是本机执行。
 
 ### 其他已报告功能
 

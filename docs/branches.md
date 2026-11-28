@@ -75,7 +75,7 @@ git -C sgl-kernel-npu/main remote -v
 
 修改前使用正式 W4A8 分支历史提交 **`493372ce8fee4d8f69dd3d482cf711d840ce2bd7`**，即加载优化提交 `ab8f7cd9ce` 的直接父提交：已有在线 W4A8 Linear/MoE，仍在 post-load 量化，没有完成度 loader。它是当前正式分支的祖先，fetch `junlin_qwen3.5_moe_w4a8` 后可按提交 detached 检出，不另建 before 功能分支。修改后使用上表 #43739 的正式 head，不用 `_pr36426` 组合分支。
 
-`3cdd0182b9` 及 `archive/pr43739-perf-20261029` 已包含加载优化，不能当作“加载优化前”。历史基线到当前 head 还包含上游同步、权重策略和通用修复，因此是版本前后对照，不是 loader 单因素实验。独立入口和命令见 [W4A8 加载峰值](../llm/README.md#w4a8-load-memory)。
+`3cdd0182b9` 及 `archive/pr43739-perf-20261029` 已包含加载优化，不能当作“加载优化前”。历史基线到当前 head 还包含上游同步、权重策略和通用修复，因此是版本前后对照，不是 loader 单因素实验。原 `record_w4a8_load_memory.sh` 采集入口已退役，可从 Git 历史取回。
 
 ### #32602 rebase 恢复点
 

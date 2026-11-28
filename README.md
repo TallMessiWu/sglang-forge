@@ -25,7 +25,7 @@ Research, implementation and validation of **MXFP8 / MXFP4** for SGLang on Huawe
 
 `sgl-kernel-npu/` is also a gitignored container of independent worktrees (`sgl-kernel-npu/main/` owns the shared `.git` and tracks `upstream/main`). `vllm-ascend/`, `MindIE-SD/` and `msmodelslim/` are reference submodules; their checkout revisions are independent of the parent gitlinks and cleanup must not silently stage version changes.
 
-`llm/` and `diffusion/` contain ordinary launchers, evaluation tools, focused diagnostics and sample quantization descriptions. Retired patches, duplicated Python launchers and historical presentations are recoverable through Git rather than maintained as competing instructions.
+`llm/` and `diffusion/` contain ordinary launchers, evaluation tools, focused utilities and image assets (`assets/`). Retired patches, duplicated Python launchers, one-off diagnostic scripts, sample quantization descriptions and historical presentations are recoverable through Git rather than maintained as competing instructions.
 
 ## Quantization and evidence
 

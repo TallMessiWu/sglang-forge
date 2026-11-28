@@ -76,7 +76,7 @@ npu_prepare_launch 1 "$@" || exit $?
 # 保留原 I2V 对齐尺寸；两组都固定 offload，避免自动显存策略改变对照条件。
 command=(sglang generate
     --model-path "$model_path"
-    --image-path "$script_dir/gyro.jpg"
+    --image-path "$script_dir/assets/gyro.jpg"
     --prompt 'A man slowly blinks, his hair and clothes move gently in the wind, raindrops fall, subtle natural motion, stable camera.'
     --height 720 --width 1024 --num-gpus "$NPU_TP_SIZE"
     --num-frames 81 --num-inference-steps "$profile_steps"

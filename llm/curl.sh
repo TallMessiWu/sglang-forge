@@ -5,7 +5,7 @@ set -euo pipefail
 IMAGE_PROMPT='请客观描述这张图片的内容，包括场景、主要主体、主体特征、动作以及主体之间的位置关系。不要编造图片中不可见的信息。'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BASE_DIR="${BASE_DIR:-${SCRIPT_DIR}/test_images}"
+BASE_DIR="${BASE_DIR:-${SCRIPT_DIR}/assets}"
 IMAGE_SERVER_PORT="${IMAGE_SERVER_PORT:-6666}"
 VLLM_PORT="${VLLM_PORT:-6969}"
 MODEL_NAME="${MODEL_NAME:-qwen3.5}"
