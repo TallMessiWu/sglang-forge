@@ -15,7 +15,7 @@
 ### Attention、异步 fault 与服务来源
 
 - 历史 Ascend 950 默认 ATB attention 在 warmup/解码出现故障，本仓 LLM 脚本用 `ASCEND_USE_FIA=1`。不能把该故障直接归为 FP4 布局错误。
-- Python traceback 常落在下一次同步点，不一定是 fault kernel；优先读取已有 plog：在 `llm/` 执行 `bash diagnostics/npu_fault_kernel.sh <scheduler-PID>`。
+- Python traceback 常落在下一次同步点，不一定是 fault kernel；优先读取已有 plog：在 `llm/` 执行 `bash npu/npu_fault_kernel.sh <scheduler-PID>`。
 - 客户端安装路径/SHA 不证明运行中服务的 SHA。修改环境变量也不会改变已启动服务，必须重启才生效。
 - 用户环境的 NPU `Critical` 状态不作为不能运行或卡顿根因的证据；单次 wall 异常同样不能定性硬件故障。
 

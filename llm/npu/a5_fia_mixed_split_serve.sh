@@ -24,9 +24,9 @@ usage() {
   卡号数量决定 TP；all 使用全部卡；不传卡号则全部可见、默认 TP=1、不清理。
 
 示例:
-  ./llm/a5_fia_mixed_split_serve.sh off 0
-  ./llm/a5_fia_mixed_split_serve.sh on 0
-  ./llm/a5_fia_mixed_split_serve.sh on all
+  ./llm/npu/a5_fia_mixed_split_serve.sh off 0
+  ./llm/npu/a5_fia_mixed_split_serve.sh on 0
+  ./llm/npu/a5_fia_mixed_split_serve.sh on all
 
 环境变量覆盖:
   MODEL_PATH            模型权重      (默认 /mnt/share/weight/Qwen3.5-27B)

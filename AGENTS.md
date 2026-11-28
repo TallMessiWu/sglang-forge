@@ -59,7 +59,7 @@
 ## 验证与结论边界
 
 - 日志、结果、临时文件与运行缓存一律写入执行命令的当前目录或其子目录；不要默认写 `/tmp`、`/root` 或其他系统盘目录。生成命令时显式设置输出路径及可配置的临时/缓存目录。
-- 用户运行已有实现时，优先沿用或补充 `diffusion/`、`llm/` 的普通启动脚本。**给用户的 LLM 启动/压测/探针命令默认 cwd 为 `llm/`**，写 `bash ./bench_serving.sh` / `python3 diagnostics/...`，不从主仓根目录运行，以避开用户部署中同名 `sglang/` 的导入遮蔽。服务器分支由用户手动选择；启动脚本不自动 fetch、切换分支、创建 worktree 或修改 PYTHONPATH。用户已选择跳过的数值对照不再作为启动前置，也不换成新的 smoke/验收框架。
+- 用户运行已有实现时，优先沿用或补充 `diffusion/`、`llm/` 及其硬件子目录（如 `llm/npu/`、`diffusion/npu/`）的普通启动脚本。**给用户的 LLM 启动/压测/探针命令默认 cwd 为 `llm/`**，写 `bash ./bench_serving.sh`、`bash ./npu/qwen3.5_moe_online_w4a8.sh ...` / `python3 diagnostics/...`，不从主仓根目录运行，以避开用户部署中同名 `sglang/` 的导入遮蔽。服务器分支由用户手动选择；启动脚本不自动 fetch、切换分支、创建 worktree 或修改 PYTHONPATH。用户已选择跳过的数值对照不再作为启动前置，也不换成新的 smoke/验收框架。
 - 用户手动启动命令保持最简，只给本次必要参数；沿用已有环境和脚本管理的输出/缓存，不再机械附加 TMPDIR/XDG/HF/TRITON/INDUCTOR/PYCACHE/Ascend 日志等整套 export。agent 自行执行的工具仍遵守当前目录内输出规则。性能实验先复用已有证据；换机器或软件栈后不得继续推荐旧微基准阈值，候选无净收益就停止，避免连续添加开关、扫参和重复整机压测。
 - 先确认目标 worktree、分支、diff 和用户已有改动；保留不相关的脏文件。
 - 四端机器控制边界按 [ADR-0002](docs/adr/0002-machine-control-modes-and-evidence.md) 执行：Mac M5 为 `Local Direct`（唯一编码源，负责 CPU/mock 与 Apple 真机测试）；RTX 5080 WSL2（`RoachDesktop-WSL`）为 `Controlled SSH Verifier`（Agent 可只读检查、拉分支运行探针/pytest/短时推理，禁止在 5080 直接改源码，未获当次授权禁止改写全局环境、自动下载大权重或强推）；Ascend NPU 与 H20 为 `Manual Remote`（人工控机运行脚本并回传日志；H20 须先经 Mac/5080 预验证后再短时冲刺）。

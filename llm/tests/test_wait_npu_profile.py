@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-SCRIPT = Path(__file__).resolve().parents[2] / "diffusion/wait_npu_profile.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "diffusion/npu/wait_npu_profile.py"
 spec = importlib.util.spec_from_file_location("wait_npu_profile", SCRIPT)
 waiter = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(waiter)

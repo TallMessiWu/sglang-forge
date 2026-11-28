@@ -14,15 +14,17 @@ import unittest
 
 
 LLM_DIR = Path(__file__).resolve().parents[1]
-CLEANER = LLM_DIR / "npu-cleaner.sh"
-LLM_LAUNCHERS = sorted(LLM_DIR.glob("qwen*.sh")) + [
-    LLM_DIR / "a5_fia_mixed_split_serve.sh"
+LLM_NPU_DIR = LLM_DIR / "npu"
+CLEANER = LLM_NPU_DIR / "npu-cleaner.sh"
+LLM_LAUNCHERS = sorted(LLM_NPU_DIR.glob("qwen*.sh")) + [
+    LLM_NPU_DIR / "a5_fia_mixed_split_serve.sh"
 ]
 DIFFUSION_DIR = LLM_DIR.parent / "diffusion"
-I2V_PROFILER = DIFFUSION_DIR / "i2v_profile.sh"
+DIFFUSION_NPU_DIR = DIFFUSION_DIR / "npu"
+I2V_PROFILER = DIFFUSION_NPU_DIR / "i2v_profile.sh"
 # Profiling has a mode argument and requires real trace output; test it separately.
 DIFFUSION_LAUNCHERS = sorted(
-    script for script in DIFFUSION_DIR.glob("*.sh") if script != I2V_PROFILER
+    script for script in DIFFUSION_NPU_DIR.glob("*.sh") if script != I2V_PROFILER
 )
 LAUNCHERS = LLM_LAUNCHERS + DIFFUSION_LAUNCHERS
 HYBRID_LAUNCHERS = [
@@ -275,7 +277,7 @@ class NpuCleanerTests(unittest.TestCase):
 
     def test_offline_w4a8_existing_same_uid_pid_requires_confirmation(self):
         result = self.run_script(
-            LLM_DIR / "qwen3.5_dense_offline_w4a8.sh",
+            LLM_NPU_DIR / "qwen3.5_dense_offline_w4a8.sh",
             overrides={"TEST_SMI_ROWS": f"| 0 | {OWN_PID} | python |\n"},
         )
         self.assertEqual(self.contents(self.kill_log), "", result.stdout)
@@ -567,7 +569,7 @@ class NpuCleanerTests(unittest.TestCase):
                     self.assert_parallel_size(script, launch, 3)
 
     def test_reassign_can_replace_all_cards_or_preserve_nonascending_order(self):
-        script = LLM_DIR / "qwen3.5_dense_bf16.sh"
+        script = LLM_NPU_DIR / "qwen3.5_dense_bf16.sh"
         for args, mask in (
             (("0",), "2"),
             (("1", "0"), "2,3"),
@@ -583,7 +585,7 @@ class NpuCleanerTests(unittest.TestCase):
     def test_reassign_shared_pid_on_multiple_cards_marks_all_busy(self):
         rows = f"| 0 | {OWN_PID} | python |\n| 1 | {OWN_PID} | python |\n"
         code, output = self.run_interactive(
-            b"r", LLM_DIR / "qwen3.5_dense_bf16.sh", args=("0", "1"),
+            b"r", LLM_NPU_DIR / "qwen3.5_dense_bf16.sh", args=("0", "1"),
             overrides={"TEST_SMI_ROWS": rows * 2},
         )
         self.assertEqual(code, 0, output)
@@ -605,7 +607,7 @@ class NpuCleanerTests(unittest.TestCase):
                     self.assertEqual(self.contents(self.launch_log), "")
 
     def test_reassign_insufficient_cards_keeps_original_enter_and_skip_options(self):
-        script = LLM_DIR / "qwen3.5_dense_bf16.sh"
+        script = LLM_NPU_DIR / "qwen3.5_dense_bf16.sh"
         for key in (b"\n", b"p"):
             with self.subTest(key=key):
                 code, output = self.run_interactive(
@@ -625,7 +627,7 @@ class NpuCleanerTests(unittest.TestCase):
                     )
 
     def test_reassign_rechecks_processes_when_key_is_pressed(self):
-        script = LLM_DIR / "qwen3.5_dense_bf16.sh"
+        script = LLM_NPU_DIR / "qwen3.5_dense_bf16.sh"
         cases = (
             # Card 1 became free; card 2 became busy while waiting for input.
             (f"| 0 | {OWN_PID} |\n| 2 | {OTHER_CARD_PID} |\n", "1,3"),
@@ -650,7 +652,7 @@ class NpuCleanerTests(unittest.TestCase):
             '    printf "%s" "$TEST_SMI_ROWS"\nfi\n',
         )
         code, output = self.run_interactive(
-            b"rr", LLM_DIR / "qwen3.5_dense_bf16.sh", args=("all",),
+            b"rr", LLM_NPU_DIR / "qwen3.5_dense_bf16.sh", args=("all",),
             overrides={"TEST_NPU_COUNT": "4"},
         )
         self.assertEqual(code, 0, output)
@@ -659,17 +661,17 @@ class NpuCleanerTests(unittest.TestCase):
         self.assertEqual(self.contents(self.query_log), "query\nquery\nquery\n")
         self.assertEqual(self.contents(self.kill_log), "")
         self.assertIn("visible:0,1,2,3\n", self.contents(self.launch_log))
-        self.assert_parallel_size(LLM_DIR / "qwen3.5_dense_bf16.sh", self.contents(self.launch_log), 4)
+        self.assert_parallel_size(LLM_NPU_DIR / "qwen3.5_dense_bf16.sh", self.contents(self.launch_log), 4)
 
     def test_launch_selection_protocol_cancels_on_ctrl_c(self):
-        code, output = self.run_interactive(b"\x03", LLM_DIR / "qwen3.5_dense_bf16.sh")
+        code, output = self.run_interactive(b"\x03", LLM_NPU_DIR / "qwen3.5_dense_bf16.sh")
         self.assertNotEqual(code, 0, output)
         self.assertEqual(self.contents(self.kill_log), "")
         self.assertEqual(self.contents(self.launch_log), "")
 
     def test_wait_immediately_uses_free_cards_and_preserves_parallel_size(self):
         for script, key in (
-            (LLM_DIR / "qwen3.5_dense_bf16.sh", b"w"),
+            (LLM_NPU_DIR / "qwen3.5_dense_bf16.sh", b"w"),
             (DIFFUSION_LAUNCHERS[0], b"W"),
         ):
             with self.subTest(script=script.name, key=key):
@@ -694,7 +696,7 @@ class NpuCleanerTests(unittest.TestCase):
             'else\n'
             f'    printf "| 0 | {OWN_PID} | python |\\n"\nfi\n',
         )
-        script = LLM_DIR / "qwen3.5_dense_bf16.sh"
+        script = LLM_NPU_DIR / "qwen3.5_dense_bf16.sh"
         code, output = self.run_interactive(
             b"w", script, args=("0", "2", "1"), timeout=45,
             overrides={"TEST_NPU_COUNT": "4", "TEST_POLL_TIMES": str(poll_times)},
@@ -719,7 +721,7 @@ class NpuCleanerTests(unittest.TestCase):
             with self.subTest(cancel=cancel):
                 responses = iter([cancel])
                 code, output = self.run_interactive(
-                    b"w\npR", LLM_DIR / "qwen3.5_dense_bf16.sh",
+                    b"w\npR", LLM_NPU_DIR / "qwen3.5_dense_bf16.sh",
                     overrides={"TEST_NPU_COUNT": "2"},
                     on_output=lambda output: next(responses, None) if "已等待 00:00:01" in output else None,
                 )
@@ -731,7 +733,7 @@ class NpuCleanerTests(unittest.TestCase):
 
     def test_wait_query_failure_keeps_waiting_without_launching(self):
         code, output = self.run_interactive(
-            b"w\x1b", LLM_DIR / "qwen3.5_dense_bf16.sh",
+            b"w\x1b", LLM_NPU_DIR / "qwen3.5_dense_bf16.sh",
             overrides={"TEST_SMI_STATUS_AFTER": "1"},
         )
         self.assertEqual(code, 130, output)
@@ -749,7 +751,7 @@ class NpuCleanerTests(unittest.TestCase):
         ):
             with self.subTest(overrides=overrides):
                 code, output = self.run_interactive(
-                    b"r\x1b", LLM_DIR / "qwen3.5_dense_bf16.sh",
+                    b"r\x1b", LLM_NPU_DIR / "qwen3.5_dense_bf16.sh",
                     overrides=overrides,
                 )
                 self.assertEqual(code, 130, output)
@@ -758,7 +760,7 @@ class NpuCleanerTests(unittest.TestCase):
                 self.assertEqual(self.contents(self.launch_log), "")
 
     def test_reassign_zero_free_cards_and_unavailable_target_fail_closed(self):
-        script = LLM_DIR / "qwen3.5_dense_bf16.sh"
+        script = LLM_NPU_DIR / "qwen3.5_dense_bf16.sh"
         for args, overrides, message in (
             (("0",), {"TEST_NPU_COUNT": "2"}, "需要 1 张卡，当前仅 0 张空闲"),
             (("0", "7"), {"TEST_NPU_COUNT": "4"}, "卡号 7 不在当前可访问范围"),
@@ -833,7 +835,7 @@ class NpuCleanerTests(unittest.TestCase):
 
     def test_moe_launcher_does_not_load_retired_experiment_api(self):
         result = self.run_script(
-            LLM_DIR / "qwen3.5_moe_online_w4a8.sh", args=(),
+            LLM_NPU_DIR / "qwen3.5_moe_online_w4a8.sh", args=(),
             overrides={"SGLANG_NPU_W4A8_MOE_UNFUSED_ROUTING_MIN_TOKENS": "2048"},
         )
         self.assertEqual(result.returncode, 0, result.stdout)
@@ -845,7 +847,7 @@ class NpuCleanerTests(unittest.TestCase):
             for value in ("", extra):
                 with self.subTest(script=name, extra=value):
                     result = self.run_script(
-                        LLM_DIR / name, args=("6", "7"),
+                        LLM_NPU_DIR / name, args=("6", "7"),
                         overrides={"TEST_SMI_ROWS": "", "EXTRA_ARGS": value},
                     )
                     self.assertEqual(result.returncode, 0, result.stdout)
@@ -865,14 +867,14 @@ class NpuCleanerTests(unittest.TestCase):
         for name in ("qwen3.5_moe_bf16.sh", "qwen3.5_moe_online_w4a8.sh"):
             with self.subTest(script=name):
                 result = self.run_script(
-                    LLM_DIR / name, args=(), overrides={"EXTRA_ARGS": extra}
+                    LLM_NPU_DIR / name, args=(), overrides={"EXTRA_ARGS": extra}
                 )
                 self.assertEqual(result.returncode, 0, result.stdout)
                 self.assertIn(extra, self.contents(self.launch_log))
                 self.assertFalse(marker.exists())
 
     def test_dense_online_explicit_model_path_is_preserved(self):
-        result = self.run_script(LLM_DIR / "qwen3.5_dense_online_w4a8.sh", args=())
+        result = self.run_script(LLM_NPU_DIR / "qwen3.5_dense_online_w4a8.sh", args=())
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn(f"--model-path {self.online} ", self.contents(self.launch_log))
 
@@ -907,9 +909,9 @@ class NpuCleanerTests(unittest.TestCase):
 
     def test_mtp_and_fia_modes_use_bfloat16_ssm_state(self):
         cases = [
-            (LLM_DIR / "qwen3.5_dense_bf16.sh", (), {"MTP": "1"}),
-            (LLM_DIR / "a5_fia_mixed_split_serve.sh", ("on",), {}),
-            (LLM_DIR / "a5_fia_mixed_split_serve.sh", ("off",), {}),
+            (LLM_NPU_DIR / "qwen3.5_dense_bf16.sh", (), {"MTP": "1"}),
+            (LLM_NPU_DIR / "a5_fia_mixed_split_serve.sh", ("on",), {}),
+            (LLM_NPU_DIR / "a5_fia_mixed_split_serve.sh", ("off",), {}),
         ]
         for script, args, overrides in cases:
             with self.subTest(script=script.name, args=args, overrides=overrides):
@@ -926,7 +928,7 @@ class NpuCleanerTests(unittest.TestCase):
                 self.assertTrue(os.access(script, os.X_OK), f"Not executable: {script}")
 
     def test_shell_syntax(self):
-        for script in [CLEANER, LLM_DIR / "common/npu-launch.sh", *LAUNCHERS]:
+        for script in [CLEANER, LLM_NPU_DIR / "common/npu-launch.sh", *LAUNCHERS]:
             with self.subTest(script=script.name):
                 result = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -961,7 +963,7 @@ class NpuCleanerTests(unittest.TestCase):
         script = self.root / "default-tp-two.sh"
         script.write_text(
             '#!/usr/bin/env bash\n'
-            f'source "{LLM_DIR}/common/npu-launch.sh"\n'
+            f'source "{LLM_NPU_DIR}/common/npu-launch.sh"\n'
             'npu_prepare_launch 2 "$@" || exit $?\n'
             'sglang serve --tp "$NPU_TP_SIZE"\n'
         )
@@ -1016,7 +1018,7 @@ class NpuCleanerTests(unittest.TestCase):
                 self.assertNotIn("TP=", result.stdout)
 
     def test_diffusion_resource_paths_are_independent_of_cwd(self):
-        result = self.run_script(DIFFUSION_DIR / "ti2v_bf16.sh", args=())
+        result = self.run_script(DIFFUSION_NPU_DIR / "ti2v_bf16.sh", args=())
         self.assertEqual(result.returncode, 0, result.stdout)
         launch = self.contents(self.launch_log)
         self.assertIn("args:generate ", launch)
@@ -1024,7 +1026,7 @@ class NpuCleanerTests(unittest.TestCase):
         self.assertIn("--output-path ./outputs_bf16", launch)
         self.assertIn("--guidance-scale 5.0 --fps 24 --seed 42", launch)
 
-        result = self.run_script(DIFFUSION_DIR / "i2v_offline_mxfp8.sh", args=())
+        result = self.run_script(DIFFUSION_NPU_DIR / "i2v_offline_mxfp8.sh", args=())
         self.assertEqual(result.returncode, 0, result.stdout)
         launch = self.contents(self.launch_log)
         self.assertIn(f"--image-path {DIFFUSION_DIR}/assets/gyro.jpg ", launch)
@@ -1228,7 +1230,7 @@ class NpuCleanerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_i2v_mxfp8_attention_check_defaults(self):
-        result = self.run_script(DIFFUSION_DIR / "i2v_offline_mxfp8.sh", args=())
+        result = self.run_script(DIFFUSION_NPU_DIR / "i2v_offline_mxfp8.sh", args=())
         self.assertEqual(result.returncode, 0, result.stdout)
         launch = self.contents(self.launch_log)
         self.assertIn("mxfp8_attention:1\n", launch)
@@ -1244,14 +1246,14 @@ class NpuCleanerTests(unittest.TestCase):
 
     def test_i2v_mxfp8_attention_check_preserves_explicit_opt_out(self):
         result = self.run_script(
-            DIFFUSION_DIR / "i2v_offline_mxfp8.sh", args=(),
+            DIFFUSION_NPU_DIR / "i2v_offline_mxfp8.sh", args=(),
             overrides={"SGLANG_DIFFUSION_ENABLE_MXFP8_ATTENTION": "0"},
         )
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("mxfp8_attention:0\n", self.contents(self.launch_log))
 
     def test_a5_modes_accept_all(self):
-        script = LLM_DIR / "a5_fia_mixed_split_serve.sh"
+        script = LLM_NPU_DIR / "a5_fia_mixed_split_serve.sh"
         for mode in ("on", "off"):
             result = self.run_script(script, (mode, "-f", "all"))
             self.assertEqual(result.returncode, 0, result.stdout)

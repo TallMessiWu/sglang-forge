@@ -7,7 +7,7 @@ usage() {
 用法: ./llm/bench_serving.sh
 
 ↑/↓ 选择 BF16 模型对应的 tokenizer，Enter 开始，Esc/Q 退出。
-选项读取同目录 *_bf16.sh 中独立一行的 --model-path /绝对路径。
+选项读取同目录或子目录（如 npu/）下 *_bf16.sh 中独立一行的 --model-path /绝对路径。
 请先启动对应模型的服务；选择菜单不会切换服务端模型。
 
 环境变量（均可覆盖）:
@@ -50,7 +50,7 @@ esac
 script_dir=$(dirname "$(readlink -f "$0")")
 model_paths=()
 shopt -s nullglob
-for launcher in "$script_dir"/*_bf16.sh; do
+for launcher in "$script_dir"/*_bf16.sh "$script_dir"/*/*_bf16.sh; do
     # 只读取固定路径；绝不 source 启动脚本，避免启动服务或清理 NPU。
     model_path=$(awk '
         $1 == "--model-path" { arg = $2; count++ }
@@ -76,7 +76,7 @@ for launcher in "$script_dir"/*_bf16.sh; do
     model_paths+=("$model_path")
 done
 if (( ${#model_paths[@]} == 0 )); then
-    printf '未找到 BF16 启动脚本: %s/*_bf16.sh\n' "$script_dir" >&2
+    printf '未找到 BF16 启动脚本: %s/*_bf16.sh 或 %s/*/*_bf16.sh\n' "$script_dir" "$script_dir" >&2
     exit 2
 fi
 

@@ -1,11 +1,11 @@
 # LLM 启动、评测与诊断
 
-**命令默认在 `llm/` 运行**，避免主仓同名 `sglang/` 遮蔽安装包。用户手动选择并安装目标 SGLang checkout；脚本不 fetch、切分支或改 PYTHONPATH。不额外粘贴整套缓存环境变量。
+**命令默认在 `llm/` 运行**（避免主仓同名 `sglang/` 遮蔽安装包）；跨硬件通用客户端与评测脚本位于 `llm/`，NPU 专属服务启动与清理工具位于 `llm/npu/`。用户手动选择并安装目标 SGLang checkout；脚本不 fetch、切分支或改 PYTHONPATH。不额外粘贴整套缓存环境变量。
 
 ## 普通使用
 
 ```bash
-bash ./qwen3.5_moe_online_w4a8.sh 6 7
+bash ./npu/qwen3.5_moe_online_w4a8.sh 6 7
 # 服务就绪后，在另一终端的 llm/ 中执行：
 bash ./curl.sh
 VLLM_PORT=6969 bash ./gsm8k.sh --batch-size 16
@@ -20,12 +20,12 @@ VLLM_PORT=6969 bash ./bench_serving.sh
 - 所选卡存在 PID 时，显示进程、启动时间与当前工作目录：**Enter 清理，P 保留继续，R 换空闲卡，W 自动等待空闲卡，Esc 取消**。R 不杀进程、不减少 TP；空闲卡不足则留在菜单。W 立即检查一次，之后每 15 秒重查，每秒显示累计等待时间和下次检查倒计时；凑齐原定卡数后自动继续，等待中可按 Esc 取消，不杀进程。
 - `-f/--force` 显式跳过确认，不提升权限；非交互且有占用时默认取消。不要为方便给正常命令加 `-f`。
 - 无法查询 NPU、无效/重复卡号会中止。空闲仅指查询时无 PID，不保证拓扑或稍后无人占用。
-- `npu-cleaner.sh` 可单独清理（不提供 R 换卡或 W 自动等待）。
+- `npu/npu-cleaner.sh` 可单独清理（不提供 R 换卡或 W 自动等待）。
 
 ```bash
-bash ./qwen3.5_dense_bf16.sh 0 1
-bash ./npu-cleaner.sh 0 1
-bash ./a5_fia_mixed_split_serve.sh on 0 1
+bash ./npu/qwen3.5_dense_bf16.sh 0 1
+bash ./npu/npu-cleaner.sh 0 1
+bash ./npu/a5_fia_mixed_split_serve.sh on 0 1
 ```
 
 ### 权重与配置
@@ -40,9 +40,9 @@ bash ./a5_fia_mixed_split_serve.sh on 0 1
 在线不能指向 ModelSlim 预量化目录。全部 LLM 启动脚本均支持 `MODEL_PATH` 覆盖与 `EXTRA_ARGS` 透传（按空白分词、不执行 shell 表达式；含空格的单个参数不适合放入此变量）；全部 `qwen3.5_*.sh` 均支持 `MTP=1` 开启 NEXTN 投机解码。Dense W4A8 离线默认 `/mnt/share/weight/Qwen3.6-27B_mxfp-w4a8-0821`，由描述自动选择 scheme；因此这两个 Dense 默认路径**不是同模型版本的量化对照**。
 
 ```bash
-MODEL_PATH=/实际的BF16权重目录 bash ./qwen3.5_dense_online_w4a8.sh 0
+MODEL_PATH=/实际的BF16权重目录 bash ./npu/qwen3.5_dense_online_w4a8.sh 0
 VLLM_PORT=6970 CONTEXT_LENGTH=8192 EXTRA_ARGS="--disable-cuda-graph" \
-    bash ./qwen3.5_dense_offline_w4a8.sh 0 1
+    bash ./npu/qwen3.5_dense_offline_w4a8.sh 0 1
 ```
 
 graph、池容量和 state dtype 不是通用优化开关。恢复默认后需重启服务；不要把历史缩池值作为生产建议。当前部署的 BF16 SSM、FIA 与视觉 K=4304 回退边界见 [陷阱](../docs/known-pitfalls.md)。
@@ -73,11 +73,11 @@ python3 diagnostics/summarize_serving_tails.py artifacts/bench-serving --last 1
 
 | 工具 | 保留用途 |
 | --- | --- |
-| `diagnostics/npu_fault_kernel.sh` | 从已有 plog 查 fault kernel，不重跑服务 |
+| `npu/npu_fault_kernel.sh` | 从已有 plog 查 fault kernel，不重跑服务 |
 | `diagnostics/summarize_serving_tails.py` | 离线汇总 `bench_serving.sh` 原生明细（`OUTPUT_DETAILS=1`） |
 
 ```bash
-bash diagnostics/npu_fault_kernel.sh <scheduler-PID>
+bash npu/npu_fault_kernel.sh <scheduler-PID>
 python3 diagnostics/summarize_serving_tails.py artifacts/bench-serving --last 1
 ```
 
@@ -108,7 +108,7 @@ NUM_PROMPTS=8 MAX_CONCURRENCY=1 bash ./bench_serving.sh
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
-- FIA mixed split：`benchmarks/` 与 `a5_fia_mixed_split_serve.sh`；只在对应分支按需运行。
+- FIA mixed split：`benchmarks/` 与 `npu/a5_fia_mixed_split_serve.sh`；只在对应分支按需运行。
 - 图片素材：`assets/`，由 `curl.sh` 使用。
 - AIS Bench 配置写入 `.ais_bench_configs/`，FIA 结果写入 `fia_bench/`；均为本地产物。
 - 已删除旧 text-patch 工具、G2 验收框架、暂停的 G6 微基准/profiling 工具、加载显存记录器、一次性单算子诊断脚本、MoE LoRA 验证目录与量化描述样例，历史均可从 Git 恢复。**不重新安排性能测试**；结论与恢复版本见 [G6](../docs/known-pitfalls.md#g6-performance-archive)。

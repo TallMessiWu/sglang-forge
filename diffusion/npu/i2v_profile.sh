@@ -69,7 +69,7 @@ export PYTHONPYCACHEPREFIX="$XDG_CACHE_HOME/pycache"
 export SGLANG_CACHE_DIT_ENABLED=0
 mkdir -p "$TMPDIR" "$XDG_CACHE_HOME" "$SGLANG_DIFFUSION_TORCH_PROFILER_DIR" "$ASCEND_WORK_PATH" "$ASCEND_CACHE_PATH"
 
-source "$script_dir/../llm/common/npu-launch.sh" || exit $?
+source "$script_dir/../../llm/npu/common/npu-launch.sh" || exit $?
 npu_prepare_launch 1 "$@" || exit $?
 npu_parse_extra_args
 
@@ -77,7 +77,7 @@ npu_parse_extra_args
 # 保留原 I2V 对齐尺寸；两组都固定 offload，避免自动显存策略改变对照条件。
 command=(sglang generate
     --model-path "$model_path"
-    --image-path "$script_dir/assets/gyro.jpg"
+    --image-path "$(cd -- "$script_dir/.." && pwd)/assets/gyro.jpg"
     --prompt 'A man slowly blinks, his hair and clothes move gently in the wind, raindrops fall, subtle natural motion, stable camera.'
     --height 720 --width 1024 --num-gpus "$NPU_TP_SIZE"
     --num-frames 81 --num-inference-steps "$profile_steps"

@@ -2,11 +2,11 @@
 set -euo pipefail
 
 # 用法: [MODEL_PATH=...] [EXTRA_ARGS="..."] $0 [-f|--force] [NPU_ID ... | all]
-# 离线量化 mxfp8：由 quant_model_description.json 自动检测 scheme。
-MODEL_PATH="${MODEL_PATH:-/mnt/share/weight/Wan2.2-TI2V-5B-Diffusers-mxfp8}"
+# 离线量化 int8：由 quant_model_description.json 自动检测 scheme。
+MODEL_PATH="${MODEL_PATH:-/mnt/share/weight/Wan2.2-TI2V-5B-Diffusers-int8}"
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-source "$script_dir/../llm/common/npu-launch.sh" || exit $?
+source "$script_dir/../../llm/npu/common/npu-launch.sh" || exit $?
 npu_check_offline_model_path || exit $?
 npu_prepare_launch 1 "$@" || exit $?
 npu_parse_extra_args

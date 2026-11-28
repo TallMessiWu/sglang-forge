@@ -34,7 +34,7 @@ class BenchServingTests(unittest.TestCase):
             self.llm / "diagnostics/summarize_serving_tails.py",
         )
         self.models = []
-        for source in sorted(LLM_DIR.glob("*_bf16.sh")):
+        for source in sorted(LLM_DIR.glob("npu/*_bf16.sh")):
             text = source.read_text()
             env_default = re.search(r'^MODEL_PATH="\$\{MODEL_PATH:-([^"]+)\}"', text, re.MULTILINE)
             if env_default is not None:
