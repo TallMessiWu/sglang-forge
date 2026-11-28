@@ -1,6 +1,6 @@
 # Ascend 量化与部署陷阱
 
-只保留仍有用的机制、识别条件和处理边界；历史日志/地址/逐次测试记录不在此累积。能力与路径见 [量化概览](quantization-overview.md)，目标与 PR 跟踪见 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2)。
+只保留仍有用的机制、识别条件和处理边界；历史日志/地址/逐次测试记录不在此累积。能力与路径见 [量化概览](quantization-overview.md)，目标与 PR 跟踪见 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)。
 
 ## 环境与部署
 

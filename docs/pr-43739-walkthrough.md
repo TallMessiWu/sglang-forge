@@ -606,7 +606,7 @@ x[...,K]
 
 已有 post-load 和 EPLB 测试也随对应接口调整。CPU/mock 可以验证调用、轴变换和状态机，不能替代物理 NZ、NPU 算子数值和模型验收；`% 32` 的提前回退条件也不代表所有 scale pair/layout 条件已满足。带 bias MoE 的分配测试不等于其数值支持证明；registered reload 也不是推理并发热更新协议。
 
-本次只重写走读，没有重新执行模型或单测。加载峰值、模型精度等历史证据与跟踪状态见 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2)，不在本文复制状态表。正式 PR 不含 #36426 组合补丁、在线 W4A4 功能或已归档的 serving 性能实验。
+本次只重写走读，没有重新执行模型或单测。加载峰值、模型精度等历史证据与跟踪状态见 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)，不在本文复制状态表。正式 PR 不含 #36426 组合补丁、在线 W4A4 功能或已归档的 serving 性能实验。
 
 <!-- 以下链接固定到本次走读版本，不维护活跃分支状态。 -->
 [model-config]: https://github.com/sgl-project/sglang/blob/29d7388454355c2d25fb54261e38b1adc009b929/python/sglang/srt/configs/model_config.py#L973-L1015

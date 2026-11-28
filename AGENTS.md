@@ -1,10 +1,11 @@
 # AGENTS.md
 
-本仓库用于研究、实现和验证 SGLang 在华为 Ascend NPU 上的 MXFP8/MXFP4 量化，覆盖 LLM `srt`、Diffusion `multimodal_gen`、Dense/MoE 以及在线/离线 ModelSlim 路径。
+本仓库（`sglang-forge`）是面向 **Ascend NPU**、**NVIDIA GPU（RTX 5080 `SM120` / H20 `SM90`）** 与 **Apple Silicon（Mac M5）** 的 SGLang 跨硬件研发、量化与评测工作台，覆盖 Diffusion `multimodal_gen`、LLM `srt` 与原生算子生态。
 
 - SGLang fork：<https://github.com/TallMessiWu/sglang>
 - 关联 Issue：[Diffusion #14424](https://github.com/sgl-project/sglang/issues/14424)、[LLM #21584](https://github.com/sgl-project/sglang/issues/21584)
-- 重构目标、PR 合入状态、依赖与验收跟踪：[GitHub Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2)
+- 跨硬件 RFC 蓝图与进度：[docs/committer-rfc-roadmap.md](docs/committer-rfc-roadmap.md)、[GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)（Ascend MXFP）
+- 领域词汇与架构决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr/](docs/adr/)
 - worktree / remote 约定与归档恢复 tag：[docs/branches.md](docs/branches.md)
 - 能力矩阵与关键代码路径：[docs/quantization-overview.md](docs/quantization-overview.md)
 - 已知故障模式与机制：[docs/known-pitfalls.md](docs/known-pitfalls.md)
@@ -23,7 +24,7 @@
 4. 进入与目标分支对应的 worktree 修改；**不要在现有 worktree 内 `git checkout`/`git switch` 到另一功能分支**。
 5. 新建修改分支时，同时创建 `sglang/<worktree-name>/`。如果该分支已在 `sglang/` 外注册，先停止修改，再将其迁移或移除后重建到 `sglang/`。
 6. `sglang/` 整体被主仓 `.gitignore` 忽略，不是子模块；SGLang 提交和推送都在具体 worktree 内完成，主仓不记录其 gitlink。
-7. PR 状态、依赖与重构进度统一在 [GitHub Issues](https://github.com/TallMessiWu/sglang_quant_eval/issues/2) 跟踪，永久归档 tag 与仓库/remote 约定维护在 [docs/branches.md](docs/branches.md)，不要在本地另建重复状态表，也不要把易漂移的 HEAD/PR 状态复制回本文件。
+7. PR 状态、依赖与重构进度统一在 [GitHub Issues](https://github.com/TallMessiWu/sglang-forge/issues/2) 跟踪，永久归档 tag 与仓库/remote 约定维护在 [docs/branches.md](docs/branches.md)，不要在本地另建重复状态表，也不要把易漂移的 HEAD/PR 状态复制回本文件。
 8. #36426 只放在独立组合验证分支，不混入正式功能栈；组合分支持续跟随对应功能分支。更新基础功能分支时，同一轮同步、验证并普通推送组合分支；当前映射和版本证据见 [docs/branches.md](docs/branches.md)。
 
 当前映射与归档恢复点见 [docs/branches.md](docs/branches.md)。清理分支须明确确认范围，保留可恢复的远端 tag；不批量删除归属或独有提交用途不明的 refs。
@@ -61,7 +62,8 @@
 - 用户运行已有实现时，优先沿用或补充 `diffusion/`、`llm/` 的普通启动脚本。**给用户的 LLM 启动/压测/探针命令默认 cwd 为 `llm/`**，写 `bash ./bench_serving.sh` / `python3 diagnostics/...`，不从主仓根目录运行，以避开用户部署中同名 `sglang/` 的导入遮蔽。服务器分支由用户手动选择；启动脚本不自动 fetch、切换分支、创建 worktree 或修改 PYTHONPATH。用户已选择跳过的数值对照不再作为启动前置，也不换成新的 smoke/验收框架。
 - 用户手动启动命令保持最简，只给本次必要参数；沿用已有环境和脚本管理的输出/缓存，不再机械附加 TMPDIR/XDG/HF/TRITON/INDUCTOR/PYCACHE/Ascend 日志等整套 export。agent 自行执行的工具仍遵守当前目录内输出规则。性能实验先复用已有证据；换机器或软件栈后不得继续推荐旧微基准阈值，候选无净收益就停止，避免连续添加开关、扫参和重复整机压测。
 - 先确认目标 worktree、分支、diff 和用户已有改动；保留不相关的脏文件。
-- 优先做最小、可证伪验证。Python 语法、AST、shape probe 和 CPU 单测只能证明静态契约，不能表述为 A5/A2/A3 端到端通过。
+- 四端机器控制边界按 [ADR-0002](docs/adr/0002-machine-control-modes-and-evidence.md) 执行：Mac M5 为 `Local Direct`（唯一编码源，负责 CPU/mock 与 Apple 真机测试）；RTX 5080 WSL2（`RoachDesktop-WSL`）为 `Controlled SSH Verifier`（Agent 可只读检查、拉分支运行探针/pytest/短时推理，禁止在 5080 直接改源码，未获当次授权禁止改写全局环境、自动下载大权重或强推）；Ascend NPU 与 H20 为 `Manual Remote`（人工控机运行脚本并回传日志；H20 须先经 Mac/5080 预验证后再短时冲刺）。
+- 优先做最小、可证伪验证。Python 语法、AST、shape probe 和 CPU 单测只能证明静态契约，不能表述为 NPU/CUDA 端到端通过；各端硬件证据互不外推。
 - NPU kernel/layout 变更需要对应硬件 probe；模型加载、warmup、文本/图片请求、精度和性能结论需要真实 e2e 日志。
 - 用户真机反馈可记录为对应场景的功能通过，并标明证据来源；不能扩写为本机已执行、完整数值等价、性能或未报告配置的验收。旧故障与后续复测结论按日期区分。
 - 大规模 merge/rebase 后先重新跑 baseline，再叠加新改动，避免把上游移植回归误归因于当前修改。
@@ -81,7 +83,8 @@
 
 ## 文档入口
 
-- 重构目标 G1–G6、在途 PR 状态与依赖：[GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2)
+- 跨硬件演进蓝图（RFC-01 ~ RFC-04）：[docs/committer-rfc-roadmap.md](docs/committer-rfc-roadmap.md)
+- 重构目标 G1–G6、在途 PR 状态与依赖：[GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)
 - worktree / remote 约定与归档恢复 tag：[docs/branches.md](docs/branches.md)
 - 量化状态、入口与代码路径：[docs/quantization-overview.md](docs/quantization-overview.md)
 - 详细陷阱：[docs/known-pitfalls.md](docs/known-pitfalls.md)
@@ -95,7 +98,7 @@
 
 ### Issue tracker
 
-本仓使用 GitHub Issues（`TallMessiWu/sglang_quant_eval`，通过 `gh` CLI 操作）。详见 [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md)。
+本仓使用 GitHub Issues（`TallMessiWu/sglang-forge`，通过 `gh` CLI 操作）。详见 [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md)。
 
 ### Triage labels
 

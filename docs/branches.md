@@ -1,6 +1,6 @@
 # 分支与归档约定
 
-更新：2026-11-28。本页维护 `sglang/`、`sgl-kernel-npu/` 与参考子模块的仓库/worktree 约定及**永久恢复 tag**；活跃 PR 的实时状态、阻塞依赖与当前推进记录已迁至 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2)。本地当前 worktree 与分支以命令输出为准，不在本文维护易漂移的 HEAD 快照表。
+更新：2026-11-28。本页维护 `sglang/`、`sgl-kernel-npu/` 与参考子模块的仓库/worktree 约定及**永久恢复 tag**；活跃 PR 的实时状态、阻塞依赖与当前推进记录已迁至 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)。本地当前 worktree 与分支以命令输出为准，不在本文维护易漂移的 HEAD 快照表。
 
 ## 仓库关系
 
@@ -21,7 +21,7 @@ git -C sgl-kernel-npu/main worktree list --porcelain
 ## 本地 remote 与 worktree 约定
 
 - `sglang/`、`sgl-kernel-npu/` 的 `origin` 指向各自 fork，`upstream` 指向官方仓库；`upstream` 的 push URL 设为 `DISABLED`，默认 `push.default=simple`、`pull.ff=only`。两个 fork 的 `main` 仅作上游镜像。
-- 主仓 `sglang_quant_eval` 不是 fork，保留其 `origin`，不虚构 `upstream`；仅设置默认 push 到 `origin`、`push.default=simple` 和 `pull.ff=only`。
+- 主仓 `sglang-forge` 不是 fork，保留其 `origin`，不虚构 `upstream`；仅设置默认 push 到 `origin`、`push.default=simple` 和 `pull.ff=only`。
 - 三个参考子模块（`vllm-ascend`、`MindIE-SD`、`msmodelslim`）保留克隆主仓时的 detached checkout，操作前以 `git submodule status` 和实际工作区为准，不随清理切换分支或更新主仓 gitlink；参考代码版本不等于部署版本。
 - `sglang/main/` 由原主 clone `qwen3.5_dense_w8a8/` 迁入并移除旧只读 `upstream-main/`（远端 `origin/junlin_qwen3.5_dense_w8a8` 保留）；`sgl-kernel-npu/` 已于 2026-11-28 解除子模块并迁为独立 worktree 容器。
 

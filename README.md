@@ -1,8 +1,8 @@
-# SGLang MXFP Quantization on Ascend NPU
+# sglang-forge — Cross-Hardware SGLang Workbench
 
 [中文](README_zh.md)
 
-Research, implementation and validation of **MXFP8 / MXFP4** for SGLang on Huawei Ascend NPU: LLM serving (`srt`) and Diffusion (`multimodal_gen`), Dense/MoE layers, online preparation and offline ModelSlim checkpoints.
+Cross-hardware R&D, evaluation, and upstream-incubation workbench for SGLang across **Ascend NPU**, **NVIDIA GPU (`SM120` RTX 5080 / `SM90` H20)**, and **Apple Silicon (`M5` Metal/MLX)**, with primary focus on Diffusion (`multimodal_gen`) low-bit quantization, streaming zero-peak loading, native kernels, and high-leverage LLM (`srt`) tracks.
 
 - SGLang fork: <https://github.com/TallMessiWu/sglang>
 - Upstream tracking: [Diffusion #14424](https://github.com/sgl-project/sglang/issues/14424), [LLM #21584](https://github.com/sgl-project/sglang/issues/21584).
@@ -13,7 +13,9 @@ Research, implementation and validation of **MXFP8 / MXFP4** for SGLang on Huawe
 | --- | --- |
 | Run or benchmark LLMs | [llm/README.md](llm/README.md) — run commands from `llm/` |
 | Generate videos | [diffusion/README.md](diffusion/README.md) |
-| Goals, PR tracking and acceptance status | [GitHub Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2) |
+| Cross-hardware RFC roadmap | [Committer RFC roadmap](docs/committer-rfc-roadmap.md) & Issues [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12) |
+| Ascend MXFP goals & PR tracking | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
+| Domain vocabulary & ADRs | [GLOSSARY.md](GLOSSARY.md) & [docs/adr/](docs/adr/) |
 | Worktree conventions and archive tags | [Branches](docs/branches.md) |
 | Formats and code paths | [Quantization overview](docs/quantization-overview.md) |
 | Layout/loading/deployment failure mechanisms | [Known pitfalls](docs/known-pitfalls.md) |

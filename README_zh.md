@@ -1,8 +1,8 @@
-# Ascend NPU 上的 SGLang MXFP 量化
+# sglang-forge — SGLang 跨硬件研发与评测工作台
 
 [English](README.md)
 
-研究、实现和验证 SGLang 的 **MXFP8 / MXFP4**：覆盖 LLM serving (`srt`)、Diffusion (`multimodal_gen`)、Dense/MoE，以及在线准备和离线 ModelSlim checkpoint。
+面向 **Ascend NPU**、**NVIDIA GPU（RTX 5080 `SM120` / H20 `SM90`）** 与 **Apple Silicon（Mac M5 Metal/MLX）** 的 SGLang 跨硬件研发、评测与上游孵化工作台，当前主轴覆盖 Diffusion（`multimodal_gen`）低比特量化、流式零峰值加载、原生算子以及高杠杆 LLM（`srt`）专项。
 
 - SGLang fork：<https://github.com/TallMessiWu/sglang>
 - 上游跟踪：[Diffusion #14424](https://github.com/sgl-project/sglang/issues/14424)、[LLM #21584](https://github.com/sgl-project/sglang/issues/21584)。
@@ -13,7 +13,9 @@
 | --- | --- |
 | 启动与评测 LLM | [llm/README.md](llm/README.md)，默认在 `llm/` 运行 |
 | 视频生成 | [diffusion/README.md](diffusion/README.md) |
-| 目标、PR 状态、依赖与验收跟踪 | [GitHub Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2) |
+| 跨硬件演进蓝图（RFC-01 ~ RFC-04） | [RFC 蓝图](docs/committer-rfc-roadmap.md) 及 Issues [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12) |
+| Ascend MXFP 目标、PR 状态与验收 | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
+| 领域词汇表与架构决策记录 | [GLOSSARY.md](GLOSSARY.md)、[docs/adr/](docs/adr/) |
 | Worktree 约定与归档恢复 tag | [分支与归档](docs/branches.md) |
 | 格式与源码路径 | [量化概览](docs/quantization-overview.md) |
 | 加载、布局与部署故障机制 | [已知陷阱](docs/known-pitfalls.md) |

@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues in `TallMessiWu/sglang_quant_eval`. Use the `gh` CLI for all operations.
+Issues and specs for this repo live as GitHub issues in `TallMessiWu/sglang-forge`. Use the `gh` CLI for all operations.
 
 ## Conventions
 
@@ -16,7 +16,7 @@ Issues and specs for this repo live as GitHub issues in `TallMessiWu/sglang_quan
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
-File issues only into `TallMessiWu/sglang_quant_eval`. Never file local tracking issues into `mattpocock/skills` or upstream `sgl-project/sglang` / `sgl-project/sgl-kernel-npu` unless explicitly asked. Before the first `gh issue create` of a session, verify the target with `gh repo view --json nameWithOwner`.
+File issues only into `TallMessiWu/sglang-forge`. Never file local tracking issues into `mattpocock/skills` or upstream `sgl-project/sglang` / `sgl-project/sgl-kernel-npu` unless explicitly asked. Before the first `gh issue create` of a session, verify the target with `gh repo view --json nameWithOwner`.
 
 ## Pull requests as a triage surface
 
@@ -32,7 +32,7 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue in `TallMessiWu/sglang_quant_eval`.
+Create a GitHub issue in `TallMessiWu/sglang-forge`.
 
 ## When a skill says "fetch the relevant ticket"
 

@@ -40,6 +40,6 @@ python3 ./wait_npu_profile.py ./outputs_i2v_profile/实际运行目录/traces --
 
 多卡采集时向 `i2v_profile.sh` 传入多个卡号，并将等待工具的 `--expected-ranks` 改成实际卡数。短步数视频不用于画质验收，开启 profiling 的耗时不作为性能结论。
 
-普通脚本已移除过时的裸 `--warmup` 参数（需要预热时可通过 `EXTRA_ARGS="--warmup-mode request --warmup-steps 2"` 传入）；运行成功、视频观感、数值与性能不是同一结论。原 G2 已报告场景及新 head 未测范围见 [GitHub Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2)。本轮将 TI2V BF16 改为原生 `sglang generate` 并删除重复 Python 包装器；只做 CPU/mock 参数回归，尚无此入口迁移后的 NPU 生成结果。
+普通脚本已移除过时的裸 `--warmup` 参数（需要预热时可通过 `EXTRA_ARGS="--warmup-mode request --warmup-steps 2"` 传入）；运行成功、视频观感、数值与性能不是同一结论。原 G2 已报告场景及新 head 未测范围见 [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)。本轮将 TI2V BF16 改为原生 `sglang generate` 并删除重复 Python 包装器；只做 CPU/mock 参数回归，尚无此入口迁移后的 NPU 生成结果。
 
 旧的未导出 Cache-DiT shell 赋值已移除，不自动启用缓存；需要时由用户显式配置环境。图片素材集中在 `assets/`；旧 PR 草稿、Python `DiffGenerator` 包装器、独立离线解析脚本 `analyze_npu_profile.py` 与量化描述样例 `diffusion_quant_descriptions/` 已删除，历史可从 Git 取回，不作为部署前置。

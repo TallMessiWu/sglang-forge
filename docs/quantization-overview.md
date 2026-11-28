@@ -1,6 +1,6 @@
 # Ascend MXFP 量化概览
 
-本文维护格式、入口与源码定位；**实现存在不等于所有硬件/并行配置已验收**。当前 PR 与验收跟踪统一见 [GitHub Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2)，worktree 与归档约定见 [分支与归档](branches.md)。
+本文维护格式、入口与源码定位；**实现存在不等于所有硬件/并行配置已验收**。当前 PR 与验收跟踪统一见 [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)，worktree 与归档约定见 [分支与归档](branches.md)。
 
 ## 格式与来源
 

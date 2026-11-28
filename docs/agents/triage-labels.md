@@ -1,6 +1,6 @@
 # Triage Labels
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the actual Chinese label strings used in `TallMessiWu/sglang_quant_eval` (a solo research/eval repository).
+The skills speak in terms of five canonical triage roles. This file maps those roles to the actual Chinese label strings used in `TallMessiWu/sglang-forge` (a solo research/eval repository).
 
 | Label in mattpocock/skills | Label in our tracker | Meaning |
 | --- | --- | --- |
