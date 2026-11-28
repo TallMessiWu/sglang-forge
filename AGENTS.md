@@ -4,7 +4,7 @@
 
 - SGLang fork：<https://github.com/TallMessiWu/sglang>
 - 关联 Issue：[Diffusion #14424](https://github.com/sgl-project/sglang/issues/14424)、[LLM #21584](https://github.com/sgl-project/sglang/issues/21584)
-- 跨硬件 RFC 蓝图与进度：[docs/committer-rfc-roadmap.md](docs/committer-rfc-roadmap.md)、[GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)（Ascend MXFP）
+- 跨硬件 RFC 蓝图与进度：[GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13)、[GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)（Ascend MXFP）
 - 领域词汇与架构决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr/](docs/adr/)
 - worktree / remote 约定与归档恢复 tag：[docs/branches.md](docs/branches.md)
 - 能力矩阵与关键代码路径：[docs/quantization-overview.md](docs/quantization-overview.md)
@@ -83,7 +83,7 @@
 
 ## 文档入口
 
-- 跨硬件演进蓝图（RFC-01 ~ RFC-04）：[docs/committer-rfc-roadmap.md](docs/committer-rfc-roadmap.md)
+- 跨硬件演进蓝图（RFC-01 ~ RFC-04）：[GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13)
 - 重构目标 G1–G6、在途 PR 状态与依赖：[GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)
 - worktree / remote 约定与归档恢复 tag：[docs/branches.md](docs/branches.md)
 - 量化状态、入口与代码路径：[docs/quantization-overview.md](docs/quantization-overview.md)

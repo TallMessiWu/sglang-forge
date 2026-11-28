@@ -13,7 +13,7 @@
 | --- | --- |
 | 启动与评测 LLM | [llm/README.md](llm/README.md)，默认在 `llm/` 运行 |
 | 视频生成 | [diffusion/README.md](diffusion/README.md) |
-| 跨硬件演进蓝图（RFC-01 ~ RFC-04） | [RFC 蓝图](docs/committer-rfc-roadmap.md) 及 Issues [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12) |
+| 跨硬件演进蓝图（RFC-01 ~ RFC-04） | [GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13)（子任务 [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12)） |
 | Ascend MXFP 目标、PR 状态与验收 | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
 | 领域词汇表与架构决策记录 | [GLOSSARY.md](GLOSSARY.md)、[docs/adr/](docs/adr/) |
 | Worktree 约定与归档恢复 tag | [分支与归档](docs/branches.md) |

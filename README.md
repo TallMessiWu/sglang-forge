@@ -13,7 +13,7 @@ Cross-hardware R&D, evaluation, and upstream-incubation workbench for SGLang acr
 | --- | --- |
 | Run or benchmark LLMs | [llm/README.md](llm/README.md) — run commands from `llm/` |
 | Generate videos | [diffusion/README.md](diffusion/README.md) |
-| Cross-hardware RFC roadmap | [Committer RFC roadmap](docs/committer-rfc-roadmap.md) & Issues [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12) |
+| Cross-hardware RFC roadmap | [GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13) (`RFC-01`–`04`: [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12)) |
 | Ascend MXFP goals & PR tracking | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
 | Domain vocabulary & ADRs | [GLOSSARY.md](GLOSSARY.md) & [docs/adr/](docs/adr/) |
 | Worktree conventions and archive tags | [Branches](docs/branches.md) |
