@@ -35,6 +35,6 @@
 
 ## Agent 约定
 
-[AGENTS.md](AGENTS.md) 维护操作与发布规则，[CONTEXT.md](CONTEXT.md) 维护领域语言。
+[AGENTS.md](AGENTS.md) 维护操作与发布规则。
 
 [项目技能](.agents/skills/) 聚焦可执行工作流：`sglang-quant-lookup`（量化路径查找、调用链追踪、API 契约与跨仓对照）、`sgl-kernel-npu-dev`（kernel worktree/wheel 构建与验证），以及 `gitmoji-commit`（按任务范围提交与发布）。格式边界与避坑清单统一维护在 `docs/`。

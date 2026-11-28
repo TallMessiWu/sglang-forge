@@ -35,6 +35,6 @@ Hardware support depends on the exact operator, format, TP shape and CANN/torch_
 
 ## Agent guidance
 
-[AGENTS.md](AGENTS.md) defines workflow and publication rules; [CONTEXT.md](CONTEXT.md) defines domain terminology.
+[AGENTS.md](AGENTS.md) defines workflow and publication rules.
 
 Project skills in [.agents/skills/](.agents/skills/) focus on executable workflows: `sglang-quant-lookup` (lookup, tracing, API contracts, and reference comparisons), `sgl-kernel-npu-dev` (kernel worktree/wheel build and validation), and `gitmoji-commit` (task-scoped commits and push). Format checklists and pitfalls live in `docs/`.

@@ -90,6 +90,19 @@
 - `sgl-kernel-npu` 构建与 target wheel：[docs/sgl-kernel-npu-build.md](docs/sgl-kernel-npu-build.md)
 - `sgl-kernel-npu` 仓库级工作流 skill：[.agents/skills/sgl-kernel-npu-dev/](.agents/skills/sgl-kernel-npu-dev/)
 - Ascend API：[docs/npu-api/](docs/npu-api/)
-- 领域语言：[CONTEXT.md](CONTEXT.md)
 - 上游文本命名与 PR 职责边界：[docs/agents/upstream-conventions.md](docs/agents/upstream-conventions.md)
 - 启动与评测脚本：`llm/`、`diffusion/`
+
+## Agent skills
+
+### Issue tracker
+
+本仓使用 GitHub Issues（`TallMessiWu/sglang_quant_eval`，通过 `gh` CLI 操作）。详见 [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md)。
+
+### Triage labels
+
+5 个状态角色使用中文标签：`待梳理` / `待补信息` / `可交付agent` / `需人工处理` / `不予处理`。详见 [docs/agents/triage-labels.md](docs/agents/triage-labels.md)。
+
+### Domain docs
+
+单上下文布局：仓库根 `GLOSSARY.md` + `docs/adr/`（按需懒创建）。详见 [docs/agents/domain.md](docs/agents/domain.md)。
