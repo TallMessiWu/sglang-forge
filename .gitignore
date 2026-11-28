@@ -1,6 +1,5 @@
 .vscode/
 .idea/
-.claude/settings.local.json
 .DS_Store
 
 # Independent SGLang checkouts and kernel worktrees, not parent gitlinks.

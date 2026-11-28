@@ -35,6 +35,6 @@ Hardware support depends on the exact operator, format, TP shape and CANN/torch_
 
 ## Agent guidance
 
-[AGENTS.md](AGENTS.md) defines workflow and publication rules; [CONTEXT.md](CONTEXT.md) defines domain terminology. `CLAUDE.md` and `.claude/skills` are symlinks, not duplicate copies.
+[AGENTS.md](AGENTS.md) defines workflow and publication rules; [CONTEXT.md](CONTEXT.md) defines domain terminology.
 
 Project skills in [.agents/skills/](.agents/skills/) include a consolidated `sglang-quant-lookup` workflow (lookup, tracing, API checks and reference comparisons), MXFP format checklists, kernel development and commit/push validation.

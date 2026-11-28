@@ -35,6 +35,6 @@
 
 ## Agent 约定
 
-[AGENTS.md](AGENTS.md) 维护操作与发布规则，[CONTEXT.md](CONTEXT.md) 维护领域语言；`CLAUDE.md`、`.claude/skills` 是软链接，不维护副本。
+[AGENTS.md](AGENTS.md) 维护操作与发布规则，[CONTEXT.md](CONTEXT.md) 维护领域语言。
 
 [项目技能](.agents/skills/) 中 `sglang-quant-lookup` 合并了查找、调用链、API 契约与参考实现对照；另有 MXFP 检查表、kernel 开发与提交发布技能。
