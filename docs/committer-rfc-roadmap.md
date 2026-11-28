@@ -3,7 +3,7 @@
 更新于 2026-11-27。本文档面向个人单兵推进，规划横跨 **Ascend NPU + NVIDIA GPU（RTX 5080 `SM120` 与 H20 `SM90`）+ Apple Silicon（MacBook Pro M5 48GB）** 的体系化贡献路线，目标是在延续业务深度的同时，成为 `sgl-project/sglang` 社区正式 **`Write` (Committer)**。
 
 > [!NOTE]
-> **范围边界（不重复维护状态表）**：现有 Ascend MXFP 重构目标与在途 PR 的实时状态、依赖及验收证据，统一在 [mxfp-refactoring-plan.md](mxfp-refactoring-plan.md#pr-merge-status) 维护；所有 `sglang/` worktree、分支与恢复点映射统一在 [branches.md](branches.md) 维护。本文仅作为后续立项与逐步实施的 RFC 蓝图，不复制既有状态快照。
+> **范围边界（不重复维护状态表）**：现有 Ascend MXFP 重构目标与在途 PR 的实时状态、依赖及验收跟踪，统一在 [GitHub Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2) 维护；worktree 约定与归档恢复 tag 统一在 [branches.md](branches.md) 维护。本文仅作为后续立项与逐步实施的 RFC 蓝图，不复制既有状态快照。
 
 ## 1. 社区治理锚点与单人核心策略
 
@@ -108,7 +108,7 @@ flowchart TD
 
 ### Phase 0：存量清零与 CI 权限破冰（Week 1–2）
 
-- [ ] **S0.1 收敛现有在途 PR 栈**：按 [mxfp-refactoring-plan.md](mxfp-refactoring-plan.md#pr-merge-status) 与 [branches.md](branches.md) 收口既有 NPU/Diffusion PR，修绿门禁并合入，降低并发维护心智负担。
+- [ ] **S0.1 收敛现有在途 PR 栈**：按 [GitHub Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2) 收口既有 NPU/Diffusion PR，修绿门禁并合入，降低并发维护心智负担。
 - [ ] **S0.2 常态化履行量化 `CODEOWNER` Review**：关注触及 `/python/sglang/multimodal_gen/runtime/layers/quantization/` 与 `/python/sglang/srt/layers/quantization` 的社区 PR，每周至少完成 3 次高质量跨硬件 Review（结合 5080 / Mac 实测或静态契约审查）。
 - [ ] **S0.3 申请进入 `CI_PERMISSIONS.json`**：凭 3 个量化目录 Codeowner 身份及合入记录，在 Slack `#pull-request` / `#ci-cd-build-release` 联系维护者（如 `@Kangyan-Zhou` / `@Fridge003`）申请加入 `.github/CI_PERMISSIONS.json`，解锁自助 `run-ci` 与 `/tag-and-rerun-ci`。
 

@@ -13,8 +13,8 @@ Research, implementation and validation of **MXFP8 / MXFP4** for SGLang on Huawe
 | --- | --- |
 | Run or benchmark LLMs | [llm/README.md](llm/README.md) — run commands from `llm/` |
 | Generate videos | [diffusion/README.md](diffusion/README.md) |
-| Goals, PR dependencies and acceptance evidence | [Refactoring plan](docs/mxfp-refactoring-plan.md) |
-| Branch, worktree, HEAD and archive mapping | [Branches](docs/branches.md) |
+| Goals, PR tracking and acceptance status | [GitHub Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2) |
+| Worktree conventions and archive tags | [Branches](docs/branches.md) |
 | Formats and code paths | [Quantization overview](docs/quantization-overview.md) |
 | Layout/loading/deployment failure mechanisms | [Known pitfalls](docs/known-pitfalls.md) |
 | Build the matching 910/950 kernel wheel | [Kernel build guide](docs/sgl-kernel-npu-build.md) |

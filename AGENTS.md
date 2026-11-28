@@ -4,8 +4,8 @@
 
 - SGLang fork：<https://github.com/TallMessiWu/sglang>
 - 关联 Issue：[Diffusion #14424](https://github.com/sgl-project/sglang/issues/14424)、[LLM #21584](https://github.com/sgl-project/sglang/issues/21584)
-- 重构目标与验收进度、PR 当前状态、合入顺序与依赖：[docs/mxfp-refactoring-plan.md](docs/mxfp-refactoring-plan.md)
-- PR 与分支映射、HEAD、worktree 与远程地址：[docs/branches.md](docs/branches.md)
+- 重构目标、PR 合入状态、依赖与验收跟踪：[GitHub Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2)
+- worktree / remote 约定与归档恢复 tag：[docs/branches.md](docs/branches.md)
 - 能力矩阵与关键代码路径：[docs/quantization-overview.md](docs/quantization-overview.md)
 - 已知故障模式与机制：[docs/known-pitfalls.md](docs/known-pitfalls.md)
 
@@ -23,7 +23,7 @@
 4. 进入与目标分支对应的 worktree 修改；**不要在现有 worktree 内 `git checkout`/`git switch` 到另一功能分支**。
 5. 新建修改分支时，同时创建 `sglang/<worktree-name>/`。如果该分支已在 `sglang/` 外注册，先停止修改，再将其迁移或移除后重建到 `sglang/`。
 6. `sglang/` 整体被主仓 `.gitignore` 忽略，不是子模块；SGLang 提交和推送都在具体 worktree 内完成，主仓不记录其 gitlink。
-7. worktree、PR 编号与分支映射或 remote 变化后，更新 [docs/branches.md](docs/branches.md)；PR 合入状态、依赖及重构目标进度统一更新 [docs/mxfp-refactoring-plan.md](docs/mxfp-refactoring-plan.md)，不要另建重复状态表，也不要把易漂移的 HEAD/PR 状态复制回本文件。
+7. PR 状态、依赖与重构进度统一在 [GitHub Issues](https://github.com/TallMessiWu/sglang_quant_eval/issues/2) 跟踪，永久归档 tag 与仓库/remote 约定维护在 [docs/branches.md](docs/branches.md)，不要在本地另建重复状态表，也不要把易漂移的 HEAD/PR 状态复制回本文件。
 8. #36426 只放在独立组合验证分支，不混入正式功能栈；组合分支持续跟随对应功能分支。更新基础功能分支时，同一轮同步、验证并普通推送组合分支；当前映射和版本证据见 [docs/branches.md](docs/branches.md)。
 
 当前映射与归档恢复点见 [docs/branches.md](docs/branches.md)。清理分支须明确确认范围，保留可恢复的远端 tag；不批量删除归属或独有提交用途不明的 refs。
@@ -81,10 +81,8 @@
 
 ## 文档入口
 
-- 重构目标 G1–G6、任务编号与验收进度：[目标跟踪表](docs/mxfp-refactoring-plan.md#refactoring-status)
-- G2 原验收版本、现成权重与按需运行命令：[接手入口](docs/mxfp-refactoring-plan.md#g23-handoff)；PR 发布分支可能不同，操作前核对分支表。验收状态不复制到本文件。
-- PR 合入计划、新旧编号与合入情况：[PR 跟踪表](docs/mxfp-refactoring-plan.md#pr-merge-status)；前置与并行范围：[依赖说明](docs/mxfp-refactoring-plan.md#merge-dependencies)
-- PR / branch / worktree / remote 定位与历史记录：[docs/branches.md](docs/branches.md)
+- 重构目标 G1–G6、在途 PR 状态与依赖：[GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2)
+- worktree / remote 约定与归档恢复 tag：[docs/branches.md](docs/branches.md)
 - 量化状态、入口与代码路径：[docs/quantization-overview.md](docs/quantization-overview.md)
 - 详细陷阱：[docs/known-pitfalls.md](docs/known-pitfalls.md)
 - `sgl-kernel-npu` 构建与 target wheel：[docs/sgl-kernel-npu-build.md](docs/sgl-kernel-npu-build.md)

@@ -9,7 +9,7 @@ description: Develop, review, build, and validate sgl-kernel-npu changes (operat
 
 From the repository root, run `bash .agents/skills/sgl-kernel-npu-dev/scripts/check-local-state.sh`. The [local audit](scripts/check-local-state.sh) shows kernel worktrees, branches, remotes, and registered SGLang worktrees. Use `upstream` for official sources and `origin` for publishing feature branches. For a PR status request, check GitHub and compare the PR head with the matching checkout.
 
-Make kernel changes in a dedicated worktree directly under `sgl-kernel-npu/` (leaving `sgl-kernel-npu/main/` tracking `upstream/main`). Make paired SGLang changes in the matching worktree directly under `sglang/`. Both `sgl-kernel-npu/` and `sglang/` are gitignored by the parent repo, so no parent gitlink updates are needed. Maintain the [checkout mapping](../../../docs/branches.md) and [PR dependencies](../../../docs/mxfp-refactoring-plan.md#merge-dependencies) in their respective locations.
+Make kernel changes in a dedicated worktree directly under `sgl-kernel-npu/` (leaving `sgl-kernel-npu/main/` tracking `upstream/main`). Make paired SGLang changes in the matching worktree directly under `sglang/`. Both `sgl-kernel-npu/` and `sglang/` are gitignored by the parent repo, so no parent gitlink updates are needed. Maintain checkout/archive conventions in [docs/branches.md](../../../docs/branches.md) and track active PR status/dependencies in GitHub Issues (see [docs/agents/issue-tracker.md](../../../docs/agents/issue-tracker.md)).
 
 ## Build and verify the wheel
 

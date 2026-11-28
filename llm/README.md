@@ -111,4 +111,4 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 - FIA mixed split：`benchmarks/` 与 `a5_fia_mixed_split_serve.sh`；只在对应分支按需运行。
 - 图片素材：`assets/`，由 `curl.sh` 使用。
 - AIS Bench 配置写入 `.ais_bench_configs/`，FIA 结果写入 `fia_bench/`；均为本地产物。
-- 已删除旧 text-patch 工具、G2 验收框架、暂停的 G6 微基准/profiling 工具、加载显存记录器、一次性单算子诊断脚本、MoE LoRA 验证目录与量化描述样例，历史均可从 Git 恢复。**不重新安排性能测试**；结论与恢复版本见 [G6](../docs/mxfp-refactoring-plan.md#g6-performance-archive)。
+- 已删除旧 text-patch 工具、G2 验收框架、暂停的 G6 微基准/profiling 工具、加载显存记录器、一次性单算子诊断脚本、MoE LoRA 验证目录与量化描述样例，历史均可从 Git 恢复。**不重新安排性能测试**；结论与恢复版本见 [G6](../docs/known-pitfalls.md#g6-performance-archive)。

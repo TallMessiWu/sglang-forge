@@ -13,8 +13,8 @@
 | --- | --- |
 | 启动与评测 LLM | [llm/README.md](llm/README.md)，默认在 `llm/` 运行 |
 | 视频生成 | [diffusion/README.md](diffusion/README.md) |
-| 目标、PR 依赖与验收证据 | [重构计划](docs/mxfp-refactoring-plan.md) |
-| 分支、worktree、HEAD 与归档 | [分支表](docs/branches.md) |
+| 目标、PR 状态、依赖与验收跟踪 | [GitHub Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2) |
+| Worktree 约定与归档恢复 tag | [分支与归档](docs/branches.md) |
 | 格式与源码路径 | [量化概览](docs/quantization-overview.md) |
 | 加载、布局与部署故障机制 | [已知陷阱](docs/known-pitfalls.md) |
 | 配套 910/950 kernel wheel | [构建说明](docs/sgl-kernel-npu-build.md) |

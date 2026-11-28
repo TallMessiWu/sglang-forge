@@ -1,6 +1,6 @@
 # Ascend 量化与部署陷阱
 
-只保留仍有用的机制、识别条件和处理边界；历史日志/地址/逐次测试记录不在此累积。能力与路径见 [量化概览](quantization-overview.md)，验收结论见 [目标计划](mxfp-refactoring-plan.md)。
+只保留仍有用的机制、识别条件和处理边界；历史日志/地址/逐次测试记录不在此累积。能力与路径见 [量化概览](quantization-overview.md)，目标与 PR 跟踪见 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang_quant_eval/issues/2)。
 
 ## 环境与部署
 
@@ -96,4 +96,16 @@ Qwen 视觉 fc2 的 K=4304 不满足当前 W4A8 调用对齐要求时保留 BF16
 
 - 上游文档当前在 `docs/docs/*.mdx`；修改前查实际目录，合并后检查 rename 是否吞掉修改。MDX 用 `{/* ... */}`，不是 HTML 注释。
 - 独立算子探针只在空闲 NPU 上运行，不能与 serving 抢同一卡。CPU/mock、NPU kernel、graph replay、模型精度与 serving 性能是不同证据层级。
-- 新机器/软件栈重新核对完整链路，旧微基准阈值不作为生产策略。G6 的负收益和停止条件见 [归档](mxfp-refactoring-plan.md#g6-performance-archive)。
+- 新机器/软件栈重新核对完整链路，旧微基准阈值不作为生产策略。G6 的负收益和停止条件见下文归档。
+
+<a id="g6-performance-archive"></a>
+
+### G6：W4A8 serving 性能研究停止结论（归档）
+
+**2026-10-29 暂停并归档，与已合入的 #43739 功能改动分开。** 恢复 tag 见 [分支与归档](branches.md#performance-archive)；不要直接拿正式分支运行旧微基准或重复扫参。
+
+- 缩 Mamba 池 `1582 → 872`、固定 KV `2828544` 后，ShareGPT 吞吐 `645.69 → 636.55 tok/s`，未显示端到端收益。
+- 旧 Ascend950DT_9574 / CANN 9.1 / torch_npu 2.10.0.post4 单 rank eager 合成 MoE 在 M=2048/7240 偏向拆分路由；新 9582 / CANN 9.2 / post7 则融合比拆分快约 **7–14%**，旧阈值 2048 不能作通用优化。
+- 新栈原始 token 先量化再路由候选只在大 M 比融合快约 **1–2%**，不足以接入服务。
+- 换机后明显卡顿消失；预热后 BF16 **1020.71**、阈值版 W4A8 **974.76**、W4A8 复测 **966.85 tok/s**，无稳定 serving 收益。`Critical` 日志在用户环境属正常现象，不作为测试门禁或停顿根因。
+- 恢复时先固定同机同栈、实际服务 SHA、权重、TP、池容量和缓存/预热策略再定位完整关键路径；候选需 serving 吞吐/延迟与精度/内存边界共同支持，无净收益即停止。
