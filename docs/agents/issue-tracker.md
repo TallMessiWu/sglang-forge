@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues in `TallMessiWu/sglang-forge`. Use the `gh` CLI for all operations.
+Issues and specs for this repo live as GitHub issues in `TallMessiWu/sglang-forge`. Use the `gh` CLI for all operations. Issue titles, bodies, and comments in `TallMessiWu/sglang-forge` default to **Chinese**, while PRs and issues in upstream `sgl-project/sglang` and `sgl-project/sgl-kernel-npu` remain in **English**.
 
 ## Conventions
 

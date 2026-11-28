@@ -1,42 +1,42 @@
-# sglang-forge — Cross-Hardware SGLang Workbench
+# sglang-forge — SGLang 跨硬件研发与评测工作台
 
-[中文](README_zh.md)
+[English](README_en.md)
 
-Cross-hardware R&D, evaluation, and upstream-incubation workbench for SGLang across **Ascend NPU**, **NVIDIA GPU (`SM120` RTX 5080 / `SM90` H20)**, and **Apple Silicon (`M5` Metal/MLX)**, with primary focus on Diffusion (`multimodal_gen`) low-bit quantization, streaming zero-peak loading, native kernels, and high-leverage LLM (`srt`) tracks.
+面向 **Ascend NPU**、**NVIDIA GPU（RTX 5080 `SM120` / H20 `SM90`）** 与 **Apple Silicon（Mac M5 Metal/MLX）** 的 SGLang 跨硬件研发、评测与上游孵化工作台，当前主轴覆盖 Diffusion（`multimodal_gen`）低比特量化、流式零峰值加载、原生算子以及高杠杆 LLM（`srt`）专项。
 
-- SGLang fork: <https://github.com/TallMessiWu/sglang>
-- Upstream tracking: [Diffusion #14424](https://github.com/sgl-project/sglang/issues/14424), [LLM #21584](https://github.com/sgl-project/sglang/issues/21584).
+- SGLang fork：<https://github.com/TallMessiWu/sglang>
+- 上游跟踪：[Diffusion #14424](https://github.com/sgl-project/sglang/issues/14424)、[LLM #21584](https://github.com/sgl-project/sglang/issues/21584)。
 
-## Start here
+## 从这里开始
 
-| Need | Entry |
+| 需求 | 唯一入口 |
 | --- | --- |
-| Run or benchmark LLMs | [llm/README.md](llm/README.md) — run commands from `llm/` |
-| Generate videos | [diffusion/README.md](diffusion/README.md) |
-| Cross-hardware RFC roadmap | [GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13) (`RFC-01`–`04`: [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12)) |
-| Ascend MXFP goals & PR tracking | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
-| Domain vocabulary & ADRs | [GLOSSARY.md](GLOSSARY.md) & [docs/adr/](docs/adr/) |
-| Worktree conventions and archive tags | [Branches](docs/branches.md) |
-| Formats and code paths | [Quantization overview](docs/quantization-overview.md) |
-| Layout/loading/deployment failure mechanisms | [Known pitfalls](docs/known-pitfalls.md) |
-| Build the matching 910/950 kernel wheel | [Kernel build guide](docs/sgl-kernel-npu-build.md) |
+| 启动与评测 LLM | [llm/README.md](llm/README.md)，默认在 `llm/` 运行 |
+| 视频生成 | [diffusion/README.md](diffusion/README.md) |
+| 跨硬件演进蓝图（RFC-01 ~ RFC-04） | [GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13)（子任务 [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12)） |
+| Ascend MXFP 目标、PR 状态与验收 | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
+| 领域词汇表与架构决策记录 | [GLOSSARY.md](GLOSSARY.md)、[docs/adr/](docs/adr/) |
+| Worktree 约定与归档恢复 tag | [分支与归档](docs/branches.md) |
+| 格式与源码路径 | [量化概览](docs/quantization-overview.md) |
+| 加载、布局与部署故障机制 | [已知陷阱](docs/known-pitfalls.md) |
+| 配套 910/950 kernel wheel | [构建说明](docs/sgl-kernel-npu-build.md) |
 
-## Repository boundaries
+## 仓库边界
 
-`sglang/` is a gitignored container of independent worktrees, **not a submodule**. `sglang/main/` owns the shared `.git` and tracks `upstream/main`; never delete it. Each modified SGLang branch needs its own direct-child worktree.
+`sglang/` 是被 Git 忽略的独立 worktree 容器，**不是子模块**。`sglang/main/` 持有共享 `.git` 并追踪 `upstream/main`，不能删除；每个修改分支都要有直属独立 worktree。
 
-`sgl-kernel-npu/` is also a gitignored container of independent worktrees (`sgl-kernel-npu/main/` owns the shared `.git` and tracks `upstream/main`). `vllm-ascend/`, `MindIE-SD/` and `msmodelslim/` are reference submodules; their checkout revisions are independent of the parent gitlinks and cleanup must not silently stage version changes.
+`sgl-kernel-npu/` 同样是被 Git 忽略的独立 worktree 容器（`sgl-kernel-npu/main/` 持有共享 `.git` 并追踪 `upstream/main`）。`vllm-ascend/`、`MindIE-SD/`、`msmodelslim/` 是参考子模块，实际 checkout 与主仓 gitlink 分开管理，清理不顺手记录版本变化。
 
-Top-level `llm/` and `diffusion/` keep hardware-agnostic evaluation tools, clients and image assets (`assets/`), while Ascend NPU launchers and utilities live under `llm/npu/` and `diffusion/npu/`. Retired patches, duplicated Python launchers, one-off diagnostic scripts, sample quantization descriptions and historical presentations are recoverable through Git rather than maintained as competing instructions.
+顶层 `llm/`、`diffusion/` 保留跨硬件通用的评测、客户端工具与图片素材（`assets/`），Ascend NPU 专属启动与辅助工具归入 `llm/npu/` 与 `diffusion/npu/`。退出使用的补丁、重复 Python 启动器、一次性诊断脚本、量化描述样例和历史演示由 Git 恢复，不继续作为另一套运行说明。
 
-## Quantization and evidence
+## 量化与验证
 
-Online paths start from BF16/FP16 weights and prepare quantized tensors during initialization. SRT selectors include `mxfp8`, `mxfp_w4a8` and `mxfp4`; Diffusion's NPU FP4 launcher uses `mxfp4_npu`. Offline schemes are normally detected from `quant_model_description.json`, without an explicit ModelSlim flag.
+在线从 BF16/FP16 权重出发，在初始化时准备量化张量。SRT 常用 `mxfp8`、`mxfp_w4a8`、`mxfp4`；Diffusion NPU FP4 脚本使用 `mxfp4_npu`。离线通常由 `quant_model_description.json` 自动选择 scheme，无需显式 ModelSlim 参数。
 
-Hardware support depends on the exact operator, format, TP shape and CANN/torch_npu/kernel-wheel combination. Follow the selected SGLang checkout's dependency requirements; there is no repository-wide minimum version that guarantees every path. Implementation, CPU/mock tests, NPU numerics, model quality and serving performance are separate claims.
+硬件支持取决于实际算子、格式、TP 后 shape 和 CANN/torch_npu/kernel wheel 组合。依赖以选定 SGLang checkout 为准，不用统一最低版本承诺全路径可用。实现存在、CPU/mock、NPU 数值、模型精度和 serving 性能分别记录。
 
-## Agent guidance
+## Agent 约定
 
-[AGENTS.md](AGENTS.md) defines workflow and publication rules.
+[AGENTS.md](AGENTS.md) 维护操作与发布规则。
 
-Project skills in [.agents/skills/](.agents/skills/) focus on executable workflows: `sglang-quant-lookup` (lookup, tracing, API contracts, and reference comparisons), `sgl-kernel-npu-dev` (kernel worktree/wheel build and validation), and `gitmoji-commit` (task-scoped commits and push). Format checklists and pitfalls live in `docs/`.
+[项目技能](.agents/skills/) 聚焦可执行工作流：`sglang-quant-lookup`（量化路径查找、调用链追踪、API 契约与跨仓对照）、`sgl-kernel-npu-dev`（kernel worktree/wheel 构建与验证），以及 `gitmoji-commit`（按任务范围提交与发布）。格式边界与避坑清单统一维护在 `docs/`。

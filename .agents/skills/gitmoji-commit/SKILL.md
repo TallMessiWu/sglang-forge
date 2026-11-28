@@ -1,6 +1,6 @@
 ---
 name: gitmoji-commit
-description: Review task-scoped changes in the main repo, sglang/<worktree>/, or sgl-kernel-npu/<worktree>/, create an English Gitmoji commit using official text codes, and publish with a normal push when authorized. Does not cover GitHub PR titles.
+description: Review task-scoped changes in the main repo (Chinese commit messages), sglang/<worktree>/, or sgl-kernel-npu/<worktree>/ (English commit messages), create a Gitmoji commit using official text codes, and publish with a normal push when authorized. Does not cover GitHub PR titles.
 ---
 
 # Gitmoji commits
@@ -13,12 +13,13 @@ description: Review task-scoped changes in the main repo, sglang/<worktree>/, or
 
 ## Write and publish the commit
 
-Use `:gitmoji_code: type(scope): subject`. Write the subject in English, start it with an imperative verb, and limit the subject to 50 characters. Add an English body only when the reasoning needs one.
+Use `:gitmoji_code: type(scope): subject`, choosing the commit language by repository:
+
+- **Main repo (`sglang-forge`)**: Write the subject and optional body in **Chinese** (concise imperative/action summary). Example: `:memo: docs(repo): 切换主仓默认中文 README 与语言规范`.
+- **Upstream repos (`sglang/<worktree>/` and `sgl-kernel-npu/<worktree>/`)**: Write the subject in **English**, start it with an imperative verb, and limit the subject to 50 characters. Add an English body only when the reasoning needs one. Example: `:bug: fix(loader): preserve scale offsets across ranks`.
 
 - **Always** write a Gitmoji text code (for example `:bug:`). **Never** output raw Unicode emoji characters, and **never** invent codes outside the tables.
 - For upstream repos (`sglang/` and `sgl-kernel-npu/`), check commit messages and new user-facing text against [official Ascend chip naming](../../../docs/agents/upstream-conventions.md#对外文本的芯片命名) (e.g., `Ascend 950` / `950`, not `A5`).
-
-Example: `:bug: fix(loader): preserve scale offsets across ranks`.
 
 After an authorized commit, push normally to the intended remote branch unless the user asked for a local-only commit. Report the branch and the push result. Follow repository rules for any extra version checks. If the push is rejected, inspect the reason. Rewriting published history, including with `--force-with-lease`, requires explicit confirmation.
 

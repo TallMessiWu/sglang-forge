@@ -71,6 +71,7 @@
 
 ## 提交与发布
 
+- **语言约定**：主仓（`sglang-forge`）的 README、提交信息、GitHub Issue 与文档默认使用中文；`sglang/` 与 `sgl-kernel-npu/` 的提交信息、PR 及 Issue 保留英文。
 - 需要服务器拉取的代码和启动脚本改动，完成验证后默认使用 `gitmoji-commit` skill 提交并普通推送，不等用户重复提醒；明确要求暂不提交的内容除外。文档遵循当次授权，用户要求提交文档时一并发布。
 - 已获发布授权时，提交后直接普通 push，按命令结果报告目标分支和成败。使用 `--force` / `--force-with-lease` 改写已发布历史前须获得明确确认。
 - **SGLang 上游 PR 标题**按本仓约定使用 `[Type] [Hardware] scope: :gitmoji_code: English title`（硬件标签可省略），例如 `[Feat] [Ascend] quantization: :sparkles: Support online W4A8 MoE`。Gitmoji 使用文本 code，只放在 `scope:` 后，不能放在整条标题或 scope 前；commit message 格式不变。细则见 [PR 标题约定](docs/agents/upstream-conventions.md#sglang-pr-标题)。
