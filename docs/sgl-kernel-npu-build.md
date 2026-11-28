@@ -9,16 +9,19 @@ origin   https://github.com/TallMessiWu/sgl-kernel-npu.git
 upstream https://github.com/sgl-project/sgl-kernel-npu.git
 ```
 
-主仓把 `sgl-kernel-npu/` 作为子模块跟踪，`.gitmodules` URL 指向开发 fork；官方更新从子模块内的 `upstream` 获取。
+`sgl-kernel-npu/` 与 `sglang/` 一样作为被主仓忽略的独立 worktree 容器管理：`sgl-kernel-npu/main/` 持有共享 `.git` 并追踪 `upstream/main`，功能开发在 `sgl-kernel-npu/<worktree>/` 中进行并推到 `origin`。
 
-首次初始化：
+首次初始化（如需重建）：
 
 ```bash
-git submodule update --init --recursive sgl-kernel-npu
-git -C sgl-kernel-npu remote add upstream https://github.com/sgl-project/sgl-kernel-npu.git
+git clone https://github.com/TallMessiWu/sgl-kernel-npu.git sgl-kernel-npu/main
+git -C sgl-kernel-npu/main remote add upstream https://github.com/sgl-project/sgl-kernel-npu.git
+git -C sgl-kernel-npu/main remote set-url --push upstream DISABLED
+git -C sgl-kernel-npu/main fetch upstream main
+git -C sgl-kernel-npu/main branch --set-upstream-to=upstream/main main
 ```
 
-如果 `upstream` 已存在，不要重复添加；先用 `git -C sgl-kernel-npu remote -v` 核对。
+如果 `upstream` 已存在，不要重复添加；先用 `git -C sgl-kernel-npu/main remote -v` 核对。
 
 ## 当前 Gemma RMSNorm 架构
 

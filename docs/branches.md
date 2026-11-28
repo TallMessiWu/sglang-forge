@@ -1,34 +1,61 @@
 # 分支与版本定位
 
-更新：2026-11-11，#47856 评审候选已普通快进同步 PR 分支；其他分支沿用原记录日期，操作前刷新。PR 状态/依赖/验收只在 [目标计划](mxfp-refactoring-plan.md) 维护；本文记录版本和恢复入口，不记录逐次操作流水。
+更新：2026-11-15，新增本机 Git/worktree 初始化说明；下表 HEAD 与历史证据仍沿用各项记录日期（包括 11-11 的 #47856 同步），不代表本机当前版本，操作前刷新。PR 状态/依赖/验收只在 [目标计划](mxfp-refactoring-plan.md) 维护；本文记录版本和恢复入口，不记录逐次操作流水。
 
 ## 仓库关系
 
 | Checkout | origin | upstream | 主仓关系 |
 | --- | --- | --- | --- |
 | `sglang/<worktree>/` | `TallMessiWu/sglang` | `sgl-project/sglang` | 忽略的独立 worktree，不是子模块 |
-| `sgl-kernel-npu/` | `TallMessiWu/sgl-kernel-npu` | `sgl-project/sgl-kernel-npu` | 子模块，gitlink 只按用户要求更新 |
+| `sgl-kernel-npu/<worktree>/` | `TallMessiWu/sgl-kernel-npu` | `sgl-project/sgl-kernel-npu` | 忽略的独立 worktree，不是子模块 |
 | `vllm-ascend/`、`MindIE-SD/`、`msmodelslim/` | 以实际 remote / `.gitmodules` 为准 | 各自官方仓库 | 参考子模块，不随清理自动更新 |
 
-**`sglang/qwen3.5_dense_w8a8/` 持有共享 `.git`，必须保留。** 所有修改分支均在 `sglang/` 直属目录拥有独立 worktree，不在已有 worktree 切换功能分支。先运行：
+**`sglang/main/` 持有共享 `.git` 并追踪 `upstream/main`，必须保留。** 所有修改分支均在 `sglang/` 直属目录拥有独立 worktree，不在已有 worktree 切换功能分支。先运行：
 
 ```bash
-git -C sglang/qwen3.5_dense_w8a8 worktree list --porcelain
+git -C sglang/main worktree list --porcelain
 ```
 
 SGLang fork 的默认分支已按用户授权从旧 Diffusion 分支改为 `main`；仅改设置，没有改写 main 内容。两个 fork 的 main 仅作上游镜像。
 
+## 本机初始化与 11-28 结构整理
+
+2026-11-15 在新 checkout 中恢复 SGLang worktree，2026-11-28 清理已合入/旧评审本地 worktree 并迁为主 clone `sglang/main/`（当前全部直接位于 `sglang/` 下）：
+
+- 主 clone 为 `main/`，保留其共享 `.git`，检出 `main` 并跟踪 `upstream/main`（由原主 clone `qwen3.5_dense_w8a8/` 迁入并移除旧只读 `upstream-main/`；远端 `origin/junlin_qwen3.5_dense_w8a8` 保留）。
+- 下表中其余活跃功能分支，各自从对应 `origin/<branch>` 创建并跟踪；本机采用实际远端版本，不按历史 SHA 回退。
+- `junlin/diffusion-mxfp8-fa-auto-selection` 已不在 origin，本机不重建该分支或 `diffusion_mxfp8_fa_auto_selection/`。下表保留历史定位记录，不代表本机存在此 worktree。
+
+本地 remote 与默认行为：
+
+- SGLang、`sgl-kernel-npu` 的 origin 指向各自 fork，upstream 指向官方仓库；默认 push 到 origin，`push.default=simple`，`pull.ff=only`。
+- `vllm-ascend` 保留官方 origin，并增加同一官方仓库的 upstream；其他两个参考子模块保留原 remote。
+- 上述 upstream 的 push URL 设为 `DISABLED`，防止误推官方仓库。
+- 主仓 `sglang_quant_eval` 不是 fork，保留其 origin，不虚构 upstream；仅设置默认 push 到 origin、`push.default=simple` 和 `pull.ff=only`。
+- 三个参考子模块（`vllm-ascend`、`MindIE-SD`、`msmodelslim`）保持主仓 gitlink 对应的原始 detached checkout，没有切换分支、更新 gitlink 或重置文件；`sgl-kernel-npu/` 已于 2026-11-28 解除子模块并迁为独立 worktree 容器。
+
+在主仓根目录查看本机状态：
+
+```bash
+git -C sglang/main worktree list --porcelain
+git -C sglang/main branch -vv
+git -C sglang/main remote -v
+git -C sgl-kernel-npu/main worktree list --porcelain
+git -C sgl-kernel-npu/main remote -v
+```
+
 <a id="current-branch-map"></a>
 
-## 当前 SGLang worktree
+## SGLang 分支映射与历史版本
 
-以下路径均相对 `sglang/`。当前共 **16 个**；工作区及远端同步情况沿用各项记录日期，除特别注明外当时均干净且与 origin 同步。表中短 SHA 是各项定位快照，操作前重新查询。
+以下路径均相对 `sglang/`；旧环境曾登记 **16 个** worktree，本机恢复范围以上节和实际命令输出为准。工作区及远端同步情况沿用各项记录日期，除特别注明外当时均干净且与 origin 同步。表中短 SHA 是历史定位快照，操作前重新查询。
 
 | 用途 | 分支 | worktree | 本地 HEAD / 差异 |
 | --- | --- | --- | --- |
-| #43739 | `junlin_qwen3.5_moe_w4a8` | `qwen3.5_moe_w4a8` | `c0e0fab8e6a0` |
-| #43739 + #36426，仅组合验证 | `junlin_qwen3.5_moe_w4a8_pr36426` | `qwen3.5_moe_w4a8_pr36426` | `83a7157ab8a5` |
-| #32602 | `junlin_qwen3.5_moe_w4a4` | `qwen3.5_moe_w4a4` | `831438498f89` |
+| #43739 | `junlin_qwen3.5_moe_w4a8` | `qwen3.5_moe_w4a8`（11-28 已删本地 worktree，远端保留） | `c0e0fab8e6a0` |
+| #43739 + #36426，仅组合验证 | `junlin_qwen3.5_moe_w4a8_pr36426` | `qwen3.5_moe_w4a8_pr36426`（11-28 已删本地 worktree，远端保留） | `83a7157ab8a5` |
+| #32602 | `junlin_qwen3.5_moe_w4a4` | `qwen3.5_moe_w4a4` | `0c89f8ce2b`；11-27 经用户授权，从 11-26 的 `a5e6ea4586` 追加单文件 NPU 采样修复并以限定 lease 强推 |
+| NPU 采样 `presence_penalty` 修复 | `codex/npu-presence-penalty` | `npu_presence_penalty` | `05bea44274`；11-27 基于上游 `main` `d48be84b2f` 并推送，修复也已追加到 #32602 |
 | #43740 | `junlin_a5_fia_mixed_split` | `a5_fia_mixed_split` | `4f38ae231f2b` |
 | #40419 | `junlin_npu_mamba_ssm_dtype` | `npu_mamba_ssm_dtype` | `756dac5a667b` |
 | #44363 | `junlin/pr-w4a8-shared-execution` | `pr_w4a8_shared_execution` | `4f998c97fd76` |
@@ -37,11 +64,10 @@ SGLang fork 的默认分支已按用户授权从旧 Diffusion 分支改为 `main
 | #44366 | `junlin/pr-ascend-mxfp-capabilities` | `pr_ascend_mxfp_capabilities` | `9f9aa272543e` |
 | #45550 | `junlin/diffusion-mxfp8-fa-auto-selection` | `diffusion_mxfp8_fa_auto_selection` | `ceace1a8d392` |
 | #47856，共享 NPU profiler 修复 | `junlin/diffusion-npu-profiler` | `diffusion_npu_profiler` | `04e587ef78`；11-17 按评审集中 patch、callback 与完整 NPU stop 流程，已普通推送；继承 main 同步点 `8623ce6edb`，旧评审候选保留在历史中 |
-| #47856 历史评审候选，暂无独立 PR | `junlin/diffusion-npu-profiler-review` | `diffusion_npu_profiler_review` | `4e5e6ec113`；保留 11-11 的分支/worktree 恢复点，未同步 11-17 重构；本次测试使用上行正式 PR 分支 |
+| #47856 历史评审候选，暂无独立 PR | `junlin/diffusion-npu-profiler-review` | `diffusion_npu_profiler_review`（11-28 已删本地 worktree，远端保留） | `4e5e6ec113`；保留 11-11 的分支/worktree 恢复点，未同步 11-17 重构；本次测试使用上行正式 PR 分支 |
 | MoE LoRA，尚无 PR | `junlin-ascend-moe-lora` | `ascend_moe_lora` | `bc9a4d0753f5` |
 | Wan repack 工具 | `junlin/wan-repack-rotation-keys` | `wan_repack_rotation_keys` | `1916bc208baa` |
-| 已合入 #32745 的主 clone | `junlin_qwen3.5_dense_w8a8` | `qwen3.5_dense_w8a8` | `c89095b6e50f`；保留共享 git 元数据 |
-| 只读上游快照 | `upstream-main` | `upstream-main` | `3d508d614f28`；不是最新 main，不自动移动 |
+| 主 clone，追踪上游 main | `main` | `main` | 追踪 `upstream/main`，持有共享 `.git`（11-28 由原主 clone `qwen3.5_dense_w8a8` 迁入并移除旧 `upstream-main`；`origin/junlin_qwen3.5_dense_w8a8` 远端保留） |
 
 #43739 当前完整 SHA：`c0e0fab8e6a039793782c6be92a7f0b245d32212`。组合 SHA：`83a7157ab8a5e0da96186d87e7dc946e4d80fdab`。10-30 通用修复通过普通 merge 同步到组合和 #32602；三分支本地与 origin 均同步。组合仍只增加 #36426 的 4 文件补丁（+97/-43），已核对忽略 hunk 行号后的补丁内容与同步前一致，应用来源为 `9ea4881cc32b2c43afbfd10795183752e5d33f22`；正式 PR 不含该补丁。
 
@@ -61,14 +87,18 @@ SGLang fork 的默认分支已按用户授权从旧 Diffusion 分支改为 `main
 | --- | --- |
 | `archive/pr32602-pre-rebase-20261030` | `745da0dccd`，本地已合并 main、尚未发布的版本 |
 | `archive/pr32602-published-20261030` | `9c40660a60`，rebase 前的 PR head |
+| `archive/pr32602-pre-main-rebase-20261109` | `831438498f89`，11-09 同步上游 `main` 前最后发布的版本 |
 
-## 子模块边界
+## sgl-kernel-npu 与参考子模块
 
-清理前后子模块内部均干净，保留原 checkout，不更新主仓 gitlink：
+`sgl-kernel-npu/` 已于 2026-11-28 解除主仓子模块，改为忽略的独立 worktree 容器（不再使用 `sgl-kernel-npu-worktrees/`）：
 
-- `sgl-kernel-npu`：`4a4f838e8f`，本地分支 `codex/a5-gemma-rmsnorm-csrc` 的远端已删除；origin 现只保留 main。该 checkout 与主仓记录的 `500ea7` 不同，不能顺手 stage。
-- `vllm-ascend`：`932818a5b1`，与主仓 gitlink 不同，保留用户选择。
-- `MindIE-SD`：`c2b8f9b31d`；`msmodelslim`：`24f9195272`。参考代码版本不等于部署版本。
+- `sgl-kernel-npu/main/`：主 clone，持有共享 `.git`，`main` 分支追踪 `upstream/main`（`pull.ff=only`，`remote.upstream.pushurl=DISABLED`，`remote.pushDefault=origin`）。
+- `sgl-kernel-npu/gdn-chunk-keyword-args/`：GDN prefill 参数兼容修复，基于 kernel 上游 `main` `37f3bbd`，本地分支跟踪 `origin/junlin-npu-gdn-chunk-keyword-args`，已提交上游 PR [#1111](https://github.com/sgl-project/sgl-kernel-npu/pull/1111)。包含 Python 关键字转发提交 [489731a](https://github.com/TallMessiWu/sgl-kernel-npu/commit/489731a) 与 C++ schema 对齐及回归测试提交 [1b0500b](https://github.com/TallMessiWu/sgl-kernel-npu/commit/1b0500b)。
+
+参考子模块保留克隆主仓时的 detached checkout，操作前以 `git submodule status` 和实际工作区为准，不更新主仓 gitlink：
+
+- `vllm-ascend`、`MindIE-SD`、`msmodelslim`：参考代码版本不等于部署版本。
 
 <a id="g2-runtime-record"></a>
 

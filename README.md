@@ -21,9 +21,9 @@ Research, implementation and validation of **MXFP8 / MXFP4** for SGLang on Huawe
 
 ## Repository boundaries
 
-`sglang/` is a gitignored container of independent worktrees, **not a submodule**. `sglang/qwen3.5_dense_w8a8/` owns the shared `.git`; never delete it as an obsolete feature checkout. Each modified SGLang branch needs its own direct-child worktree.
+`sglang/` is a gitignored container of independent worktrees, **not a submodule**. `sglang/main/` owns the shared `.git` and tracks `upstream/main`; never delete it. Each modified SGLang branch needs its own direct-child worktree.
 
-`sgl-kernel-npu/` is a development submodule; `vllm-ascend/`, `MindIE-SD/` and `msmodelslim/` are reference submodules. Their checkout revisions are independent of the parent gitlinks; cleanup must not silently stage version changes.
+`sgl-kernel-npu/` is also a gitignored container of independent worktrees (`sgl-kernel-npu/main/` owns the shared `.git` and tracks `upstream/main`). `vllm-ascend/`, `MindIE-SD/` and `msmodelslim/` are reference submodules; their checkout revisions are independent of the parent gitlinks and cleanup must not silently stage version changes.
 
 `llm/` and `diffusion/` contain ordinary launchers, evaluation tools, focused diagnostics and sample quantization descriptions. Retired patches, duplicated Python launchers and historical presentations are recoverable through Git rather than maintained as competing instructions.
 
@@ -37,4 +37,4 @@ Hardware support depends on the exact operator, format, TP shape and CANN/torch_
 
 [AGENTS.md](AGENTS.md) defines workflow and publication rules; [CONTEXT.md](CONTEXT.md) defines domain terminology. `CLAUDE.md` and `.claude/skills` are symlinks, not duplicate copies.
 
-Project skills in [.agents/skills/](.agents/skills/) include a consolidated `sglang-quant-lookup` workflow (lookup, tracing, API checks and reference comparisons), MXFP format checklists, kernel development, live PR checks and commit/push validation. Imported engineering skills retain their source metadata in `skills-lock.json`.
+Project skills in [.agents/skills/](.agents/skills/) include a consolidated `sglang-quant-lookup` workflow (lookup, tracing, API checks and reference comparisons), MXFP format checklists, kernel development and commit/push validation.

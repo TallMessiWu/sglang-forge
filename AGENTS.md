@@ -12,11 +12,11 @@
 ## SGLang worktree 硬规则
 
 1. **所有需要修改 SGLang 代码的分支，都必须有一个位于 `sglang/` 直属目录下的独立 worktree。** 不得在临时目录、仓库外目录或其他分支的 worktree 中修改。
-2. `sglang/qwen3.5_dense_w8a8/` 是当前主 clone，持有共享 `.git`；其他 SGLang 目录是它派生的 worktree。
+2. `sglang/main/` 是当前主 clone，持有共享 `.git` 并追踪 `upstream/main`；其他 SGLang 目录是它派生的 worktree。
 3. 修改前必须从任一现有 SGLang checkout 执行：
 
    ```bash
-   git -C sglang/qwen3.5_dense_w8a8 worktree list --porcelain
+   git -C sglang/main worktree list --porcelain
    ```
 
    以命令输出为准，不按文档快照猜测。
@@ -33,7 +33,7 @@
 | Checkout | `origin` | `upstream` | 主仓关系 |
 | --- | --- | --- | --- |
 | `sglang/<worktree>/` | `TallMessiWu/sglang` | `sgl-project/sglang` | 本地 worktree，主仓忽略 |
-| `sgl-kernel-npu/` | `TallMessiWu/sgl-kernel-npu` | `sgl-project/sgl-kernel-npu` | 主仓子模块，记录 gitlink |
+| `sgl-kernel-npu/<worktree>/` | `TallMessiWu/sgl-kernel-npu` | `sgl-project/sgl-kernel-npu` | 本地 worktree，主仓忽略 |
 | `vllm-ascend/` | 以本地 remote 为准 | `vllm-project/vllm-ascend` | 参考子模块 |
 | `MindIE-SD/`、`msmodelslim/` | 以 `.gitmodules` 为准 | 以本地 remote 为准 | 参考子模块 |
 
@@ -74,7 +74,7 @@
 - **SGLang 上游 PR 标题**按本仓约定使用 `[Type] [Hardware] scope: :gitmoji_code: English title`（硬件标签可省略），例如 `[Feat] [Ascend] quantization: :sparkles: Support online W4A8 MoE`。Gitmoji 使用文本 code，只放在 `scope:` 后，不能放在整条标题或 scope 前；commit message 格式不变。细则见 [PR 标题约定](docs/agents/upstream-conventions.md#sglang-pr-标题)。
 - 每个 PR 只担一个职责；可分离的移植另开 PR，且要用户点名后才建。细节见 [docs/agents/upstream-conventions.md](docs/agents/upstream-conventions.md)。
 - SGLang 改动在对应 `sglang/<worktree>/` 中提交并推到 `origin`；主仓无需更新 SGLang 指针。
-- `sgl-kernel-npu` 是主仓子模块：在子模块内提交/推送后，只有用户要记录该版本时才更新主仓 gitlink。
+- `sgl-kernel-npu/` 与 `sglang/` 一样被主仓忽略，按 `sgl-kernel-npu/<worktree>/` 管理（`sgl-kernel-npu/main/` 持有共享 `.git` 并追踪 `upstream/main`）；改动在对应功能 worktree 中提交并推到 `origin`，主仓不记录 gitlink。
 - 不主动覆盖、重置或清理用户的分支、worktree、子模块改动。
 - 本仓默认单 agent；除非用户明确要求，不创建 agent team 或子 agent。
 - 除非用户明确要求，不主动计算 SHA、文件哈希等校验值，也不反复核对；常规提交/push 不额外做此类校验，本条优先于相关默认校验要求。
@@ -91,6 +91,5 @@
 - `sgl-kernel-npu` 仓库级工作流 skill：[.agents/skills/sgl-kernel-npu-dev/](.agents/skills/sgl-kernel-npu-dev/)
 - Ascend API：[docs/npu-api/](docs/npu-api/)
 - 领域语言：[CONTEXT.md](CONTEXT.md)
-- Agent issue/triage/domain 约定：[docs/agents/](docs/agents/)
 - 上游文本命名与 PR 职责边界：[docs/agents/upstream-conventions.md](docs/agents/upstream-conventions.md)
 - 启动与评测脚本：`llm/`、`diffusion/`

@@ -10,7 +10,3 @@
 	path = vllm-ascend
 	url = https://github.com/vllm-project/vllm-ascend.git
 	branch = main
-[submodule "sgl-kernel-npu"]
-	path = sgl-kernel-npu
-	url = https://github.com/TallMessiWu/sgl-kernel-npu.git
-	branch = main

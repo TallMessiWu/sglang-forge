@@ -21,9 +21,9 @@
 
 ## 仓库边界
 
-`sglang/` 是被 Git 忽略的独立 worktree 容器，**不是子模块**。`sglang/qwen3.5_dense_w8a8/` 持有共享 `.git`，不能当过期功能目录删除；每个修改分支都要有直属独立 worktree。
+`sglang/` 是被 Git 忽略的独立 worktree 容器，**不是子模块**。`sglang/main/` 持有共享 `.git` 并追踪 `upstream/main`，不能删除；每个修改分支都要有直属独立 worktree。
 
-`sgl-kernel-npu/` 是开发子模块，`vllm-ascend/`、`MindIE-SD/`、`msmodelslim/` 是参考子模块。实际 checkout 与主仓 gitlink 分开管理，清理不顺手记录版本变化。
+`sgl-kernel-npu/` 同样是被 Git 忽略的独立 worktree 容器（`sgl-kernel-npu/main/` 持有共享 `.git` 并追踪 `upstream/main`）。`vllm-ascend/`、`MindIE-SD/`、`msmodelslim/` 是参考子模块，实际 checkout 与主仓 gitlink 分开管理，清理不顺手记录版本变化。
 
 `llm/`、`diffusion/` 保留普通启动器、评测、聚焦诊断和量化描述样例。退出使用的补丁、重复 Python 启动器和历史演示由 Git 恢复，不继续作为另一套运行说明。
 
@@ -37,4 +37,4 @@
 
 [AGENTS.md](AGENTS.md) 维护操作与发布规则，[CONTEXT.md](CONTEXT.md) 维护领域语言；`CLAUDE.md`、`.claude/skills` 是软链接，不维护副本。
 
-[项目技能](.agents/skills/) 中 `sglang-quant-lookup` 合并了查找、调用链、API 契约与参考实现对照；另有 MXFP 检查表、kernel 开发、实时 PR 查询与提交发布技能。外部工程技能保留 `skills-lock.json` 来源，不为精简改写整套导入内容。
+[项目技能](.agents/skills/) 中 `sglang-quant-lookup` 合并了查找、调用链、API 契约与参考实现对照；另有 MXFP 检查表、kernel 开发与提交发布技能。
