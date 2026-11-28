@@ -52,7 +52,23 @@ model_paths=()
 shopt -s nullglob
 for launcher in "$script_dir"/*_bf16.sh; do
     # 只读取固定路径；绝不 source 启动脚本，避免启动服务或清理 NPU。
-    model_path=$(awk '$1 == "--model-path" { print $2 }' "$launcher")
+    model_path=$(awk '
+        $1 == "--model-path" { arg = $2; count++ }
+        /^MODEL_PATH="\$\{MODEL_PATH:-\/[^"$`]+\}"$/ {
+            val = $0
+            sub(/^MODEL_PATH="\$\{MODEL_PATH:-/, "", val)
+            sub(/\}"$/, "", val)
+            default_path = val
+        }
+        END {
+            if (count != 1) { exit }
+            if (arg == "\"$MODEL_PATH\"" || arg == "$MODEL_PATH") {
+                if (default_path != "") print default_path
+            } else {
+                print arg
+            }
+        }
+    ' "$launcher")
     if [[ $model_path != /* || $model_path == *$'\n'* || $model_path == *'$'* || $model_path == *'`'* ]]; then
         printf '无法读取固定模型路径，请检查 %s 的 --model-path。\n' "$launcher" >&2
         exit 2

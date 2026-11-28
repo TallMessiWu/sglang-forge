@@ -1,17 +1,22 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-# 用法: $0 [-f|--force] [NPU_ID ... | all]
-SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
-source "$SCRIPT_DIR/../llm/common/npu-launch.sh" || exit $?
+# 用法: [MODEL_PATH=...] [EXTRA_ARGS="..."] $0 [-f|--force] [NPU_ID ... | all]
+MODEL_PATH="${MODEL_PATH:-/mnt/share/weight/Wan2.2-TI2V-5B-Diffusers}"
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$script_dir/../llm/common/npu-launch.sh" || exit $?
 npu_prepare_launch 1 "$@" || exit $?
+npu_parse_extra_args
 
-sglang generate \
-    --model-path /home/weights/Wan2.2-TI2V-5B-Diffusers \
-    --image-path "$SCRIPT_DIR/assets/gyro.jpg" \
+exec sglang generate \
+    --model-path "$MODEL_PATH" \
+    --image-path "$script_dir/assets/gyro.jpg" \
     --prompt "Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage." \
     --height 704 --width 1280 \
     --num-gpus "$NPU_TP_SIZE" \
     --num-frames 81 \
     --num-inference-steps 40 \
     --guidance-scale 5.0 --fps 24 --seed 42 \
-    --output-path ./outputs_bf16
+    --output-path ./outputs_bf16 \
+    ${EXTRA_ARGS_ARR[@]+"${EXTRA_ARGS_ARR[@]}"}

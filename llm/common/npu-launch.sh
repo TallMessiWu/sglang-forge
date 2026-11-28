@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # 仅解析设备和并行设备数，不清理进程；首参为调用脚本自己的默认值。
 # NPU_TP_SIZE 在 LLM 中用于 --tp，在 Diffusion 中用于 --num-gpus。
@@ -52,7 +52,7 @@ npu_prepare_launch() {
         return 0
     fi
 
-    cleaner_path="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../npu-cleaner.sh"
+    cleaner_path="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../npu-cleaner.sh"
     if [[ -x "$cleaner_path" ]]; then
         # 传入已展开的卡号，stdout 专用于返回最终选择；清理器提示走 stderr/TTY。
         IFS=, read -r -a devices <<< "$ASCEND_RT_VISIBLE_DEVICES"
@@ -75,5 +75,49 @@ npu_prepare_launch() {
         fi
     else
         echo "⚠️ 警告：未找到可执行的清理脚本 $cleaner_path，将跳过清理直接启动。"
+    fi
+}
+
+npu_parse_extra_args() {
+    EXTRA_ARGS_ARR=()
+    if [[ -n "${EXTRA_ARGS:-}" ]]; then
+        read -r -a EXTRA_ARGS_ARR <<< "$EXTRA_ARGS"
+        echo "➕ [EXTRA] 追加启动参数：${EXTRA_ARGS}"
+    fi
+}
+
+npu_parse_mtp_args() {
+    MTP_ARGS=()
+    if [[ "${MTP:-0}" == "1" ]]; then
+        MTP_ARGS=(
+            --speculative-algorithm NEXTN
+            --speculative-num-steps 3
+            --speculative-eagle-topk 1
+            --speculative-num-draft-tokens 4
+        )
+        echo "🔮 [MTP] NEXTN 已开启：num-steps=3, eagle-topk=1, num-draft-tokens=4"
+    fi
+}
+
+npu_check_online_model_path() {
+    local comp
+    if [ ! -d "$MODEL_PATH" ]; then
+        echo "错误：原始权重目录不存在：$MODEL_PATH" >&2
+        return 1
+    fi
+    for comp in "" "/transformer" "/transformer_2"; do
+        if [ -f "${MODEL_PATH}${comp}/quant_model_description.json" ]; then
+            echo "错误：$MODEL_PATH 是 ModelSlim 离线量化 checkpoint，请使用 offline 启动脚本。" >&2
+            return 1
+        fi
+    done
+}
+
+npu_check_offline_model_path() {
+    if [ ! -f "$MODEL_PATH/quant_model_description.json" ] &&
+        [ ! -f "$MODEL_PATH/transformer/quant_model_description.json" ] &&
+        [ ! -f "$MODEL_PATH/transformer_2/quant_model_description.json" ]; then
+        echo "错误：离线 ModelSlim 权重缺少 $MODEL_PATH/quant_model_description.json" >&2
+        return 1
     fi
 }

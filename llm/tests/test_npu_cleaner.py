@@ -167,7 +167,7 @@ class NpuCleanerTests(unittest.TestCase):
 
     def mock(self, name, body):
         path = self.bin_dir / name
-        path.write_text("#!/bin/bash\n" + body)
+        path.write_text("#!/usr/bin/env bash\n" + body)
         path.chmod(0o755)
 
     def clear_logs(self):
@@ -195,7 +195,9 @@ class NpuCleanerTests(unittest.TestCase):
 
     def environment(self, script, overrides):
         env = self.env | (overrides or {})
-        if script.name == "qwen3.5_dense_offline_w4a8.sh":
+        if ("_offline_" in script.name or script.name == "ti2v_int8.sh") and (
+            overrides is None or "MODEL_PATH" not in overrides
+        ):
             env["MODEL_PATH"] = str(self.offline)
         return env
 
@@ -958,7 +960,7 @@ class NpuCleanerTests(unittest.TestCase):
     def test_default_tp_two_is_preserved_with_all_devices_visible(self):
         script = self.root / "default-tp-two.sh"
         script.write_text(
-            '#!/bin/bash\n'
+            '#!/usr/bin/env bash\n'
             f'source "{LLM_DIR}/common/npu-launch.sh"\n'
             'npu_prepare_launch 2 "$@" || exit $?\n'
             'sglang serve --tp "$NPU_TP_SIZE"\n'
@@ -1254,6 +1256,71 @@ class NpuCleanerTests(unittest.TestCase):
             result = self.run_script(script, (mode, "-f", "all"))
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertRegex(self.contents(self.launch_log), r"--tp 8(?: |$)")
+
+    def test_all_launchers_use_portable_shebang_strict_mode_and_default_weight_root(self):
+        import re
+
+        env_file = self.root / "bash-env-default-weights.sh"
+        env_file.write_text(
+            self.bash_env.read_text()
+            + '[() {\n'
+            '    if [[ "$#" == 4 && "$1" == ! && "$2" == -d && "$3" == /mnt/share/weight/* ]]; then return 1; fi\n'
+            '    if [[ "$#" == 3 && "$1" == -f && "$2" == /mnt/share/weight/*/quant_model_description.json ]]; then\n'
+            '        [[ "${TEST_OFFLINE:-0}" == 1 ]] && return 0 || return 1\n'
+            '    fi\n'
+            '    if [[ "$#" == 4 && "$1" == ! && "$2" == -f && "$3" == /mnt/share/weight/*/quant_model_description.json ]]; then\n'
+            '        [[ "${TEST_OFFLINE:-0}" == 1 ]] && return 1 || return 0\n'
+            '    fi\n'
+            '    builtin [ "$@"\n'
+            '}\n'
+        )
+        for script in [*LAUNCHERS, I2V_PROFILER]:
+            text = script.read_text()
+            with self.subTest(script=script.name):
+                self.assertEqual(text.splitlines()[0], "#!/usr/bin/env bash")
+                self.assertIn("set -euo pipefail", text)
+                if script in [*DIFFUSION_LAUNCHERS, I2V_PROFILER]:
+                    self.assertIsNone(re.search(r"(?:^|\s)--warmup(?:\s|$)", text))
+        for script in LAUNCHERS:
+            is_offline = "_offline_" in script.name or script.name == "ti2v_int8.sh"
+            with self.subTest(script=script.name):
+                result = self.run_script(
+                    script, args=(),
+                    overrides={
+                        "BASH_ENV": str(env_file),
+                        "MODEL_PATH": "",
+                        "TEST_OFFLINE": "1" if is_offline else "0",
+                    },
+                )
+                self.assertEqual(result.returncode, 0, result.stdout)
+                tokens = self.contents(self.launch_log).split()
+                self.assertIn("--model-path", tokens)
+                model_path = tokens[tokens.index("--model-path") + 1]
+                self.assertTrue(model_path.startswith("/mnt/share/weight/"), model_path)
+
+    def test_all_launchers_forward_extra_args_without_shell_expansion(self):
+        marker = self.root / "must-not-be-created"
+        extra = f"--dummy * $(touch {marker})"
+        for script in LAUNCHERS:
+            with self.subTest(script=script.name):
+                result = self.run_script(script, args=(), overrides={"EXTRA_ARGS": extra})
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn(extra, self.contents(self.launch_log))
+                self.assertFalse(marker.exists())
+        self.mock_i2v_profiler()
+        result = self.run_script(I2V_PROFILER, args=("mxfp8",), overrides={"EXTRA_ARGS": extra})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn(f"arg:--dummy\narg:*\narg:$(touch\narg:{marker})\n", self.contents(self.launch_log))
+        self.assertFalse(marker.exists())
+
+    def test_all_qwen35_launchers_support_mtp_mode(self):
+        qwen35_launchers = [s for s in LLM_LAUNCHERS if s.name.startswith("qwen3.5_")]
+        self.assertEqual(len(qwen35_launchers), 12)
+        for script in qwen35_launchers:
+            with self.subTest(script=script.name):
+                result = self.run_script(script, args=(), overrides={"MTP": "1"})
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("--speculative-algorithm NEXTN", self.contents(self.launch_log))
 
 
 if __name__ == "__main__":

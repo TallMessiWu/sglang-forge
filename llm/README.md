@@ -32,14 +32,12 @@ bash ./a5_fia_mixed_split_serve.sh on 0 1
 
 | 前缀 | BF16 与在线量化共用默认路径 |
 | --- | --- |
-| `qwen3.5_dense` | `/mnt/share/weights/Qwen3.5-27B` |
+| `qwen3.5_dense` | `/mnt/share/weight/Qwen3.5-27B` |
 | `qwen3.5_moe` | `/mnt/share/weight/Qwen3.6-35B-A3B` |
 | `qwen3_dense` | `/mnt/share/weight/Qwen3-32B-ori/Qwen3-32B` |
-| `qwen3_moe` | `/mnt/share/weights/Qwen3-30B-A3B` |
+| `qwen3_moe` | `/mnt/share/weight/Qwen3-30B-A3B` |
 
-在线不能指向 ModelSlim 预量化目录。Dense W4A8 在线/离线脚本支持 `MODEL_PATH` 覆盖；离线默认 `/mnt/share/weight/Qwen3.6-27B_mxfp-w4a8-0821`，由描述自动选择 scheme。因此这两个 Dense 默认路径**不是同模型版本的量化对照**。
-
-Dense W4A8 与 Qwen3.5 MoE BF16/在线 W4A8 入口支持 `EXTRA_ARGS`，按空白分词、不执行 shell 表达式；含空格的单个参数不适合放入此变量。
+在线不能指向 ModelSlim 预量化目录。全部 LLM 启动脚本均支持 `MODEL_PATH` 覆盖与 `EXTRA_ARGS` 透传（按空白分词、不执行 shell 表达式；含空格的单个参数不适合放入此变量）；全部 `qwen3.5_*.sh` 均支持 `MTP=1` 开启 NEXTN 投机解码。Dense W4A8 离线默认 `/mnt/share/weight/Qwen3.6-27B_mxfp-w4a8-0821`，由描述自动选择 scheme；因此这两个 Dense 默认路径**不是同模型版本的量化对照**。
 
 ```bash
 MODEL_PATH=/实际的BF16权重目录 bash ./qwen3.5_dense_online_w4a8.sh 0

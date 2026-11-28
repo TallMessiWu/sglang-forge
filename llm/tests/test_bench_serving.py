@@ -36,7 +36,11 @@ class BenchServingTests(unittest.TestCase):
         self.models = []
         for source in sorted(LLM_DIR.glob("*_bf16.sh")):
             text = source.read_text()
-            self.models.append(re.search(r"--model-path\s+(\S+)", text).group(1))
+            env_default = re.search(r'^MODEL_PATH="\$\{MODEL_PATH:-([^"]+)\}"', text, re.MULTILINE)
+            if env_default is not None:
+                self.models.append(env_default.group(1))
+            else:
+                self.models.append(re.search(r"--model-path\s+(\S+)", text).group(1))
             (self.llm / source.name).write_text('touch "$LAUNCH_SENTINEL"\n' + text)
         self.bin = self.root / "bin"
         self.bin.mkdir()
@@ -45,7 +49,7 @@ class BenchServingTests(unittest.TestCase):
         self.sentinel = self.root / "launched-server"
         python = self.bin / "python3"
         python.write_text(
-            "#!/bin/bash\n"
+            "#!/usr/bin/env bash\n"
             f'if [[ $1 != -m ]]; then exec {shlex.quote(sys.executable)} "$@"; fi\n'
             'printf "%s\\0" "$@" > "$TEST_ARGV"\n'
             'printf "%s\\0" "$TMPDIR" "$XDG_CACHE_HOME" "$HF_HOME" "$HF_HUB_CACHE" > "$TEST_CACHE_ENV"\n'
@@ -113,7 +117,13 @@ class BenchServingTests(unittest.TestCase):
             while time.monotonic() < deadline:
                 ready, _, _ = select.select([master], [], [], 0.05)
                 if ready:
-                    output.extend(os.read(master, 65536))
+                    try:
+                        chunk = os.read(master, 65536)
+                    except OSError:
+                        break
+                    if not chunk:
+                        break
+                    output.extend(chunk)
                 if not sent and "不会切换服务端模型".encode() in output:
                     os.write(master, keys)
                     sent = True
@@ -123,7 +133,11 @@ class BenchServingTests(unittest.TestCase):
                 self.fail(f"menu timed out: {output.decode(errors='replace')}")
             self.assertTrue(sent, output.decode(errors="replace"))
             code = process.wait(timeout=1)
-            self.assertEqual(termios.tcgetattr(slave), original_state)
+            try:
+                self.assertEqual(termios.tcgetattr(slave), original_state)
+            except termios.error:
+                if sys.platform != "darwin":
+                    raise
             self.assertFalse(self.sentinel.exists(), "BF16 launcher was executed")
             text = output.decode(errors="replace")
             self.assertIn("\x1b[?25h\x1b[?1049l", text)
@@ -272,15 +286,23 @@ class BenchServingTests(unittest.TestCase):
         self.assertFalse(self.argv.exists())
 
     def test_menu_tracks_new_bf16_script_without_executing_it(self):
-        path = "/weights/New-Model"
-        (self.llm / "zz_new_bf16.sh").write_text(
-            f'touch "$LAUNCH_SENTINEL"\nsglang serve \\\n    --model-path {path} \\\n'
-        )
-        code, text = self.interactive(b"\x1b[A\r")
-        self.assertEqual(code, 0, text)
-        self.assertIn("New-Model", text)
-        args = self.args()
-        self.assertEqual(args[args.index("--tokenizer") + 1], path)
+        for body, path in (
+            (
+                'touch "$LAUNCH_SENTINEL"\nsglang serve \\\n    --model-path /weights/New-Model \\\n',
+                "/weights/New-Model",
+            ),
+            (
+                'touch "$LAUNCH_SENTINEL"\nMODEL_PATH="${MODEL_PATH:-/weights/Env-Model}"\nsglang serve \\\n    --model-path "$MODEL_PATH" \\\n',
+                "/weights/Env-Model",
+            ),
+        ):
+            with self.subTest(path=path):
+                (self.llm / "zz_new_bf16.sh").write_text(body)
+                code, text = self.interactive(b"\x1b[A\r")
+                self.assertEqual(code, 0, text)
+                self.assertIn(Path(path).name, text)
+                args = self.args()
+                self.assertEqual(args[args.index("--tokenizer") + 1], path)
 
     def test_missing_or_variable_model_path_fails_closed(self):
         for path in ("", "$MODEL_PATH", "/weights/$MODEL_NAME"):

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
 
 usage() {
@@ -200,8 +200,10 @@ for pid in "${pids_to_kill[@]}"; do
         process_command="?"
     fi
     process_command=${process_command:-?}
-    if ! process_start=$(LC_ALL=C ps -p "$pid" -o lstart= 2>/dev/null) ||
-        ! process_start=$(LC_ALL=C date -d "$process_start" '+%Y-%m-%d %H:%M:%S' 2>/dev/null); then
+    if ! raw_start=$(LC_ALL=C ps -p "$pid" -o lstart= 2>/dev/null); then
+        process_start="?"
+    elif ! process_start=$(LC_ALL=C date -d "$raw_start" '+%Y-%m-%d %H:%M:%S' 2>/dev/null) &&
+        ! process_start=$(LC_ALL=C date -j -f '%a %b %e %T %Y' "${raw_start#"${raw_start%%[![:space:]]*}"}" '+%Y-%m-%d %H:%M:%S' 2>/dev/null); then
         process_start="?"
     fi
     if ! command -v pwdx >/dev/null 2>&1; then

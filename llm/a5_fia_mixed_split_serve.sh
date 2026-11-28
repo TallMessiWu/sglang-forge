@@ -20,7 +20,7 @@ usage() {
     cat <<'EOF'
 用法:
   a5_fia_mixed_split_serve.sh <off|on> [-f|--force] [NPU 卡号... | all]
-  目标卡上有任何 PID 时 Enter 确认清理、P 保留进程并继续、Esc 取消；-f 跳过确认并清理。
+  目标卡上有任何 PID 时 Enter 确认清理、P 保留进程并继续、R 换空闲卡、W 自动等待空闲卡、Esc 取消；-f 跳过确认并清理。
   卡号数量决定 TP；all 使用全部卡；不传卡号则全部可见、默认 TP=1、不清理。
 
 示例:
@@ -29,7 +29,7 @@ usage() {
   ./llm/a5_fia_mixed_split_serve.sh on all
 
 环境变量覆盖:
-  MODEL_PATH            模型权重      (默认 /home/weights/Qwen3.5-27B)
+  MODEL_PATH            模型权重      (默认 /mnt/share/weight/Qwen3.5-27B)
   SERVER_HOST           监听地址      (默认 127.0.0.1)
   SERVER_PORT           监听端口      (默认 $VLLM_PORT，再默认 6969)
   CONTEXT_LENGTH        最大上下文    (默认 10240)
@@ -57,10 +57,10 @@ case "$mode" in
         ;;
 esac
 
-script_dir=$(dirname "$(readlink -f "$0")")
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(dirname "$script_dir")
 
-model_path=${MODEL_PATH:-/home/weights/Qwen3.5-27B}
+model_path=${MODEL_PATH:-/mnt/share/weight/Qwen3.5-27B}
 host=${SERVER_HOST:-127.0.0.1}
 port=${SERVER_PORT:-${VLLM_PORT:-6969}}
 context_length=${CONTEXT_LENGTH:-10240}
@@ -93,6 +93,7 @@ echo "    profiler 目录: $profile_dir"
 echo "    分块大小: $chunked_prefill_size (输入长度必须大于它才会产生 mixed batch)"
 
 # ================= 3. 起服务 =================
+npu_parse_extra_args
 exec sglang serve \
     --model-path "$model_path" \
     --host "$host" \
@@ -103,4 +104,5 @@ exec sglang serve \
     --enable-mixed-chunk \
     --chunked-prefill-size "$chunked_prefill_size" \
     --reasoning-parser qwen3 \
-    --trust-remote-code
+    --trust-remote-code \
+    ${EXTRA_ARGS_ARR[@]+"${EXTRA_ARGS_ARR[@]}"}

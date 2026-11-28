@@ -71,6 +71,7 @@ mkdir -p "$TMPDIR" "$XDG_CACHE_HOME" "$SGLANG_DIFFUSION_TORCH_PROFILER_DIR" "$AS
 
 source "$script_dir/../llm/common/npu-launch.sh" || exit $?
 npu_prepare_launch 1 "$@" || exit $?
+npu_parse_extra_args
 
 # 不传 attention backend 或 quantization：离线 scheme 自动检测，FA 由 #45550 自动选择。
 # 保留原 I2V 对齐尺寸；两组都固定 offload，避免自动显存策略改变对照条件。
@@ -86,6 +87,7 @@ command=(sglang generate
     --warmup-mode request --warmup-steps 2
     --profile --profile-all-stages
     --output-path "$output_dir" --output-file-name video.mp4
+    ${EXTRA_ARGS_ARR[@]+"${EXTRA_ARGS_ARR[@]}"}
 )
 {
     echo "[I2V profile] mode=$mode; model=$model_path; profile_steps=$profile_steps"
