@@ -7,7 +7,8 @@ IMAGE_PROMPT='请客观描述这张图片的内容，包括场景、主要主体
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="${BASE_DIR:-${SCRIPT_DIR}/assets}"
 VLLM_PORT="${VLLM_PORT:-6969}"
-MODEL_NAME="${MODEL_NAME:-qwen3.5}"
+MODEL_NAME="${MODEL_NAME:-}"
+MAX_TOKENS="${MAX_TOKENS:-}"
 CHAT_URL="http://127.0.0.1:${VLLM_PORT}/v1/chat/completions"
 
 if [[ -t 1 ]] && [[ -z "${NO_COLOR:-}" ]]; then
@@ -428,13 +429,13 @@ main() {
         fi
     done
 
-    send_image_request "Test 1" "outdoor-courtyard.png" 500
+    send_image_request "Test 1" "outdoor-courtyard.png" "$MAX_TOKENS"
     sleep 2
-    send_image_request "Test 2" "indoor-kitchen.png"
+    send_image_request "Test 2" "indoor-kitchen.png" "$MAX_TOKENS"
     sleep 2
-    send_text_request "Test 3" "纯文本请求 1 (身份问答)" "你好啊？你叫什么名字？"
+    send_text_request "Test 3" "纯文本请求 1 (身份问答)" "你好啊？你叫什么名字？" "$MAX_TOKENS"
     sleep 2
-    send_text_request "Test 4" "纯文本请求 2 (JoJo 知识问答)" "解释一下JoJo的奇妙冒险里面败者食尘能力是什么。" 500
+    send_text_request "Test 4" "纯文本请求 2 (JoJo 知识问答)" "解释一下JoJo的奇妙冒险里面败者食尘能力是什么。" "$MAX_TOKENS"
 
     printf '%s========================================================================%s\n' "$C_BLUE" "$C_RESET"
     if [[ "$FAIL_COUNT" -eq 0 ]]; then
