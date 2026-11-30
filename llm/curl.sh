@@ -148,11 +148,13 @@ run_chat_request() {
 send_image_request() {
     local label="$1"
     local image_name="$2"
+    local max_tokens="${3:-}"
     local image_path="${BASE_DIR}/${image_name}"
 
     base64 < "$image_path" | tr -d '\r\n' | jq -Rs \
         --arg model "$MODEL_NAME" \
         --arg prompt "$IMAGE_PROMPT" \
+        --arg max_tokens "$max_tokens" \
         '{
           model: $model,
           temperature: 0,
@@ -166,7 +168,8 @@ send_image_request() {
               ]
             }
           ]
-        }' | run_chat_request "$label" "图片理解: ${image_name}"
+        } + (if $max_tokens != "" then { max_tokens: ($max_tokens | tonumber) } else {} end)' \
+        | run_chat_request "$label" "图片理解: ${image_name}"
 }
 
 send_text_request() {
@@ -202,7 +205,7 @@ main() {
         fi
     done
 
-    send_image_request "Test 1" "outdoor-courtyard.png"
+    send_image_request "Test 1" "outdoor-courtyard.png" 500
     sleep 2
     send_image_request "Test 2" "indoor-kitchen.png"
     sleep 2
