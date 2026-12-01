@@ -330,21 +330,22 @@ def _probe_api(
             {},
         )
 
-    pool = dev_mod.graph_pool_handle()
     mode_candidates: list[tuple[str, dict[str, Any]]] = [
         ("global", {"capture_error_mode": "global"}),
-        ("thread_local", {"capture_error_mode": "thread_local"}),
         ("default(no error_mode)", {}),
+        ("thread_local", {"capture_error_mode": "thread_local"}),
     ]
     working_modes: list[tuple[str, dict[str, Any]]] = []
     mode_errors: list[str] = []
 
     shape = (args.tokens, args.hidden)
-    static_x = torch.randn(shape, device=args.device, dtype=torch.bfloat16)
-    weight = (
-        torch.randn((args.hidden, args.out), device=args.device, dtype=torch.bfloat16)
-        * 0.02
+    gen = torch.Generator(device="cpu").manual_seed(args.seed + 7)
+    static_x = torch.randn(shape, generator=gen, dtype=torch.float32).to(
+        device=args.device, dtype=torch.bfloat16
     )
+    weight = (
+        torch.randn((args.hidden, args.out), generator=gen, dtype=torch.float32) * 0.02
+    ).to(device=args.device, dtype=torch.bfloat16)
     replay_inputs = _make_distinct_inputs(
         torch, args.device, args.replays, shape, args.seed
     )
@@ -352,6 +353,9 @@ def _probe_api(
     bf16_metrics: tuple[float, float, bool] | None = None
     for label, cap_kwargs in mode_candidates:
         try:
+            # Allocate a fresh mempool per independent capture so GC of the
+            # previous NPUGraph does not leave a freed pool handle.
+            pool = dev_mod.graph_pool_handle()
             metrics = _capture_and_verify_fn(
                 torch,
                 args.device,
@@ -396,7 +400,10 @@ def _run_capture_probe(
     capture_kwargs: dict[str, Any],
 ) -> ProbeResult:
     pool = torch.get_device_module(args.device).graph_pool_handle()
-    static_x = torch.randn(input_shape, device=args.device, dtype=torch.bfloat16)
+    gen = torch.Generator(device="cpu").manual_seed(args.seed + 13)
+    static_x = torch.randn(input_shape, generator=gen, dtype=torch.float32).to(
+        device=args.device, dtype=torch.bfloat16
+    )
     replay_inputs = _make_distinct_inputs(
         torch, args.device, args.replays, input_shape, args.seed
     )
@@ -508,54 +515,58 @@ def _probe_breakable(
     )
     device_obj = torch.device(args.device)
     summaries: list[str] = []
+    failures: list[str] = []
 
     def _verify_runner(
         tag: str, mod: SyntheticMultiBlock, expected_segs: int, expected_breaks: int
     ) -> tuple[bool, float, float, float, str]:
         runner = BaseBreakableCudaGraphRunner(mod, device_obj)
-        ok = runner.capture(x=replay_inputs[0].clone())
-        if not ok or len(runner.entries) != 1:
-            return False, 0.0, 0.0, 0.0, f"{tag} capture failed (ok={ok})"
-        entry = next(iter(runner.entries.values()))
-        if (
-            entry.num_segments != expected_segs
-            or len(entry.graph._break_fns) != expected_breaks
-        ):
-            return (
-                False,
-                0.0,
-                0.0,
-                0.0,
-                f"{tag} expected seg={expected_segs},breaks={expected_breaks}, "
-                f"got seg={entry.num_segments},breaks={len(entry.graph._break_fns)}",
-            )
+        try:
+            ok = runner.capture(x=replay_inputs[0].clone())
+            if not ok or len(runner.entries) != 1:
+                return False, 0.0, 0.0, 0.0, f"{tag} capture failed (ok={ok})"
+            entry = next(iter(runner.entries.values()))
+            if (
+                entry.num_segments != expected_segs
+                or len(entry.graph._break_fns) != expected_breaks
+            ):
+                return (
+                    False,
+                    0.0,
+                    0.0,
+                    0.0,
+                    f"{tag} expected seg={expected_segs},breaks={expected_breaks}, "
+                    f"got seg={entry.num_segments},breaks={len(entry.graph._break_fns)}",
+                )
 
-        worst_diff = 0.0
-        worst_cos = 1.0
-        for live_x in replay_inputs:
-            breaks_before = mod.break_calls
-            replay_out = runner(x=live_x)
-            torch.npu.synchronize()
-            if mod.break_calls != breaks_before + expected_breaks:
-                return False, 0.0, 0.0, 0.0, f"{tag} break_calls mismatch on replay"
-            eager_out = mod(x=live_x)
-            torch.npu.synchronize()
-            diff, cos_sim, _ = _compare_tensors(torch, replay_out, eager_out)
-            worst_diff = max(worst_diff, diff)
-            worst_cos = min(worst_cos, cos_sim)
-        if worst_cos < 0.999 or worst_diff > 1e-1:
-            return (
-                False,
-                0.0,
-                0.0,
-                0.0,
-                f"{tag} numerical mismatch: diff={worst_diff:.3e} cos={worst_cos:.6f}",
+            worst_diff = 0.0
+            worst_cos = 1.0
+            for live_x in replay_inputs:
+                breaks_before = mod.break_calls
+                replay_out = runner(x=live_x)
+                torch.npu.synchronize()
+                if mod.break_calls != breaks_before + expected_breaks:
+                    return False, 0.0, 0.0, 0.0, f"{tag} break_calls mismatch on replay"
+                eager_out = mod(x=live_x)
+                torch.npu.synchronize()
+                diff, cos_sim, _ = _compare_tensors(torch, replay_out, eager_out)
+                worst_diff = max(worst_diff, diff)
+                worst_cos = min(worst_cos, cos_sim)
+            if worst_cos < 0.999 or worst_diff > 1e-1:
+                return (
+                    False,
+                    0.0,
+                    0.0,
+                    0.0,
+                    f"{tag} numerical mismatch: diff={worst_diff:.3e} cos={worst_cos:.6f}",
+                )
+            eager_ms = _median_ms(torch, lambda: mod(x=replay_inputs[0]), args.bench_iters)
+            replay_ms = _median_ms(
+                torch, lambda: runner(x=replay_inputs[0]), args.bench_iters
             )
-        eager_ms = _median_ms(torch, lambda: mod(x=replay_inputs[0]), args.bench_iters)
-        replay_ms = _median_ms(
-            torch, lambda: runner(x=replay_inputs[0]), args.bench_iters
-        )
-        return True, worst_diff, eager_ms, replay_ms, ""
+            return True, worst_diff, eager_ms, replay_ms, ""
+        finally:
+            runner.reset()
 
     for mode_name, factory in sub_configs:
         pairs = [
@@ -585,7 +596,9 @@ def _probe_breakable(
             f"{mode_name}:breakable", mod_brk, args.blocks + 1, args.blocks
         )
         if not ok:
-            return ProbeResult("breakable", "FAIL", err)
+            print(f"[breakable:{mode_name}] FAILED: {err}")
+            failures.append(err)
+            continue
 
         line = (
             f"[breakable:{mode_name}] blocks={args.blocks} seg={args.blocks + 1} "
@@ -601,13 +614,18 @@ def _probe_breakable(
                 f"{mode_name}:full_1seg", mod_full, 1, 0
             )
             if not ok_f:
-                return ProbeResult("breakable", "FAIL", err_f)
+                print(f"[breakable:{mode_name}] 1-seg FAILED: {err_f}")
+                failures.append(err_f)
+                continue
             line += f" full_1seg={full_ms:.3f}ms(diff={diff_f:.3e})"
             item_summary += f",1seg={full_ms:.2f}ms"
         item_summary += ")"
         print(line)
         summaries.append(item_summary)
 
+    if failures:
+        combined = "; ".join(failures + summaries)
+        return ProbeResult("breakable", "FAIL", combined)
     return ProbeResult("breakable", "PASS", "; ".join(summaries))
 
 
