@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Feasibility probe for Ascend NPU BreakableNPUGraph + MXFP8/MXFP4 capture.
+"""Feasibility probe for Ascend NPU BreakableNPUGraph + MXFP8/MXFP4/FA capture.
 
 Runs self-contained operator and BreakableCUDAGraph checks on Ascend NPU
 without requiring model weights:
-  - api: NPUGraph capture_begin modes, device module APIs, BF16 matmul replay
+  - api: torch.npu.NPUGraph capture_begin modes, device module APIs, BF16 replay
   - mxfp8: npu_dynamic_mx_quant + npu_quant_matmul capture & distinct-input replay
   - mxfp4: npu_dynamic_dual_level_mx_quant + FRACTAL_NZ + npu_dual_level_quant_matmul
-  - breakable: BaseBreakableCudaGraphRunner + @eager_on_graph host-sync break
+  - fa_bf16: Ascend FA BNSD (npu_fused_infer_attention_score) in-graph capture
+  - fa_mxfp8: Ascend FA v2 MXFP8 TND (npu_fused_infer_attention_score_v2) in-graph capture
+  - breakable: BaseBreakableCudaGraphRunner N-segment vs 1-segment vs eager check
 """
 
 from __future__ import annotations
@@ -20,7 +22,8 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 
-ALL_CASES = ("api", "mxfp8", "mxfp4", "breakable")
+ALL_CASES = ("api", "mxfp8", "mxfp4", "fa_bf16", "fa_mxfp8", "breakable")
+HEAD_DIM = 128
 
 
 @dataclass
@@ -32,7 +35,7 @@ class ProbeResult:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Probe torch.npu.NPUGraph compatibility with MXFP8/MXFP4 and BCG."
+        description="Probe torch.npu.NPUGraph compatibility with MXFP8/MXFP4, FA, and BCG."
     )
     parser.add_argument("--device", default="npu:0", help="Target NPU device.")
     parser.add_argument(
@@ -45,9 +48,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--hidden",
         type=int,
         default=3072,
-        help="Input hidden dimension (must be divisible by 512 for MXFP4).",
+        help="Input hidden dimension (must be divisible by 512 for MXFP4 and 128 for FA).",
     )
     parser.add_argument("--out", type=int, default=3072, help="Output feature dim.")
+    parser.add_argument(
+        "--blocks",
+        type=int,
+        default=4,
+        help="Number of synthetic DiT blocks in the breakable case.",
+    )
     parser.add_argument(
         "--replays",
         type=int,
@@ -68,6 +77,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error(f"Unknown case(s): {', '.join(unknown)}")
     if args.hidden % 512 != 0:
         parser.error("--hidden must be divisible by 512 for dual-level MXFP4.")
+    if args.blocks < 1:
+        parser.error("--blocks must be >= 1.")
     if args.replays < 1:
         parser.error("--replays must be >= 1.")
     if args.bench_iters < 1:
@@ -91,13 +102,13 @@ def _compare_tensors(torch, actual, expected) -> tuple[float, float, bool]:
 
 
 def _make_distinct_inputs(
-    torch, device: str, count: int, tokens: int, hidden: int, seed: int
+    torch, device: str, count: int, shape: tuple[int, ...], seed: int
 ) -> list[Any]:
     gen = torch.Generator(device="cpu").manual_seed(seed)
     inputs = []
     for i in range(count):
         # Distinct scale and offset per replay to detect stale static buffers.
-        t = torch.randn((tokens, hidden), generator=gen, dtype=torch.float32) * (1.0 + 0.25 * i)
+        t = torch.randn(shape, generator=gen, dtype=torch.float32) * (1.0 + 0.25 * i)
         t = t + (0.1 * (i + 1))
         inputs.append(t.to(device=device, dtype=torch.bfloat16))
     return inputs
@@ -105,7 +116,6 @@ def _make_distinct_inputs(
 
 def _capture_and_verify_fn(
     torch,
-    torch_npu,
     device: str,
     pool: Any,
     capture_kwargs: dict[str, Any],
@@ -113,7 +123,7 @@ def _capture_and_verify_fn(
     static_x: Any,
     replay_inputs: list[Any],
 ) -> tuple[float, float, bool]:
-    """Warmup, capture one NPUGraph with capture_kwargs, replay distinct inputs, and compare."""
+    """Warmup, capture one torch.npu.NPUGraph, replay distinct inputs, and compare."""
     cap_stream = torch.npu.Stream(device=device)
     torch.npu.synchronize()
     with torch.npu.stream(cap_stream):
@@ -122,7 +132,7 @@ def _capture_and_verify_fn(
     cap_stream.synchronize()
     torch.npu.synchronize()
 
-    graph = torch_npu.NPUGraph()
+    graph = torch.npu.NPUGraph()
     with torch.npu.stream(cap_stream):
         graph.capture_begin(pool=pool, **capture_kwargs)
         try:
@@ -214,17 +224,97 @@ def _make_mxfp4_forward(torch, torch_npu, hidden: int, out_dim: int, device: str
     return forward_fn
 
 
+def _make_fa_bf16_forward(torch, hidden: int) -> Callable[[Any], Any]:
+    """Build dense Ascend FA BNSD forward matching AscendFAImpl.forward."""
+    num_heads = hidden // HEAD_DIM
+    scale = HEAD_DIM**-0.5
+
+    def forward_fn(x_bnsd_src: Any) -> Any:
+        # x_bnsd_src shape: [1, tokens, num_heads, head_dim]
+        q = x_bnsd_src.transpose(1, 2)
+        k = (x_bnsd_src * 0.9).transpose(1, 2).contiguous()
+        v = (x_bnsd_src * 1.1).transpose(1, 2).contiguous()
+        out, _ = torch.ops.npu.npu_fused_infer_attention_score(
+            q,
+            k,
+            v,
+            num_heads=num_heads,
+            num_key_value_heads=num_heads,
+            scale=scale,
+            input_layout="BNSD",
+            softmax_lse_flag=False,
+            atten_mask=None,
+        )
+        return out.transpose(1, 2)
+
+    return forward_fn
+
+
+def _make_fa_mxfp8_forward(torch, tokens: int, hidden: int) -> Callable[[Any], Any]:
+    """Build Ascend FA v2 MXFP8 TND forward matching AscendFAImpl._run_mxfp8_attention."""
+    num_heads = hidden // HEAD_DIM
+    scale = HEAD_DIM**-0.5
+    quant_dtype = torch.float8_e4m3fn
+    scale_dtype = torch.float8_e8m0fnu
+    actual_seq = [tokens]
+
+    def forward_fn(x_tnd: Any) -> Any:
+        # x_tnd shape: [tokens, num_heads, head_dim]
+        q = x_tnd.contiguous()
+        k = (x_tnd * 0.9).contiguous()
+        v = (x_tnd * 1.1).contiguous()
+        q_fp8, q_scale = torch.ops.npu.npu_dynamic_mx_quant(
+            q, dst_type=quant_dtype, axis=-1
+        )
+        k_fp8, k_scale = torch.ops.npu.npu_dynamic_mx_quant(
+            k, dst_type=quant_dtype, axis=-1
+        )
+        v_fp8, v_scale = torch.ops.npu.npu_dynamic_mx_quant(
+            v, dst_type=quant_dtype, axis=0
+        )
+        return torch.ops.npu.npu_fused_infer_attention_score_v2(
+            q_fp8,
+            k_fp8,
+            v_fp8,
+            input_layout="TND",
+            num_query_heads=num_heads,
+            num_key_value_heads=num_heads,
+            softmax_scale=scale,
+            dequant_scale_query=q_scale,
+            dequant_scale_key=k_scale,
+            dequant_scale_value=v_scale,
+            actual_seq_qlen=actual_seq,
+            actual_seq_kvlen=actual_seq,
+            sparse_mode=0,
+            query_quant_mode=6,
+            key_quant_mode=6,
+            value_quant_mode=8,
+            query_dtype=quant_dtype,
+            key_dtype=quant_dtype,
+            value_dtype=quant_dtype,
+            dequant_scale_query_dtype=scale_dtype,
+            dequant_scale_key_dtype=scale_dtype,
+            dequant_scale_value_dtype=scale_dtype,
+            out_dtype=q.dtype,
+        )[0]
+
+    return forward_fn
+
+
 def _probe_api(
     torch, torch_npu, args: argparse.Namespace
 ) -> tuple[ProbeResult, dict[str, Any]]:
     device_name = torch.npu.get_device_name(args.device)
-    print(f"[env] torch={torch.__version__} torch_npu={torch_npu.__version__} device={args.device} ({device_name})")
+    print(
+        f"[env] torch={torch.__version__} torch_npu={torch_npu.__version__} "
+        f"device={args.device} ({device_name})"
+    )
 
     try:
-        sig = inspect.signature(torch_npu.NPUGraph.capture_begin)
-        print(f"[api] NPUGraph.capture_begin signature: {sig}")
+        sig = inspect.signature(torch.npu.NPUGraph.capture_begin)
+        print(f"[api] torch.npu.NPUGraph.capture_begin signature: {sig}")
     except (ValueError, TypeError) as exc:
-        print(f"[api] NPUGraph.capture_begin signature unavailable: {exc}")
+        print(f"[api] torch.npu.NPUGraph.capture_begin signature unavailable: {exc}")
 
     dev_mod = torch.get_device_module(args.device)
     required_attrs = ("graph_pool_handle", "Stream", "is_current_stream_capturing")
@@ -249,10 +339,14 @@ def _probe_api(
     working_modes: list[tuple[str, dict[str, Any]]] = []
     mode_errors: list[str] = []
 
-    static_x = torch.randn((args.tokens, args.hidden), device=args.device, dtype=torch.bfloat16)
-    weight = torch.randn((args.hidden, args.out), device=args.device, dtype=torch.bfloat16) * 0.02
+    shape = (args.tokens, args.hidden)
+    static_x = torch.randn(shape, device=args.device, dtype=torch.bfloat16)
+    weight = (
+        torch.randn((args.hidden, args.out), device=args.device, dtype=torch.bfloat16)
+        * 0.02
+    )
     replay_inputs = _make_distinct_inputs(
-        torch, args.device, args.replays, args.tokens, args.hidden, args.seed
+        torch, args.device, args.replays, shape, args.seed
     )
 
     bf16_metrics: tuple[float, float, bool] | None = None
@@ -260,7 +354,6 @@ def _probe_api(
         try:
             metrics = _capture_and_verify_fn(
                 torch,
-                torch_npu,
                 args.device,
                 pool,
                 cap_kwargs,
@@ -271,16 +364,18 @@ def _probe_api(
             working_modes.append((label, cap_kwargs))
             if bf16_metrics is None:
                 bf16_metrics = metrics
-            print(f"[api] capture_begin mode={label}: OK (diff={metrics[0]:.3e}, cos={metrics[1]:.6f})")
+            print(
+                f"[api] capture_begin mode={label}: OK "
+                f"(diff={metrics[0]:.3e}, cos={metrics[1]:.6f})"
+            )
         except Exception as exc:
             mode_errors.append(f"{label}: {type(exc).__name__}: {exc}")
-            print(f"[api] capture_begin mode={label}: FAILED ({type(exc).__name__}: {exc})")
+            print(
+                f"[api] capture_begin mode={label}: FAILED ({type(exc).__name__}: {exc})"
+            )
 
     if not working_modes:
-        return (
-            ProbeResult("api", "FAIL", "; ".join(mode_errors)),
-            {},
-        )
+        return ProbeResult("api", "FAIL", "; ".join(mode_errors)), {}
 
     chosen_label, chosen_kwargs = working_modes[0]
     ok_names = ",".join(name for name, _ in working_modes)
@@ -292,23 +387,21 @@ def _probe_api(
     return ProbeResult("api", "PASS", detail), chosen_kwargs
 
 
-def _run_linear_probe(
+def _run_capture_probe(
     case_name: str,
-    make_forward_fn: Callable[..., Callable[[Any], Any]],
+    forward_fn: Callable[[Any], Any],
+    input_shape: tuple[int, ...],
     torch,
-    torch_npu,
     args: argparse.Namespace,
     capture_kwargs: dict[str, Any],
 ) -> ProbeResult:
-    forward_fn = make_forward_fn(torch, torch_npu, args.hidden, args.out, args.device, args.seed)
     pool = torch.get_device_module(args.device).graph_pool_handle()
-    static_x = torch.randn((args.tokens, args.hidden), device=args.device, dtype=torch.bfloat16)
+    static_x = torch.randn(input_shape, device=args.device, dtype=torch.bfloat16)
     replay_inputs = _make_distinct_inputs(
-        torch, args.device, args.replays, args.tokens, args.hidden, args.seed
+        torch, args.device, args.replays, input_shape, args.seed
     )
     diff, cos_sim, exact = _capture_and_verify_fn(
         torch,
-        torch_npu,
         args.device,
         pool,
         capture_kwargs,
@@ -352,6 +445,7 @@ def _probe_breakable(
     args: argparse.Namespace,
     mxfp8_ok: bool,
     mxfp4_ok: bool,
+    fa_bf16_ok: bool,
 ) -> ProbeResult:
     try:
         from sglang.multimodal_gen.runtime.breakable_cuda_graph.runner import (
@@ -363,11 +457,20 @@ def _probe_breakable(
     except ImportError as exc:
         return ProbeResult("breakable", "SKIP", f"sglang not importable: {exc}")
 
-    class SyntheticBreakBlock(torch.nn.Module):
-        def __init__(self, fn1, fn2) -> None:
+    num_heads = args.hidden // HEAD_DIM
+    fa_fn = _make_fa_bf16_forward(torch, args.hidden) if fa_bf16_ok else None
+
+    def _run_attn_op(x: Any) -> Any:
+        if fa_fn is not None:
+            x_4d = x.reshape(1, args.tokens, num_heads, HEAD_DIM)
+            return fa_fn(x_4d).reshape(args.tokens, args.hidden)
+        return torch.nn.functional.silu(x)
+
+    class SyntheticMultiBlock(torch.nn.Module):
+        def __init__(self, pairs: list[tuple[Any, Any]], *, use_break: bool) -> None:
             super().__init__()
-            self.fn1 = fn1
-            self.fn2 = fn2
+            self.pairs = pairs
+            self.use_break = use_break
             self.break_calls = 0
 
         @eager_on_graph(output_factory=lambda self, x: torch.empty_like(x))
@@ -375,12 +478,22 @@ def _probe_breakable(
             # Intentional host sync: fails inside graph capture if break did not trigger.
             _ = float(x.flatten()[0].item())
             self.break_calls += 1
-            return torch.nn.functional.silu(x)
+            return _run_attn_op(x)
 
         def forward(self, x: Any) -> Any:
-            h = self.fn1(x)
-            h = self._eager_attn_break(h)
-            return self.fn2(h)
+            h = x
+            for fn1, fn2 in self.pairs:
+                h = fn1(h)
+                h = self._eager_attn_break(h) if self.use_break else _run_attn_op(h)
+                h = fn2(h)
+            return h
+
+    def _make_bf16_linear(torch, _npu, hidden: int, out_dim: int, device: str, seed: int):
+        gen = torch.Generator(device="cpu").manual_seed(seed + 303)
+        w = (
+            torch.randn((hidden, out_dim), generator=gen, dtype=torch.float32) * 0.02
+        ).to(device=device, dtype=torch.bfloat16)
+        return lambda x: torch.matmul(x, w)
 
     sub_configs: list[tuple[str, Callable[..., Callable[[Any], Any]]]] = []
     if mxfp8_ok:
@@ -388,43 +501,33 @@ def _probe_breakable(
     if mxfp4_ok:
         sub_configs.append(("mxfp4", _make_mxfp4_forward))
     if not sub_configs:
-        def _make_bf16(torch, _npu, hidden: int, out_dim: int, device: str, seed: int):
-            gen = torch.Generator(device="cpu").manual_seed(seed + 303)
-            w = (torch.randn((hidden, out_dim), generator=gen, dtype=torch.float32) * 0.02).to(
-                device=device, dtype=torch.bfloat16
-            )
-            return lambda x: torch.matmul(x, w)
-
-        sub_configs.append(("bf16", _make_bf16))
+        sub_configs.append(("bf16", _make_bf16_linear))
 
     replay_inputs = _make_distinct_inputs(
-        torch, args.device, args.replays, args.tokens, args.hidden, args.seed
+        torch, args.device, args.replays, (args.tokens, args.hidden), args.seed
     )
     device_obj = torch.device(args.device)
     summaries: list[str] = []
 
-    for mode_name, factory in sub_configs:
-        fn1 = factory(torch, torch_npu, args.hidden, args.hidden, args.device, args.seed)
-        fn2 = factory(torch, torch_npu, args.hidden, args.out, args.device, args.seed + 17)
-        mod = SyntheticBreakBlock(fn1, fn2)
+    def _verify_runner(
+        tag: str, mod: SyntheticMultiBlock, expected_segs: int, expected_breaks: int
+    ) -> tuple[bool, float, float, float, str]:
         runner = BaseBreakableCudaGraphRunner(mod, device_obj)
-
-        sample_x = replay_inputs[0].clone()
-        ok = runner.capture(x=sample_x)
+        ok = runner.capture(x=replay_inputs[0].clone())
         if not ok or len(runner.entries) != 1:
-            return ProbeResult(
-                "breakable",
-                "FAIL",
-                f"{mode_name} runner.capture returned ok={ok}, entries={len(runner.entries)}",
-            )
-
+            return False, 0.0, 0.0, 0.0, f"{tag} capture failed (ok={ok})"
         entry = next(iter(runner.entries.values()))
-        if entry.num_segments != 2 or len(entry.graph._break_fns) != 1:
-            return ProbeResult(
-                "breakable",
-                "FAIL",
-                f"{mode_name} expected 2 segments & 1 break, got "
-                f"segments={entry.num_segments}, breaks={len(entry.graph._break_fns)}",
+        if (
+            entry.num_segments != expected_segs
+            or len(entry.graph._break_fns) != expected_breaks
+        ):
+            return (
+                False,
+                0.0,
+                0.0,
+                0.0,
+                f"{tag} expected seg={expected_segs},breaks={expected_breaks}, "
+                f"got seg={entry.num_segments},breaks={len(entry.graph._break_fns)}",
             )
 
         worst_diff = 0.0
@@ -433,35 +536,77 @@ def _probe_breakable(
             breaks_before = mod.break_calls
             replay_out = runner(x=live_x)
             torch.npu.synchronize()
-            if mod.break_calls != breaks_before + 1:
-                return ProbeResult(
-                    "breakable",
-                    "FAIL",
-                    f"{mode_name} break_calls did not increment on replay",
-                )
+            if mod.break_calls != breaks_before + expected_breaks:
+                return False, 0.0, 0.0, 0.0, f"{tag} break_calls mismatch on replay"
             eager_out = mod(x=live_x)
             torch.npu.synchronize()
             diff, cos_sim, _ = _compare_tensors(torch, replay_out, eager_out)
             worst_diff = max(worst_diff, diff)
             worst_cos = min(worst_cos, cos_sim)
-
-        eager_ms = _median_ms(torch, lambda: mod(x=replay_inputs[0]), args.bench_iters)
-        replay_ms = _median_ms(torch, lambda: runner(x=replay_inputs[0]), args.bench_iters)
-        print(
-            f"[breakable:{mode_name}] segments={entry.num_segments} breaks={len(entry.graph._break_fns)} "
-            f"diff={worst_diff:.3e} cos={worst_cos:.6f} "
-            f"eager_med={eager_ms:.3f}ms replay_med={replay_ms:.3f}ms"
-        )
         if worst_cos < 0.999 or worst_diff > 1e-1:
-            return ProbeResult(
-                "breakable",
-                "FAIL",
-                f"{mode_name} numerical mismatch: diff={worst_diff:.3e} cos={worst_cos:.6f}",
+            return (
+                False,
+                0.0,
+                0.0,
+                0.0,
+                f"{tag} numerical mismatch: diff={worst_diff:.3e} cos={worst_cos:.6f}",
             )
-        summaries.append(
-            f"{mode_name}(seg={entry.num_segments},diff={worst_diff:.2e},"
-            f"eager={eager_ms:.2f}ms,replay={replay_ms:.2f}ms)"
+        eager_ms = _median_ms(torch, lambda: mod(x=replay_inputs[0]), args.bench_iters)
+        replay_ms = _median_ms(
+            torch, lambda: runner(x=replay_inputs[0]), args.bench_iters
         )
+        return True, worst_diff, eager_ms, replay_ms, ""
+
+    for mode_name, factory in sub_configs:
+        pairs = [
+            (
+                factory(
+                    torch,
+                    torch_npu,
+                    args.hidden,
+                    args.hidden,
+                    args.device,
+                    args.seed + i * 31,
+                ),
+                factory(
+                    torch,
+                    torch_npu,
+                    args.hidden,
+                    args.out if i == args.blocks - 1 else args.hidden,
+                    args.device,
+                    args.seed + i * 31 + 17,
+                ),
+            )
+            for i in range(args.blocks)
+        ]
+
+        mod_brk = SyntheticMultiBlock(pairs, use_break=True)
+        ok, diff, eager_ms, brk_ms, err = _verify_runner(
+            f"{mode_name}:breakable", mod_brk, args.blocks + 1, args.blocks
+        )
+        if not ok:
+            return ProbeResult("breakable", "FAIL", err)
+
+        line = (
+            f"[breakable:{mode_name}] blocks={args.blocks} seg={args.blocks + 1} "
+            f"diff={diff:.3e} eager={eager_ms:.3f}ms breakable={brk_ms:.3f}ms"
+        )
+        item_summary = (
+            f"{mode_name}(seg={args.blocks + 1},eager={eager_ms:.2f}ms,"
+            f"brk={brk_ms:.2f}ms"
+        )
+        if fa_bf16_ok:
+            mod_full = SyntheticMultiBlock(pairs, use_break=False)
+            ok_f, diff_f, _, full_ms, err_f = _verify_runner(
+                f"{mode_name}:full_1seg", mod_full, 1, 0
+            )
+            if not ok_f:
+                return ProbeResult("breakable", "FAIL", err_f)
+            line += f" full_1seg={full_ms:.3f}ms(diff={diff_f:.3e})"
+            item_summary += f",1seg={full_ms:.2f}ms"
+        item_summary += ")"
+        print(line)
+        summaries.append(item_summary)
 
     return ProbeResult("breakable", "PASS", "; ".join(summaries))
 
@@ -481,6 +626,7 @@ def main(argv: list[str] | None = None) -> int:
     capture_kwargs: dict[str, Any] = {}
     mxfp8_ok = False
     mxfp4_ok = False
+    fa_bf16_ok = False
 
     if "api" in args.case_list:
         try:
@@ -492,8 +638,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if "mxfp8" in args.case_list:
         try:
-            res = _run_linear_probe(
-                "mxfp8", _make_mxfp8_forward, torch, torch_npu, args, capture_kwargs
+            fn = _make_mxfp8_forward(
+                torch, torch_npu, args.hidden, args.out, args.device, args.seed
+            )
+            res = _run_capture_probe(
+                "mxfp8", fn, (args.tokens, args.hidden), torch, args, capture_kwargs
             )
             mxfp8_ok = res.status == "PASS"
             results.append(res)
@@ -503,8 +652,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if "mxfp4" in args.case_list:
         try:
-            res = _run_linear_probe(
-                "mxfp4", _make_mxfp4_forward, torch, torch_npu, args, capture_kwargs
+            fn = _make_mxfp4_forward(
+                torch, torch_npu, args.hidden, args.out, args.device, args.seed
+            )
+            res = _run_capture_probe(
+                "mxfp4", fn, (args.tokens, args.hidden), torch, args, capture_kwargs
             )
             mxfp4_ok = res.status == "PASS"
             results.append(res)
@@ -512,10 +664,68 @@ def main(argv: list[str] | None = None) -> int:
             traceback.print_exc()
             results.append(ProbeResult("mxfp4", "FAIL", f"{type(exc).__name__}: {exc}"))
 
+    if "fa_bf16" in args.case_list:
+        try:
+            num_heads = args.hidden // HEAD_DIM
+            fn = _make_fa_bf16_forward(torch, args.hidden)
+            res = _run_capture_probe(
+                "fa_bf16",
+                fn,
+                (1, args.tokens, num_heads, HEAD_DIM),
+                torch,
+                args,
+                capture_kwargs,
+            )
+            fa_bf16_ok = res.status == "PASS"
+            results.append(res)
+        except Exception as exc:
+            traceback.print_exc()
+            results.append(
+                ProbeResult("fa_bf16", "FAIL", f"{type(exc).__name__}: {exc}")
+            )
+
+    if "fa_mxfp8" in args.case_list:
+        try:
+            if not hasattr(torch.ops.npu, "npu_fused_infer_attention_score_v2"):
+                results.append(
+                    ProbeResult(
+                        "fa_mxfp8",
+                        "SKIP",
+                        "npu_fused_infer_attention_score_v2 unavailable",
+                    )
+                )
+            elif args.tokens % 64 != 0:
+                results.append(
+                    ProbeResult(
+                        "fa_mxfp8",
+                        "SKIP",
+                        f"--tokens={args.tokens} must be divisible by 64",
+                    )
+                )
+            else:
+                num_heads = args.hidden // HEAD_DIM
+                fn = _make_fa_mxfp8_forward(torch, args.tokens, args.hidden)
+                res = _run_capture_probe(
+                    "fa_mxfp8",
+                    fn,
+                    (args.tokens, num_heads, HEAD_DIM),
+                    torch,
+                    args,
+                    capture_kwargs,
+                )
+                results.append(res)
+        except Exception as exc:
+            traceback.print_exc()
+            results.append(
+                ProbeResult("fa_mxfp8", "FAIL", f"{type(exc).__name__}: {exc}")
+            )
+
     if "breakable" in args.case_list:
         try:
             results.append(
-                _probe_breakable(torch, torch_npu, args, mxfp8_ok, mxfp4_ok)
+                _probe_breakable(
+                    torch, torch_npu, args, mxfp8_ok, mxfp4_ok, fa_bf16_ok
+                )
             )
         except Exception as exc:
             traceback.print_exc()
