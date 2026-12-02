@@ -301,6 +301,84 @@
 
     #main-view-host { view-transition-scope: all; }
 
+    /* Code snippets, CLI walkthrough & hover code popover */
+    .code-snippet-box {
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--background);
+    }
+    .code-snippet-head {
+      padding: 5px 10px;
+      border-bottom: 1px solid var(--card-border);
+      background: var(--sidebar);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .code-snippet-pre {
+      margin: 0;
+      padding: 10px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      tab-size: 4;
+      color: var(--code-foreground);
+    }
+    .tok-kw { color: var(--chart-1); font-weight: 600; }
+    .tok-str { color: var(--chart-3); }
+    .tok-cm { color: var(--muted-foreground); font-style: italic; }
+    .tok-num { color: var(--chart-4); }
+
+    .walkthrough-shell { display: flex; flex-direction: column; gap: 14px; }
+    .walkthrough-cmd-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      overflow: hidden;
+    }
+    .walkthrough-steps { display: flex; flex-direction: column; gap: 12px; }
+    .walkthrough-step-card {
+      border: 1px solid var(--card-border);
+      border-left: 3px solid var(--primary);
+      border-radius: 10px;
+      background: var(--card);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: opacity 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .walkthrough-step-card.is-active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 24%, transparent);
+    }
+    .walkthrough-step-card.is-dimmed { opacity: 0.32; }
+
+    .node-hover-code-popover {
+      position: fixed;
+      z-index: 80;
+      width: min(500px, calc(100vw - 24px));
+      max-height: min(440px, calc(100vh - 24px));
+      overflow-y: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
+      box-shadow: 0 18px 42px -12px color-mix(in srgb, var(--foreground) 25%, transparent);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .node-hover-code-popover[hidden] { display: none !important; }
+
     @media (prefers-reduced-motion: reduce) {
       ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
       * { transition-duration: 0.001ms !important; }
@@ -334,6 +412,7 @@
       <div class="nav-row">
         <div role="tablist" aria-label="主视图模式" class="tablist">
           <button type="button" role="tab" id="tab-canvas" aria-selected="true" aria-controls="panel-canvas" data-view="canvas" class="toolbar-btn border-vis is-active">🗺️ 全景分层缩放图</button>
+          <button type="button" role="tab" id="tab-walkthrough" aria-selected="false" aria-controls="panel-walkthrough" data-view="walkthrough" class="toolbar-btn border-vis">💻 命令行实战追踪 (serve/generate)</button>
           <button type="button" role="tab" id="tab-lifecycle" aria-selected="false" aria-controls="panel-lifecycle" data-view="lifecycle" class="toolbar-btn border-vis">🔄 双引擎执行与量化生命周期</button>
           <button type="button" role="tab" id="tab-tree" aria-selected="false" aria-controls="panel-tree" data-view="tree" class="toolbar-btn border-vis">🌳 源码目录树导航</button>
           <button type="button" role="tab" id="tab-matrix" aria-selected="false" aria-controls="panel-matrix" data-view="matrix" class="toolbar-btn border-vis">🎯 RFC-01~04 × G1~G6 作战矩阵</button>
@@ -378,6 +457,10 @@
               <button type="button" class="toolbar-btn" data-edge-mode="focus" aria-pressed="false">仅看选中上下游</button>
               <button type="button" class="toolbar-btn" data-edge-mode="none" aria-pressed="false">隐藏</button>
             </div>
+
+            <div class="toolbar-group" role="group" aria-label="悬停代码预览">
+              <button type="button" class="toolbar-btn" data-toggle-hover-code="1" aria-pressed="true">💬 Hover 代码预览</button>
+            </div>
           </div>
 
           <div id="canvas-viewport" class="canvas-viewport">
@@ -401,6 +484,10 @@
             <span class="pill pill-wip">🔧 在途/本地</span>
             <span class="pill pill-rfc">🎯 RFC</span>
           </div>
+        </section>
+
+        <section id="panel-walkthrough" role="tabpanel" aria-labelledby="tab-walkthrough" class="scroll-panel" hidden>
+          <div id="walkthrough-root" class="walkthrough-shell"></div>
         </section>
 
         <section id="panel-lifecycle" role="tabpanel" aria-labelledby="tab-lifecycle" class="scroll-panel" hidden>
@@ -464,6 +551,7 @@
       </aside>
     </div>
   </div>
+  <div id="canvas-hover-code" class="node-hover-code-popover" hidden role="tooltip"></div>
 
   <script>
     const ARCH_PLANES = [
@@ -1333,6 +1421,364 @@
       { title: '8. 证据分级与 G6 停止原则', rule: 'CPU/mock ≠ NPU 探针 ≠ Graph Replay ≠ 精度 ≠ 端到端性能。换机或换 CANN/torch_npu 栈后旧微基准阈值失效，无净收益即停止。', nodeId: 'n-ref-ascend' }
     ];
 
+    const NODE_CODE_SNIPPETS = {
+      'n-cli-serve': {
+        file: 'python/sglang/cli/serve.py:99-108 · cli/generate.py:28-45',
+        code: `def _run_llm(request: ServeRequest) -> None:
+    server_args = prepare_server_args(list(request.argv))
+    run_server(server_args)  # -> sglang.launch_server.run_server
+
+# sglang/cli/generate.py:33-45 (Diffusion 路由)
+if get_is_diffusion_model(model_path) or is_registered_native_pipeline(...):
+    generate_cmd(parsed_args, unknown_args)`
+      },
+      'n-http-entrypoints': {
+        file: 'srt/entrypoints/http_server.py:953-985',
+        code: `@app.api_route("/generate", methods=["POST", "PUT"])
+async def generate_request(obj: GenerateReqInput, request: Request):
+    contract_error = generate_contract_error(await request.json())
+    return await serve_generate_request(obj, request)
+# -> async for out in _global_state.tokenizer_manager.generate_request(obj, request)`
+      },
+      'n-tokenizer-mgr': {
+        file: 'srt/managers/tokenizer_manager.py:1148-1161',
+        code: `if obj.is_single:
+    tokenized_obj = await self._tokenize_one_request(obj)
+    await self._send_with_disconnect_monitor(
+        self._send_one_request(tokenized_obj), obj, request
+    )  # 经 ZMQ 投递至 Scheduler 子进程`
+      },
+      'n-scheduler': {
+        file: 'srt/managers/scheduler.py:2274-2342',
+        code: `while True:
+    self.ingest_requests()  # 从 ZMQ 接收请求进入 waiting_queue
+    plan = self.get_next_batch_to_run(running_batch=self.running_batch, last_batch=self.last_batch)
+    batch = plan.batch_to_run
+    if batch:
+        batch_result = self.run_batch(batch)  # Overlap 调度下发至 TpModelWorker
+        self.result_queue.append((batch.copy(), batch_result))`
+      },
+      'n-radix-cache': {
+        file: 'srt/mem_cache/radix_cache.py:369',
+        code: `def match_prefix(self, params: MatchPrefixParams) -> MatchResult:
+    # 在 RadixTree 中匹配最长公共前缀 token，直接复用已分配的 KV Pool 页`
+      },
+      'n-model-runner': {
+        file: 'srt/model_executor/model_runner.py:1437, 1984-1997',
+        code: `def load_model(self):
+    self.load_config = build_load_config(server_args=self.server_args, ...)
+    # 调用 loader.get_model(...) -> _get_quantization_config() + load_weights()
+
+def forward(self, forward_batch: ForwardBatch, ...):
+    self.forward_pass_id += 1
+    self._reset_new_request_rows()  # Decode 阶段在 NPU/CUDA Graph 内执行`
+      },
+      'n-srt-loader': {
+        file: 'srt/model_loader/loader.py:186,1145 · online_weight_loader.py:54-108',
+        code: `# 1. loader.py:204 -> weight_utils.get_quant_config() 实例化 QuantizationConfig
+# 2. online_weight_loader.py:85-107 (完成度触发在线量化)
+self.load_weight(source, loaded_weight, *args, **kwargs)
+self.loaded_numel += counter.copied_numel
+if self.loaded_numel == self.target_numel:
+    self.on_complete()  # 集齐即量化，随后 source.data = torch.empty(0) 释放 BF16`
+      },
+      'n-srt-quant': {
+        file: 'srt/layers/quantization/__init__.py:96 · npu_mxfp4.py:76-129 · modelslim.py:749-791',
+        code: `BASE_QUANTIZATION_METHODS = { ..., "mxfp_w4a8": Mxfp4W4A8Config }
+# npu_mxfp4.py:76
+if isinstance(layer, LinearBase):
+    if local_input_size(layer) % 32 != 0: return UnquantizedLinearMethod()
+    return NPUMXFP4W4A8LinearMethod(self)
+elif isinstance(layer, FusedMoE):
+    return NPUW4A8MXFP4OnlineMoEMethod(self)`
+      },
+      'n-srt-moe': {
+        file: 'srt/layers/moe/fused_moe_triton/layer.py:548,624 · moe_runner/ascend.py:272-325',
+        code: `# layer.py:624 -> create_moe_runner() 绑定 w13_kernel / w2_kernel
+if _uses_fused_gmm1(w13_kernel, self.config):
+    hidden_states, pertoken_scale = w13_kernel.apply_fused_gmm1_swiglu(...)
+hidden_states = self.config.layer.w2_kernel.apply(..., pertoken_scale=pertoken_scale)`
+      },
+      'n-npu-quant': {
+        file: 'srt/hardware_backend/npu/quantization/linear_method_npu.py:495-513 · moe_methods.py:50-92',
+        code: `# Linear W4A8 前向：动态量化激活为 MXFP8 + FRACTAL_NZ FP4 权重矩阵乘
+quantized_x, dynamic_scale = torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)
+out = torch.ops.npu.npu_quant_matmul(quantized_x, layer.weight, layer.weight_scale,
+    pertoken_scale=dynamic_scale, x2_dtype=fp4_dtype, group_sizes=[0, 0, 32], output_dtype=original_dtype)`
+      },
+      'n-diff-pipeline': {
+        file: 'multimodal_gen/.../cli/generate.py:214-218 · composed_pipeline_base.py:1190-1225',
+        code: `generator = DiffGenerator.from_pretrained(model_path=..., server_args=server_args, local_mode=True)
+results = generator.generate(sampling_params_kwargs=sampling_params_kwargs)
+# -> ComposedPipelineBase.forward():
+return self.executor.execute_with_profiling(self.stages, batch, server_args)`
+      },
+      'n-diff-loader': {
+        file: 'multimodal_gen/runtime/loader/component_loaders/transformer_loader.py:355-437',
+        code: `quant_spec = resolve_transformer_quant_load_spec(hf_config=config, server_args=component_server_args, ...)
+if use_fsdp and not getattr(quant_spec.quant_config, "supports_fsdp", True):
+    raise ValueError(...)
+init_params = {"config": dit_config, "hf_config": config, "quant_config": quant_spec.runtime_quant_config}`
+      },
+      'n-diff-quant': {
+        file: 'multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:136-186',
+        code: `# 加载后双级量化 + FRACTAL_NZ (format=29)
+qw, w_dual_scale, w_scale = torch_npu.npu_dynamic_dual_level_mx_quant(weight_fp, smooth_scale=None)
+# 推理前向：激活双级量化 -> 双级矩阵乘
+qx, act_l0_scale, act_l1_scale = torch_npu.npu_dynamic_dual_level_mx_quant(x_2d, smooth_scale=None)
+out = torch_npu.npu_dual_level_quant_matmul(qx, layer.weight, act_l0_scale, layer.weight_dual_scale, act_l1_scale, layer.weight_scale, ...)`
+      }
+    };
+
+    const CLI_WALKTHROUGHS = [
+      {
+        id: 'wt-serve-online',
+        title: '样例 1 · `sglang serve`（LLM 在线量化 `mxfp_w4a8` 启动 + `/generate` 请求全链路）',
+        tag: '在线 W4A8 · 流式完成度量化 · NPU 融合 GMM',
+        cmd: `# 1) 启动服务（原始 BF16 权重，CLI 显式指定在线 W4A8）
+sglang serve --model-path Qwen3.5-MoE-BF16 --quantization mxfp_w4a8 --tp 4
+
+# 2) 发送推理请求（触发 HTTP -> Tokenizer -> Scheduler -> ModelRunner -> NPU 算子）
+curl http://localhost:30000/generate -d '{"text":"你好 SGLang","sampling_params":{"max_new_tokens":64}}'`,
+        desc: '完整追踪一条 `sglang serve` 命令如何解析参数、初始化 ModelRunner、按层完成度立即把 BF16 量化为 FRACTAL_NZ FP4 并释放源内存，以及收到 HTTP 请求后如何穿越三进程异步流水线直达 NPU 算子。',
+        steps: [
+          {
+            num: '1', phase: 'CLI 启动路由', nodeId: 'n-cli-serve',
+            file: 'python/sglang/cli/serve.py:99-108 · launch_server.py:17',
+            chips: ['server_args.quantization = "mxfp_w4a8"', 'tp_size = 4'],
+            summary: '命令行入口识别为 LLM 后调用 _run_llm()，解析出 ServerArgs 并启动 Scheduler / TpModelWorker / TokenizerManager 进程。',
+            code: `def _run_llm(request: ServeRequest) -> None:
+    from sglang.launch_server import run_server
+    from sglang.srt.server_args import prepare_server_args
+
+    server_args = prepare_server_args(list(request.argv))
+    run_server(server_args)`
+          },
+          {
+            num: '2', phase: '配置校验 & 注册表实例化', nodeId: 'n-srt-quant',
+            file: 'srt/configs/model_config.py:2371 · weight_utils.py:437-541 · quantization/__init__.py:96',
+            chips: ['QUANTIZATION_METHODS["mxfp_w4a8"]', 'Mxfp4W4A8Config()'],
+            summary: 'ModelConfig._verify_quantization() 规范化参数名并检查无冲突 JSON；ModelRunner.load_model() 查表得到 Mxfp4W4A8Config（无外部配置文件直接实例化）。',
+            code: `# weight_utils.py:437, 508, 541
+quant_cls = get_quantization_config(model_config.quantization)  # Mxfp4W4A8Config
+if not quant_cls.get_config_filenames():  # []
+    return quant_cls()`
+          },
+          {
+            num: '3', phase: '构图逐层分发与回退', nodeId: 'n-srt-quant',
+            file: 'srt/layers/quantization/npu_mxfp4.py:76-129 · linear.py:271 · fused_moe_triton/layer.py:548,624',
+            chips: ['qkv_proj -> NPUMXFP4W4A8LinearMethod', 'experts -> NPUW4A8MXFP4OnlineMoEMethod', 'visual.fc2 (K=4304) -> BF16'],
+            summary: '构图时每一层回调 get_quant_method(layer, prefix)：常规 Linear 绑 W4A8 LinearMethod；MoE 绑 AscendRunner；K 不被 32 整除的视觉层自动回退 BF16。',
+            code: `if isinstance(layer, LinearBase):
+    if local_input_size(layer) % 32 != 0:   # 例: visual.blocks.0.mlp.fc2 (K=4304)
+        return UnquantizedLinearMethod()    # 安全回退 BF16
+    return NPUMXFP4W4A8LinearMethod(self)
+elif isinstance(layer, FusedMoE):
+    return NPUW4A8MXFP4OnlineMoEMethod(self)`
+          },
+          {
+            num: '4', phase: 'Meta 占位 & 分片集齐即量化', nodeId: 'n-srt-loader',
+            file: 'srt/hardware_backend/npu/quantization/online_weight_loader.py:54-108 · linear_method_npu.py:435-475',
+            chips: ['meta 零显存占位', 'CopyNumelCounter 计数', '立即量化转 FRACTAL_NZ 并释放 BF16'],
+            summary: '当 safetensors 将某一层所有 shard（如 Q/K/V）拷贝完整瞬间，_NPUOnlineWeightLoader 触发 npu_dynamic_mx_quant(fp4) + npu_format_cast(FRACTAL_NZ) 并清空 BF16 源内存。',
+            code: `self.load_weight(source, loaded_weight, *args, **kwargs)
+self.loaded_numel += counter.copied_numel
+if self.loaded_numel == self.target_numel:
+    self.on_complete()   # 立即调 npu_dynamic_mx_quant -> FRACTAL_NZ.transpose(-1, -2)
+    source.data = torch.empty(0, device=source.device, dtype=source.dtype)`
+          },
+          {
+            num: '5', phase: 'HTTP 入口 & 分词投递', nodeId: 'n-http-entrypoints',
+            file: 'srt/entrypoints/http_server.py:953-985 · managers/tokenizer_manager.py:1148-1161',
+            chips: ['POST /generate', 'AsyncIO 分词', 'ZMQ IPC -> Scheduler'],
+            summary: '收到 curl 请求后 http_server.generate_request() 校验 schema，经 TokenizerManager 完成分词并将 TokenizedGenerateReqInput 通过 ZMQ 发给 Scheduler 子进程。',
+            code: `async def generate_request(obj: GenerateReqInput, request: Request):
+    return await serve_generate_request(obj, request)
+# -> tokenized_obj = await self._tokenize_one_request(obj)
+# -> await self._send_one_request(tokenized_obj)`
+          },
+          {
+            num: '6', phase: 'Scheduler 调度 & 前缀复用', nodeId: 'n-scheduler',
+            file: 'srt/managers/scheduler.py:2274-2342 · mem_cache/radix_cache.py:369',
+            chips: ['RadixCache.match_prefix()', 'event_loop_overlap', 'run_batch()'],
+            summary: 'Scheduler 在独立进程查 RadixTree 复用公共前缀 KV，构造 ScheduleBatch 后调用 run_batch() 经 CPU-GPU Overlap 下发至 TpModelWorker / ModelRunner.forward()。',
+            code: `self.ingest_requests()
+plan = self.get_next_batch_to_run(running_batch=self.running_batch, last_batch=self.last_batch)
+if plan.batch_to_run:
+    batch_result = self.run_batch(plan.batch_to_run)`
+          },
+          {
+            num: '7', phase: 'NPU W4A8 算子热路径', nodeId: 'n-npu-quant',
+            file: 'linear_method_npu.py:476-517 · moe_runner/ascend.py:272-325 · moe_methods.py:50-92,327-376',
+            chips: ['Linear: npu_quant_matmul(x2=fp4)', 'MoE GMM1: GroupedMatmulSwigluQuant', 'MoE GMM2: w4a8_mxfp_gmm'],
+            summary: '推理时仅对激活动态量化为 MXFP8：Linear 走 npu_quant_matmul；MoE 走 AscendRunnerCore 默认融合路径（GMM1 + SwiGLU + MXFP8 Requant 一体化 → GMM2）。',
+            code: `# Linear
+quantized_x, dynamic_scale = torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)
+out = torch.ops.npu.npu_quant_matmul(quantized_x, layer.weight, layer.weight_scale,
+    pertoken_scale=dynamic_scale, x2_dtype=fp4_dtype, group_sizes=[0, 0, 32], output_dtype=original_dtype)
+# MoE
+hidden, scale = w13_kernel.apply_fused_gmm1_swiglu(quant_info, x, expert_tokens, ...)
+out = w2_kernel.apply(quant_info, hidden, expert_tokens, pertoken_scale=scale, ...)`
+          }
+        ]
+      },
+      {
+        id: 'wt-serve-modelslim',
+        title: '样例 2 · `sglang serve`（LLM 离线 ModelSlim 混合精度，免传 `--quantization`）',
+        tag: '自动探测 quant_model_description.json · 异构 Scheme · 共享 NPU 执行',
+        cmd: `# 1) 启动服务（无需传 --quantization，自动读取目录内的 quant_model_description.json）
+sglang serve --model-path Qwen3.5-MoE-ModelSlim-W4A8 --tp 4
+
+# 目录内 quant_model_description.json 示例:
+# "model.layers.0.self_attn.qkv_proj.weight": "W8A8_MXFP8"
+# "model.layers.0.mlp.experts.0.gate_proj.weight": "W4A8_MXFP"
+# "lm_head.weight": "FLOAT"`,
+        desc: '展示不传 `--quantization` 时，ModelConfig 如何自动探测 ModelSlim 描述文件、逐层挂载异构 Scheme，并在加载后复用与在线 W4A8 相同的 NPU GMM 执行内核。',
+        steps: [
+          {
+            num: '1', phase: '无量化 Flag 启动', nodeId: 'n-cli-serve',
+            file: 'python/sglang/cli/serve.py:99-108',
+            chips: ['server_args.quantization = None'],
+            summary: 'CLI 不带 `--quantization`，prepare_server_args() 保留 quantization=None 并启动引擎加载流程。',
+            code: `server_args = prepare_server_args(list(request.argv))  # quantization=None
+run_server(server_args)`
+          },
+          {
+            num: '2', phase: '自动探测描述文件', nodeId: 'n-srt-quant',
+            file: 'srt/configs/model_config.py:2129-2141, 2376-2394',
+            chips: ['quant_model_description.json', '注入 quant_method = "modelslim"'],
+            summary: 'ModelConfig._find_quant_modelslim_config() 检测到 quant_model_description.json，自动注入 quant_method="modelslim" 并构造 ModelSlimConfig。',
+            code: `quant_config_file = Path(self.model_path, "quant_model_description.json")
+if quant_config_file.is_file():
+    quant_cfg = json.load(f)
+    quant_cfg["quant_method"] = "modelslim"`
+          },
+          {
+            num: '3', phase: '逐层绑定异构 Scheme', nodeId: 'n-srt-quant',
+            file: 'srt/layers/quantization/modelslim/modelslim.py:749-830',
+            chips: ['qkv_proj -> ModelSlimMXFP8Scheme', 'experts -> ModelSlimW4A8MXFP4MoE', 'FLOAT -> Unquantized'],
+            summary: 'ModelSlimConfig.get_quant_method() 查描述表为不同层挂上各自 Scheme，由 ModelSlimLinearMethod / ModelSlimFusedMoEMethod 统一委托调用。',
+            code: `if isinstance(layer, LinearBase):
+    layer.scheme = self.get_linear_scheme(layer, prefix)
+    return UnquantizedLinearMethod() if layer.scheme is None else ModelSlimLinearMethod(self)
+elif isinstance(layer, FusedMoE):
+    layer.w13_scheme, layer.w2_scheme = self.get_moe_scheme(layer, prefix)
+    return ModelSlimFusedMoEMethod(self)`
+          },
+          {
+            num: '4', phase: 'Packed 加载 & 布局准备', nodeId: 'n-srt-loader',
+            file: 'modelslim.py:1048-1075 · hardware_backend/npu/quantization/moe_utils.py:56-85',
+            chips: ['磁盘 uint8 [out, in/2] 直接加载', '禁止二次 pack', 'prepare_w4a8_mxfp_weight()'],
+            summary: '直接按磁盘 packed 格式分配参数，加载后经 prepare_w4a8_mxfp_weight() 转为 FRACTAL_NZ + [E, K//64, N, 2] E8M0 scale（与在线路径完全对齐）。',
+            code: `def process_weights_after_loading(self, layer) -> None:
+    layer.scheme.process_weights_after_loading(layer)
+# MoE 内部调用与在线共用的 prepare_w4a8_mxfp_weight(weight, weight_scale)`
+          },
+          {
+            num: '5', phase: '共享 NPU 算子前向', nodeId: 'n-npu-quant',
+            file: 'modelslim.py:1077-1093 · moe_methods.py:50-92,327-376',
+            chips: ['scheme.apply_weights()', '复用 NPUW4A8MXFP4MoEMethod'],
+            summary: '推理期 ModelSlimLinearMethod.apply() 委托给 layer.scheme.apply_weights()；MoE 复用与在线 W4A8 完全一致的 GroupedMatmulSwigluQuant + w4a8_mxfp_gmm。',
+            code: `def apply(self, layer, x: torch.Tensor, bias: Optional[torch.Tensor] = None):
+    return layer.scheme.apply_weights(layer, x, bias=bias)`
+          }
+        ]
+      },
+      {
+        id: 'wt-generate-diffusion',
+        title: '样例 3 · `sglang generate`（Diffusion `multimodal_gen` 在线 `mxfp4_npu` 双级量化）',
+        tag: 'multimodal_gen · DiT 独立生命周期 · 双级 MXFP4 (L0/L1)',
+        cmd: `# 执行 Diffusion 生图 / 文生视频命令
+sglang generate \\
+  --model-path Wan2.2-T2V-Diffusers \\
+  --quantization mxfp4_npu \\
+  --prompt "a cat running"`,
+        desc: '完整追踪 `sglang generate` 如何识别 Diffusion 模型并切入 `multimodal_gen`、经 TransformerLoader 解析 `mxfp4_npu`、加载后双级量化，以及在去噪步循环中调用 `npu_dual_level_quant_matmul`。',
+        steps: [
+          {
+            num: '1', phase: 'CLI 检测 Diffusion 并路由', nodeId: 'n-cli-serve',
+            file: 'python/sglang/cli/generate.py:12-46',
+            chips: ['get_is_diffusion_model() == True', '进入 multimodal_gen CLI'],
+            summary: '顶层 `sglang generate` 检测到模型为 Diffusion 管线，路由至 multimodal_gen/runtime/entrypoints/cli/generate.py:generate_cmd()。',
+            code: `if get_is_diffusion_model(model_path) or is_registered_native_pipeline(...):
+    from sglang.multimodal_gen.runtime.entrypoints.cli.generate import generate_cmd
+    parsed_args, unknown_args = parser.parse_known_args(extra_argv)
+    generate_cmd(parsed_args, unknown_args)`
+          },
+          {
+            num: '2', phase: '创建 DiffGenerator', nodeId: 'n-diff-pipeline',
+            file: 'multimodal_gen/runtime/entrypoints/cli/generate.py:214-218',
+            chips: ['server_args.quantization = "mxfp4_npu"', 'DiffGenerator.from_pretrained()'],
+            summary: '解析 ServerArgs 与 SamplingParams，构造 DiffGenerator 并触发模型组件加载。',
+            code: `generator = DiffGenerator.from_pretrained(
+    model_path=server_args.model_path, server_args=server_args, local_mode=True
+)
+results = generator.generate(sampling_params_kwargs=sampling_params_kwargs)`
+          },
+          {
+            num: '3', phase: 'TransformerLoader 解析量化', nodeId: 'n-diff-loader',
+            file: 'multimodal_gen/runtime/loader/component_loaders/transformer_loader.py:355-437',
+            chips: ['"mxfp4_npu" -> NPUMXFP4Config', 'supports_fsdp 校验'],
+            summary: 'TransformerLoader 从 multimodal_gen 注册表取出 NPUMXFP4Config，校验证明支持 FSDP 后注入 DiT 初始化参数。',
+            code: `quant_spec = resolve_transformer_quant_load_spec(
+    hf_config=config, server_args=component_server_args, ...
+)
+init_params = {"config": dit_config, "hf_config": config, "quant_config": quant_spec.runtime_quant_config}`
+          },
+          {
+            num: '4', phase: '加载后双级 MXFP4 量化', nodeId: 'n-diff-quant',
+            file: 'multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:117-151',
+            chips: ['npu_dynamic_dual_level_mx_quant()', 'FRACTAL_NZ (format=29)', 'L0/L1 双级 scale'],
+            summary: 'DiT 线性层加载 BF16 权重后在 process_weights_after_loading() 调用双级量化算子，转 FRACTAL_NZ 并转置 L0 scale（注意权重本身不转置）。',
+            code: `qw, w_dual_scale, w_scale = torch_npu.npu_dynamic_dual_level_mx_quant(weight_fp, smooth_scale=None)
+qw = torch_npu.npu_format_cast(qw.view(torch.int8), 29, customize_dtype=torch.int8)
+w_dual_scale = w_dual_scale.squeeze(-1).transpose(0, 1).contiguous()`
+          },
+          {
+            num: '5', phase: 'ComposedPipeline Stage 编排', nodeId: 'n-diff-pipeline',
+            file: 'multimodal_gen/runtime/pipelines_core/composed_pipeline_base.py:1190-1225',
+            chips: ['TextEncoding -> LatentPrep -> DenoisingStage -> Decoding'],
+            summary: 'generator.generate() 驱动 ComposedPipelineBase.forward() 依次执行文本编码、潜空间准备与几十步去噪循环。',
+            code: `def forward(self, batch: Req, server_args: ServerArgs) -> OutputBatch:
+    self._install_component_residency_manager(server_args)
+    return self.executor.execute_with_profiling(self.stages, batch, server_args)`
+          },
+          {
+            num: '6', phase: '去噪步内双级 Matmul 执行', nodeId: 'n-diff-quant',
+            file: 'multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:153-192',
+            chips: ['A4 动态双级量化', 'npu_dual_level_quant_matmul', '权重不转置'],
+            summary: '每个去噪步的 DiT Linear 对激活做动态双级 MXFP4 量化，再调用 npu_dual_level_quant_matmul 恢复原精度输出。',
+            code: `qx, act_l0_scale, act_l1_scale = torch_npu.npu_dynamic_dual_level_mx_quant(x_2d, smooth_scale=None)
+output = torch_npu.npu_dual_level_quant_matmul(
+    qx, layer.weight, act_l0_scale, layer.weight_dual_scale,
+    act_l1_scale, layer.weight_scale, output_dtype=original_dtype,
+)`
+          }
+        ]
+      }
+    ];
+
+    function highlightCode(code) {
+      const tokenRe = /(#.*$)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b(def|async|await|class|return|if|elif|else|with|as|from|import|in|not|and|or|is|for|while|raise|True|False|None)\b|\b(\d+(?:\.\d+)?)\b/gm;
+      return String(code ?? '').split('\n').map(line => {
+        let out = '';
+        let last = 0;
+        tokenRe.lastIndex = 0;
+        let m;
+        while ((m = tokenRe.exec(line)) !== null) {
+          if (m.index > last) out += escapeHtml(line.slice(last, m.index));
+          const raw = escapeHtml(m[0]);
+          if (m[1]) out += `<span class="tok-cm">${raw}</span>`;
+          else if (m[2]) out += `<span class="tok-str">${raw}</span>`;
+          else if (m[3]) out += `<span class="tok-kw">${raw}</span>`;
+          else if (m[4]) out += `<span class="tok-num">${raw}</span>`;
+          last = tokenRe.lastIndex;
+        }
+        if (last < line.length) out += escapeHtml(line.slice(last));
+        return out;
+      }).join('\n');
+    }
+
     const nodeMap = new Map();
     const subsystemToPlane = new Map();
     const nodeToSubsystem = new Map();
@@ -1361,6 +1807,9 @@
       asideOpen: true,
       hwFilter: 'all',
       statusFilter: 'all',
+      walkthroughId: 'wt-serve-online',
+      walkthroughStep: 'all',
+      hoverCodeEnabled: true,
       treeExpanded: new Set(['sglang/<worktree>/', 'python/sglang/', 'srt/', 'multimodal_gen/', 'kernels/', 'sgl-kernel-npu/<worktree>/']),
       zoom: 0.78,
       panX: 24,
@@ -1441,10 +1890,18 @@
           ].filter(Boolean).join(' ');
 
           const tagsHtml = (node.tags || []).map(t => `<span class="${pillClass(t)}">${escapeHtml(t)}</span>`).join('');
+          const snippetObj = NODE_CODE_SNIPPETS[node.id];
+          const l4CodeHtml = snippetObj ? `
+            <div class="code-snippet-box" style="margin-top: 4px;">
+              <div class="code-snippet-head"><span>${escapeHtml(snippetObj.file.split(' · ')[0])}</span></div>
+              <pre class="code-snippet-pre">${highlightCode(snippetObj.code.split('\n').slice(0, 4).join('\n'))}</pre>
+            </div>
+          ` : '';
           const l4Html = showL4 ? `
             <div class="l4-anchors">
               <div class="t-sub" style="font-weight: 600;">关键文件与契约锚点:</div>
               ${(node.files || []).slice(0, 5).map(f => `<code class="code-chip">${escapeHtml(f)}</code>`).join('')}
+              ${l4CodeHtml}
             </div>
           ` : '';
 
@@ -1893,6 +2350,83 @@
       });
     }
 
+    function renderWalkthroughView() {
+      const root = document.getElementById('walkthrough-root');
+      const wt = CLI_WALKTHROUGHS.find(w => w.id === state.walkthroughId) || CLI_WALKTHROUGHS[0];
+      const stepBtns = wt.steps.map(s => {
+        const active = String(state.walkthroughStep) === String(s.num);
+        return `<button type="button" class="pill toolbar-btn" data-wt-step="${escapeHtml(s.num)}" aria-pressed="${active}">Step ${escapeHtml(s.num)}</button>`;
+      }).join('');
+
+      root.innerHTML = `
+        <div class="nav-row" style="border-bottom: 1px solid var(--border); padding-bottom: 10px;">
+          <div>
+            <h2 class="t-title">💻 命令行实战追踪：从 sglang serve / generate 一路跟到真实源码与算子</h2>
+            <p class="t-sub">切换不同实战命令并单步高亮，每一步都展示实际源码片段，并可直接定位到全景架构图节点</p>
+          </div>
+          <div class="lens-group" role="group" aria-label="选择实战命令">
+            ${CLI_WALKTHROUGHS.map(w => `
+              <button type="button" class="pill toolbar-btn" data-wt-id="${escapeHtml(w.id)}" aria-pressed="${w.id === wt.id}">
+                ${escapeHtml(w.title.split('（')[0])}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="walkthrough-cmd-box">
+          <div class="code-snippet-head">
+            <span style="font-weight: 700; color: var(--foreground);">${escapeHtml(wt.title)}</span>
+            <span class="pill pill-rfc">${escapeHtml(wt.tag)}</span>
+          </div>
+          <pre class="code-snippet-pre">${highlightCode(wt.cmd)}</pre>
+          <div style="padding: 8px 12px; border-top: 1px solid var(--card-border); font-size: 12px; color: var(--muted-foreground);">
+            ${escapeHtml(wt.desc)}
+          </div>
+        </div>
+
+        <div class="nav-row">
+          <div class="lens-group" role="group" aria-label="单步过滤">
+            <span class="t-sub" style="font-weight: 600;">单步跟踪:</span>
+            <button type="button" class="pill toolbar-btn" data-wt-step="all" aria-pressed="${state.walkthroughStep === 'all'}">全部步骤</button>
+            ${stepBtns}
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="btn-card" data-wt-nav="prev">← 上一步</button>
+            <button type="button" class="btn-card" data-wt-nav="next">下一步 →</button>
+          </div>
+        </div>
+
+        <div class="walkthrough-steps">
+          ${wt.steps.map(step => {
+            const isAll = state.walkthroughStep === 'all';
+            const isActive = !isAll && String(state.walkthroughStep) === String(step.num);
+            const isDimmed = !isAll && !isActive;
+            return `
+              <article class="walkthrough-step-card ${isActive ? 'is-active' : ''} ${isDimmed ? 'is-dimmed' : ''}" data-wt-card="${escapeHtml(step.num)}">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
+                  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+                    <span class="pill pill-rfc">Step ${escapeHtml(step.num)} · ${escapeHtml(step.phase)}</span>
+                    <code class="code-chip">${escapeHtml(step.file)}</code>
+                  </div>
+                  <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                    <button type="button" class="btn-card" data-select-node="${escapeHtml(step.nodeId)}">🔍 右侧看详情</button>
+                    <button type="button" class="btn-card" data-locate-node="${escapeHtml(step.nodeId)}">📍 画布定位</button>
+                  </div>
+                </div>
+                <p style="margin: 0; font-size: 12px; line-height: 1.55; color: var(--foreground);">${escapeHtml(step.summary)}</p>
+                <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                  ${(step.chips || []).map(c => `<code class="code-chip">${escapeHtml(c)}</code>`).join('')}
+                </div>
+                <div class="code-snippet-box">
+                  <pre class="code-snippet-pre">${highlightCode(step.code)}</pre>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
     function renderLifecycleView() {
       const root = document.getElementById('lifecycle-root');
       root.innerHTML = LIFECYCLE_FLOWS.map(flow => `
@@ -2042,6 +2576,7 @@
 
       const upstream = ARCH_EDGES.filter(e => e.to === node.id);
       const downstream = ARCH_EDGES.filter(e => e.from === node.id);
+      const snippetObj = NODE_CODE_SNIPPETS[node.id];
 
       body.innerHTML = `
         <div style="display: flex; flex-direction: column; gap: 8px;">
@@ -2059,6 +2594,16 @@
           <div style="font-size: 12px; font-weight: 700;">职责与机制剖析</div>
           <p style="margin: 0; font-size: 12px; line-height: 1.55;">${escapeHtml(node.details)}</p>
         </div>
+
+        ${snippetObj ? `
+          <div class="code-snippet-box">
+            <div class="code-snippet-head">
+              <span>核心源码片段</span>
+              <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(snippetObj.file)}</span>
+            </div>
+            <pre class="code-snippet-pre">${highlightCode(snippetObj.code)}</pre>
+          </div>
+        ` : ''}
 
         <div style="display: flex; flex-direction: column; gap: 6px;">
           <div style="font-size: 12px; font-weight: 700;">源码文件入口</div>
@@ -2135,10 +2680,12 @@
           tab.setAttribute('aria-selected', String(active));
           tab.classList.toggle('is-active', active);
         });
-        ['canvas', 'lifecycle', 'tree', 'matrix'].forEach(v => {
+        ['canvas', 'walkthrough', 'lifecycle', 'tree', 'matrix'].forEach(v => {
           document.getElementById(`panel-${v}`).hidden = v !== viewName;
         });
+        if (viewName !== 'canvas') hideHoverCodePopover();
         if (viewName === 'canvas') requestAnimationFrame(() => renderEdges());
+        if (viewName === 'walkthrough') renderWalkthroughView();
         if (viewName === 'lifecycle') renderLifecycleView();
         if (viewName === 'tree') renderTreeView();
         if (viewName === 'matrix') renderMatrixView();
@@ -2276,14 +2823,96 @@
         renderMatrixView();
         return;
       }
+      if (target.dataset.toggleHoverCode) {
+        state.hoverCodeEnabled = !state.hoverCodeEnabled;
+        target.setAttribute('aria-pressed', String(state.hoverCodeEnabled));
+        if (!state.hoverCodeEnabled) hideHoverCodePopover();
+        return;
+      }
+      if (target.dataset.wtId) {
+        state.walkthroughId = target.dataset.wtId;
+        state.walkthroughStep = 'all';
+        renderWalkthroughView();
+        const wt = CLI_WALKTHROUGHS.find(w => w.id === state.walkthroughId);
+        if (wt && wt.steps[0]) selectNode(wt.steps[0].nodeId);
+        return;
+      }
+      if (target.dataset.wtStep) {
+        state.walkthroughStep = target.dataset.wtStep;
+        renderWalkthroughView();
+        if (state.walkthroughStep !== 'all') {
+          const wt = CLI_WALKTHROUGHS.find(w => w.id === state.walkthroughId);
+          const step = wt?.steps.find(s => String(s.num) === String(state.walkthroughStep));
+          if (step) selectNode(step.nodeId);
+        }
+        return;
+      }
+      if (target.dataset.wtNav) {
+        const wt = CLI_WALKTHROUGHS.find(w => w.id === state.walkthroughId) || CLI_WALKTHROUGHS[0];
+        const order = ['all', ...wt.steps.map(s => String(s.num))];
+        const idx = order.indexOf(String(state.walkthroughStep));
+        const nextIdx = target.dataset.wtNav === 'prev'
+          ? (idx <= 0 ? order.length - 1 : idx - 1)
+          : (idx + 1) % order.length;
+        state.walkthroughStep = order[nextIdx];
+        renderWalkthroughView();
+        const step = wt.steps.find(s => String(s.num) === String(state.walkthroughStep));
+        if (step) selectNode(step.nodeId);
+        return;
+      }
     });
+
+    const hoverCodeEl = document.getElementById('canvas-hover-code');
+
+    function hideHoverCodePopover() {
+      if (!hoverCodeEl) return;
+      hoverCodeEl.hidden = true;
+    }
+
+    function showHoverCodePopover(nodeId, anchorEl) {
+      if (!state.hoverCodeEnabled || !hoverCodeEl) return;
+      const snippetObj = NODE_CODE_SNIPPETS[nodeId];
+      const node = nodeMap.get(nodeId);
+      if (!snippetObj || !node || !anchorEl) {
+        hideHoverCodePopover();
+        return;
+      }
+      hoverCodeEl.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <strong style="font-size:12px;">${escapeHtml(node.title)}</strong>
+          <span class="pill pill-rfc">源码片段</span>
+        </div>
+        <div style="font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--link); word-break:break-all;">${escapeHtml(snippetObj.file)}</div>
+        <div class="code-snippet-box">
+          <pre class="code-snippet-pre">${highlightCode(snippetObj.code)}</pre>
+        </div>
+      `;
+      hoverCodeEl.hidden = false;
+
+      const rect = anchorEl.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const popW = Math.min(500, vw - 24);
+      const popRect = hoverCodeEl.getBoundingClientRect();
+      const popH = popRect.height || 240;
+
+      let left = rect.right + 12;
+      if (left + popW > vw - 12) {
+        left = Math.max(12, rect.left - popW - 12);
+      }
+      let top = Math.max(12, Math.min(rect.top, vh - popH - 12));
+      hoverCodeEl.style.left = `${left}px`;
+      hoverCodeEl.style.top = `${top}px`;
+    }
 
     planesRoot.addEventListener('mouseover', (e) => {
       const nodeCard = e.target.closest('[data-node-card]');
       let next = null;
       if (nodeCard) {
         next = { kind: 'node', id: nodeCard.dataset.nodeCard };
+        showHoverCodePopover(nodeCard.dataset.nodeCard, nodeCard);
       } else {
+        hideHoverCodePopover();
         const subCard = e.target.closest('[data-sub-card]');
         if (subCard && state.collapsedSubsystems.has(subCard.dataset.subCard)) {
           next = { kind: 'sub', id: subCard.dataset.subCard };
@@ -2302,6 +2931,7 @@
       }
     });
     planesRoot.addEventListener('mouseleave', () => {
+      hideHoverCodePopover();
       if (state.hoveredTarget) {
         state.hoveredTarget = null;
         renderEdges();
@@ -2317,6 +2947,7 @@
     canvasViewport.addEventListener('mousedown', (e) => {
       if (e.button !== 0 && e.button !== 1) return;
       if (e.button === 0 && e.target.closest('button, a, input, [data-node-card], .floating-toolbar, .legend-bar')) return;
+      hideHoverCodePopover();
       isPanning = true;
       panStartX = e.clientX;
       panStartY = e.clientY;
@@ -2340,6 +2971,7 @@
 
     canvasViewport.addEventListener('wheel', (e) => {
       e.preventDefault();
+      hideHoverCodePopover();
       const rect = canvasViewport.getBoundingClientRect();
       const cursorX = e.clientX - rect.left;
       const cursorY = e.clientY - rect.top;
@@ -2389,6 +3021,7 @@
     });
 
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideHoverCodePopover();
       if (e.key === '/' && document.activeElement !== searchInput) {
         e.preventDefault();
         searchInput.focus();
