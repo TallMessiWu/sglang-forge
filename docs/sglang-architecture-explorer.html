@@ -1,0 +1,2460 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>SGLang 全景代码架构图 | sglang-forge (离线独立版)</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      /* Light theme base tokens */
+      --bg-l: #f8fafc;
+      --content-l: #f1f5f9;
+      --card-l: #ffffff;
+      --sidebar-l: #f8fafc;
+      --border-l: #cbd5e1;
+      --card-border-l: #cbd5e1;
+      --fg-l: #0f172a;
+      --muted-l: #475569;
+      --code-l: #1e293b;
+      --primary-l: #2563eb;
+      --primary-fg-l: #ffffff;
+      --secondary-l: #e2e8f0;
+      --secondary-fg-l: #0f172a;
+      --accent-l: #7c3aed;
+      --link-l: #1d4ed8;
+      --success-l: #15803d;
+      --warning-l: #b45309;
+      --error-l: #b91c1c;
+      --c1-l: #2563eb;
+      --c2-l: #0891b2;
+      --c3-l: #d97706;
+      --c4-l: #7c3aed;
+      --c5-l: #059669;
+      --c6-l: #475569;
+
+      /* Dark theme base tokens */
+      --bg-d: #0b1120;
+      --content-d: #0f172a;
+      --card-d: #162033;
+      --sidebar-d: #111a2c;
+      --border-d: #2b3952;
+      --card-border-d: #334155;
+      --fg-d: #f1f5f9;
+      --muted-d: #94a3b8;
+      --code-d: #e2e8f0;
+      --primary-d: #60a5fa;
+      --primary-fg-d: #081226;
+      --secondary-d: #1e293b;
+      --secondary-fg-d: #e2e8f0;
+      --accent-d: #a78bfa;
+      --link-d: #93c5fd;
+      --success-d: #4ade80;
+      --warning-d: #fbbf24;
+      --error-d: #f87171;
+      --c1-d: #60a5fa;
+      --c2-d: #22d3ee;
+      --c3-d: #fbbf24;
+      --c4-d: #a78bfa;
+      --c5-d: #34d399;
+      --c6-d: #94a3b8;
+
+      --background: var(--bg-l);
+      --content: var(--content-l);
+      --card: var(--card-l);
+      --sidebar: var(--sidebar-l);
+      --border: var(--border-l);
+      --card-border: var(--card-border-l);
+      --foreground: var(--fg-l);
+      --muted-foreground: var(--muted-l);
+      --code-foreground: var(--code-l);
+      --primary: var(--primary-l);
+      --primary-foreground: var(--primary-fg-l);
+      --secondary: var(--secondary-l);
+      --secondary-foreground: var(--secondary-fg-l);
+      --accent: var(--accent-l);
+      --link: var(--link-l);
+      --success: var(--success-l);
+      --warning: var(--warning-l);
+      --error: var(--error-l);
+      --chart-1: var(--c1-l);
+      --chart-2: var(--c2-l);
+      --chart-3: var(--c3-l);
+      --chart-4: var(--c4-l);
+      --chart-5: var(--c5-l);
+      --chart-6: var(--c6-l);
+
+      @media (prefers-color-scheme: dark) {
+        --background: var(--bg-d);
+        --content: var(--content-d);
+        --card: var(--card-d);
+        --sidebar: var(--sidebar-d);
+        --border: var(--border-d);
+        --card-border: var(--card-border-d);
+        --foreground: var(--fg-d);
+        --muted-foreground: var(--muted-d);
+        --code-foreground: var(--code-d);
+        --primary: var(--primary-d);
+        --primary-foreground: var(--primary-fg-d);
+        --secondary: var(--secondary-d);
+        --secondary-foreground: var(--secondary-fg-d);
+        --accent: var(--accent-d);
+        --link: var(--link-d);
+        --success: var(--success-d);
+        --warning: var(--warning-d);
+        --error: var(--error-d);
+        --chart-1: var(--c1-d);
+        --chart-2: var(--c2-d);
+        --chart-3: var(--c3-d);
+        --chart-4: var(--c4-d);
+        --chart-5: var(--c5-d);
+        --chart-6: var(--c6-d);
+      }
+
+      @supports (color: light-dark(white, black)) {
+        --background: light-dark(var(--bg-l), var(--bg-d));
+        --content: light-dark(var(--content-l), var(--content-d));
+        --card: light-dark(var(--card-l), var(--card-d));
+        --sidebar: light-dark(var(--sidebar-l), var(--sidebar-d));
+        --border: light-dark(var(--border-l), var(--border-d));
+        --card-border: light-dark(var(--card-border-l), var(--card-border-d));
+        --foreground: light-dark(var(--fg-l), var(--fg-d));
+        --muted-foreground: light-dark(var(--muted-l), var(--muted-d));
+        --code-foreground: light-dark(var(--code-l), var(--code-d));
+        --primary: light-dark(var(--primary-l), var(--primary-d));
+        --primary-foreground: light-dark(var(--primary-fg-l), var(--primary-fg-d));
+        --secondary: light-dark(var(--secondary-l), var(--secondary-d));
+        --secondary-foreground: light-dark(var(--secondary-fg-l), var(--secondary-fg-d));
+        --accent: light-dark(var(--accent-l), var(--accent-d));
+        --link: light-dark(var(--link-l), var(--link-d));
+        --success: light-dark(var(--success-l), var(--success-d));
+        --warning: light-dark(var(--warning-l), var(--warning-d));
+        --error: light-dark(var(--error-l), var(--error-d));
+        --chart-1: light-dark(var(--c1-l), var(--c1-d));
+        --chart-2: light-dark(var(--c2-l), var(--c2-d));
+        --chart-3: light-dark(var(--c3-l), var(--c3-d));
+        --chart-4: light-dark(var(--c4-l), var(--c4-d));
+        --chart-5: light-dark(var(--c5-l), var(--c5-d));
+        --chart-6: light-dark(var(--c6-l), var(--c6-d));
+      }
+
+      --color-scrollbar-track: var(--background);
+      --color-scrollbar-thumb: var(--border);
+      scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+    }
+
+    @supports not (scrollbar-color: auto) {
+      * {
+        scrollbar-width: auto;
+      }
+      ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--color-scrollbar-track);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--color-scrollbar-thumb);
+        border-radius: 999px;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      background-color: var(--background);
+      color: var(--foreground);
+      accent-color: var(--primary);
+    }
+
+    :where(button, a, input, select, [tabindex]):focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    button {
+      min-height: 28px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    /* Layout primitives (zero external CSS dependency) */
+    .app-shell { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--background); color: var(--foreground); }
+    .top-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--card); }
+    .brand-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-badge { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; background: var(--primary); color: var(--primary-foreground); flex-shrink: 0; }
+    .header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .search-box { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--background); }
+    .search-input { width: 220px; background: transparent; color: var(--foreground); border: 0; font-size: 12px; }
+    .search-input:focus { outline: none; }
+    .btn-subtle { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground); font-size: 12px; font-weight: 500; }
+    .btn-card { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font-size: 12px; font-weight: 500; }
+    .btn-card:hover, .btn-subtle:hover { opacity: 0.9; }
+
+    .top-nav { padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--sidebar); display: flex; flex-direction: column; gap: 8px; }
+    .nav-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .tablist { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+    .lens-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+    .workspace-body { display: flex; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+    .main-pane { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; background: var(--content); }
+    .panel-canvas { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
+
+    .detail-aside { width: 380px; max-width: 44vw; flex: 0 0 auto; border-left: 1px solid var(--border); background: var(--sidebar); display: flex; flex-direction: column; min-height: 0; overflow: hidden; transition: width 180ms ease; }
+    .detail-aside.is-collapsed { width: 0; border-left-width: 0; }
+    .aside-header { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--card); }
+
+    @media (max-width: 960px) {
+      .detail-aside { position: absolute; right: 0; top: 0; bottom: 0; z-index: 30; width: min(92vw, 380px); max-width: 92vw; box-shadow: -8px 0 24px color-mix(in srgb, var(--foreground) 12%, transparent); }
+      .detail-aside.is-collapsed { width: 0; pointer-events: none; }
+    }
+
+    .canvas-viewport { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; background-image: radial-gradient(color-mix(in srgb, var(--border) 65%, transparent) 1px, transparent 1px); background-size: 22px 22px; }
+    .canvas-viewport.is-panning { cursor: grabbing; }
+    .canvas-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+    .canvas-content { position: relative; width: 2080px; padding: 44px 44px 80px 44px; display: flex; flex-direction: column; gap: 24px; }
+    .edges-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; overflow: visible; }
+    .planes-grid { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 24px; }
+    .twin-pillars { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+
+    .plane-card { background: color-mix(in srgb, var(--card) 94%, var(--background)); border: 1.5px solid var(--card-border); border-radius: 14px; padding: 14px 16px; box-shadow: 0 2px 10px color-mix(in srgb, var(--foreground) 5%, transparent); }
+    .plane-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .subsystems-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; margin-top: 12px; }
+    #dom-plane-plane-1 .subsystems-grid { grid-template-columns: 2fr 1fr; }
+    .subsystem-card { background: var(--background); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; transition: opacity 150ms ease, border-color 150ms ease; }
+    .nodes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); column-gap: 10px; row-gap: 16px; margin-top: 14px; }
+    .node-card.is-span-full { grid-column: 1 / -1; }
+
+    .node-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 8px; padding: 9px 10px; text-align: left; display: flex; flex-direction: column; gap: 6px; transition: opacity 150ms ease, border-color 150ms ease, box-shadow 150ms ease; }
+    .node-card:hover { border-color: var(--primary); box-shadow: 0 3px 12px color-mix(in srgb, var(--primary) 16%, transparent); }
+    .node-card.is-selected { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent); }
+    .node-card.is-dimmed, .subsystem-card.is-dimmed { opacity: 0.25; }
+    .node-card.is-highlighted { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+
+    .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; line-height: 1.4; border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground); white-space: nowrap; }
+    .pill-owner { border-color: color-mix(in srgb, var(--warning) 60%, var(--border)); background: color-mix(in srgb, var(--warning) 16%, var(--card)); color: var(--foreground); font-weight: 600; }
+    .pill-merged { border-color: color-mix(in srgb, var(--success) 60%, var(--border)); background: color-mix(in srgb, var(--success) 15%, var(--card)); color: var(--foreground); }
+    .pill-wip { border-color: color-mix(in srgb, var(--chart-2) 60%, var(--border)); background: color-mix(in srgb, var(--chart-2) 15%, var(--card)); color: var(--foreground); }
+    .pill-rfc { border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); background: color-mix(in srgb, var(--primary) 14%, var(--card)); color: var(--foreground); }
+    .pill-pitfall { border-color: color-mix(in srgb, var(--error) 60%, var(--border)); background: color-mix(in srgb, var(--error) 14%, var(--card)); color: var(--foreground); }
+
+    .l4-anchors { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 3px; }
+    .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; color: var(--code-foreground); background: color-mix(in srgb, var(--secondary) 70%, transparent); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+    .scroll-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+
+    .floating-toolbar { position: absolute; left: 14px; right: 14px; top: 12px; z-index: 15; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+    .toolbar-group { pointer-events: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 10px; background: color-mix(in srgb, var(--card) 92%, transparent); border: 1px solid var(--border); box-shadow: 0 4px 16px color-mix(in srgb, var(--foreground) 10%, transparent); backdrop-filter: blur(8px); }
+    .toolbar-btn { padding: 3px 9px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--foreground); font-size: 12px; font-weight: 500; }
+    .toolbar-btn.border-vis { border-color: var(--border); }
+    .toolbar-btn:hover { background: var(--secondary); }
+    .toolbar-btn[aria-pressed="true"], .toolbar-btn.is-active { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+
+    .legend-bar { position: absolute; left: 14px; bottom: 12px; z-index: 15; pointer-events: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--card) 92%, transparent); border: 1px solid var(--border); font-size: 12px; }
+    .legend-swatch { width: 12px; height: 2px; display: inline-block; }
+
+    .edge-path { fill: none; stroke-width: 1.8; opacity: 0.5; transition: opacity 150ms ease, stroke-width 150ms ease; }
+    .edge-path.is-selected-rel { opacity: 0.88; stroke-width: 2.3; }
+    .edge-path.is-active { opacity: 0.96; stroke-width: 2.8; }
+    .edge-path.is-incoming { stroke-dasharray: 6 4; }
+    .edge-path.is-muted { opacity: 0.1; }
+    .edge-label-bg { fill: var(--card); stroke: var(--border); stroke-width: 0.8; opacity: 0.94; }
+    .edge-label-text { fill: var(--foreground); font-size: 12px; }
+
+    .section-card { border-radius: 12px; border: 1px solid var(--border); background: var(--card); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+    .step-btn { text-align: left; padding: 12px; border-radius: 8px; border: 1px solid var(--card-border); background: var(--background); color: var(--foreground); display: flex; flex-direction: column; gap: 6px; }
+    .step-btn:hover { border-color: var(--primary); }
+
+    .matrix-table { width: 100%; text-align: left; border-collapse: collapse; font-size: 12px; }
+    .matrix-table th, .matrix-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .matrix-table thead tr { background: var(--sidebar); color: var(--muted-foreground); }
+    .matrix-table tbody tr:hover { background: var(--sidebar); }
+    .pitfalls-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+
+    .muted { color: var(--muted-foreground); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .t-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--foreground); }
+    .t-sub { margin: 0; font-size: 12px; color: var(--muted-foreground); }
+
+    #main-view-host { view-transition-scope: all; }
+
+    @media (prefers-reduced-motion: reduce) {
+      ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+      * { transition-duration: 0.001ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-header">
+      <div class="brand-row">
+        <div class="brand-badge" aria-hidden="true">SG</div>
+        <div>
+          <h1 class="t-title">SGLang 全景代码架构图 · 跨硬件与 RFC 深度导航</h1>
+          <p class="t-sub">覆盖 Router / CLI / SRT / Diffusion <code class="code-chip">multimodal_gen</code> / NPU · SM120 · Apple M5 后端 / <code class="code-chip">sgl-kernel</code> &amp; <code class="code-chip">sgl-kernel-npu</code></p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="search-box">
+          <label for="arch-search" class="muted" style="font-size: 12px; font-weight: 600;">搜索模块/PR/RFC</label>
+          <input id="arch-search" type="search" class="search-input" placeholder="输入文件名、类名、#43739、R1.1..." />
+          <span id="search-count" class="mono muted" style="font-size: 12px;"></span>
+          <button id="search-clear" type="button" class="toolbar-btn" aria-label="清空搜索" hidden>✕</button>
+        </div>
+        <button id="theme-cycle-btn" type="button" class="btn-card">主题: 跟随系统</button>
+        <button id="toggle-aside-btn" type="button" class="btn-subtle" aria-expanded="true" aria-controls="detail-inspector">收起剖析面板</button>
+      </div>
+    </header>
+
+    <nav aria-label="架构视图与视角切换" class="top-nav">
+      <div class="nav-row">
+        <div role="tablist" aria-label="主视图模式" class="tablist">
+          <button type="button" role="tab" id="tab-canvas" aria-selected="true" aria-controls="panel-canvas" data-view="canvas" class="toolbar-btn border-vis is-active">🗺️ 全景分层缩放图</button>
+          <button type="button" role="tab" id="tab-lifecycle" aria-selected="false" aria-controls="panel-lifecycle" data-view="lifecycle" class="toolbar-btn border-vis">🔄 双引擎执行与量化生命周期</button>
+          <button type="button" role="tab" id="tab-tree" aria-selected="false" aria-controls="panel-tree" data-view="tree" class="toolbar-btn border-vis">🌳 源码目录树导航</button>
+          <button type="button" role="tab" id="tab-matrix" aria-selected="false" aria-controls="panel-matrix" data-view="matrix" class="toolbar-btn border-vis">🎯 RFC-01~04 × G1~G6 作战矩阵</button>
+        </div>
+        <div class="t-sub">提示：滚轮缩放、拖拽空白平移、点击任意节点查看源码深度剖析</div>
+      </div>
+
+      <div class="lens-group" role="group" aria-label="聚焦高亮滤镜">
+        <span class="t-sub" style="font-weight: 600;">聚焦视角:</span>
+        <button type="button" class="pill toolbar-btn" data-lens="all" aria-pressed="true">全部模块</button>
+        <button type="button" class="pill toolbar-btn" data-lens="codeowner" aria-pressed="false">👑 CODEOWNER 领地</button>
+        <button type="button" class="pill toolbar-btn" data-lens="pr" aria-pressed="false">✅ 已合入 &amp; 在途 PR (G1–G6)</button>
+        <button type="button" class="pill toolbar-btn" data-lens="rfc1" aria-pressed="false">🎯 RFC-01 零峰值加载 &amp; 契约</button>
+        <button type="button" class="pill toolbar-btn" data-lens="rfc2" aria-pressed="false">🎯 RFC-02 SM120 &amp; H20</button>
+        <button type="button" class="pill toolbar-btn" data-lens="rfc3" aria-pressed="false">🎯 RFC-03 Apple M5</button>
+        <button type="button" class="pill toolbar-btn" data-lens="rfc4" aria-pressed="false">🎯 RFC-04 Ascend 闭环</button>
+      </div>
+    </nav>
+
+    <div class="workspace-body">
+      <main id="main-view-host" class="main-pane" tabindex="-1">
+        <section id="panel-canvas" role="tabpanel" aria-labelledby="tab-canvas" class="panel-canvas">
+          <div class="floating-toolbar" aria-label="画布缩放与层级控制">
+            <div class="toolbar-group" role="group" aria-label="缩放控制">
+              <button type="button" id="zoom-out-btn" class="toolbar-btn" aria-label="缩小画布">− 缩小</button>
+              <button type="button" id="zoom-reset-btn" class="toolbar-btn mono" aria-label="重置缩放为 100%">100%</button>
+              <button type="button" id="zoom-in-btn" class="toolbar-btn" aria-label="放大画布">+ 放大</button>
+              <button type="button" id="zoom-fit-btn" class="toolbar-btn">⤢ 适配窗口</button>
+            </div>
+
+            <div class="toolbar-group" role="group" aria-label="层级展开控制">
+              <span class="t-sub" style="padding: 0 4px;">展开层级:</span>
+              <button type="button" class="toolbar-btn" data-depth="1" aria-pressed="false">L1 六大平面</button>
+              <button type="button" class="toolbar-btn" data-depth="2" aria-pressed="false">L2 核心子系统</button>
+              <button type="button" class="toolbar-btn" data-depth="3" aria-pressed="true">L3 模块架构</button>
+              <button type="button" class="toolbar-btn" data-depth="4" aria-pressed="false">L4 全展开(含文件/契约)</button>
+            </div>
+
+            <div class="toolbar-group" role="group" aria-label="调用连线模式">
+              <span class="t-sub" style="padding: 0 4px;">连线:</span>
+              <button type="button" class="toolbar-btn" data-edge-mode="all" aria-pressed="true">全部</button>
+              <button type="button" class="toolbar-btn" data-edge-mode="focus" aria-pressed="false">仅看选中上下游</button>
+              <button type="button" class="toolbar-btn" data-edge-mode="none" aria-pressed="false">隐藏</button>
+            </div>
+          </div>
+
+          <div id="canvas-viewport" class="canvas-viewport">
+            <div id="canvas-stage" class="canvas-stage">
+              <div id="canvas-content" class="canvas-content">
+                <svg id="edges-svg" class="edges-layer" aria-hidden="true"></svg>
+                <div id="planes-root" class="planes-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="legend-bar" aria-label="架构图图例">
+            <strong>图例:</strong>
+            <span><span class="legend-swatch" style="background: var(--chart-1);"></span> 请求与控制流</span>
+            <span><span class="legend-swatch" style="background: var(--chart-2);"></span> 推理前向/显存流</span>
+            <span><span class="legend-swatch" style="background: var(--chart-3);"></span> 权重加载/量化流</span>
+            <span><span class="legend-swatch" style="background: var(--chart-4);"></span> 跨端硬件/算子调用</span>
+            <span class="t-sub">实线 → 出边 · 虚线 ← 入边</span>
+            <span class="pill pill-owner">👑 CODEOWNER</span>
+            <span class="pill pill-merged">✅ 已合入</span>
+            <span class="pill pill-wip">🔧 在途/本地</span>
+            <span class="pill pill-rfc">🎯 RFC</span>
+          </div>
+        </section>
+
+        <section id="panel-lifecycle" role="tabpanel" aria-labelledby="tab-lifecycle" class="scroll-panel" hidden>
+          <div style="border-bottom: 1px solid var(--border); padding-bottom: 10px;">
+            <h2 class="t-title">双引擎端到端执行流与「准备 / 执行」解耦架构</h2>
+            <p class="t-sub">点击任意阶段卡片可在右侧剖析面板查看源码入口、核心类与已知陷阱</p>
+          </div>
+          <div id="lifecycle-root" style="display: flex; flex-direction: column; gap: 18px;"></div>
+        </section>
+
+        <section id="panel-tree" role="tabpanel" aria-labelledby="tab-tree" class="scroll-panel" hidden>
+          <div class="nav-row" style="border-bottom: 1px solid var(--border); padding-bottom: 10px;">
+            <div>
+              <h2 class="t-title">SGLang &amp; sgl-kernel-npu 源码目录树导航</h2>
+              <p class="t-sub">路径相对于选定 worktree（如 <code class="code-chip">sglang/main/</code> 与 <code class="code-chip">sgl-kernel-npu/main/</code>），支持一键跳转回架构画布定位</p>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+              <button type="button" id="tree-expand-all" class="btn-card">全部展开</button>
+              <button type="button" id="tree-collapse-l2" class="btn-card">展开到 2 层</button>
+              <button type="button" id="tree-collapse-l3" class="btn-card">展开到 3 层</button>
+            </div>
+          </div>
+          <div id="tree-root"></div>
+        </section>
+
+        <section id="panel-matrix" role="tabpanel" aria-labelledby="tab-matrix" class="scroll-panel" hidden>
+          <div class="nav-row" style="border-bottom: 1px solid var(--border); padding-bottom: 10px;">
+            <div>
+              <h2 class="t-title">RFC-01 ~ RFC-04 × G1–G6 作战矩阵与跨硬件架构陷阱</h2>
+              <p class="t-sub">对齐 GitHub Issue #13（跨硬件总纲）与 Issue #2（Ascend MXFP 重构），点击条目可跳至对应架构模块</p>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+              <div class="lens-group" role="group" aria-label="按硬件筛选">
+                <span class="t-sub">硬件:</span>
+                <button type="button" class="pill toolbar-btn" data-hw="all" aria-pressed="true">全部</button>
+                <button type="button" class="pill toolbar-btn" data-hw="npu" aria-pressed="false">Ascend NPU</button>
+                <button type="button" class="pill toolbar-btn" data-hw="cuda" aria-pressed="false">NVIDIA SM120/SM90</button>
+                <button type="button" class="pill toolbar-btn" data-hw="apple" aria-pressed="false">Apple M5</button>
+                <button type="button" class="pill toolbar-btn" data-hw="cross" aria-pressed="false">跨平台公共层</button>
+              </div>
+              <div class="lens-group" role="group" aria-label="按状态筛选">
+                <span class="t-sub">状态:</span>
+                <button type="button" class="pill toolbar-btn" data-status="all" aria-pressed="true">全部</button>
+                <button type="button" class="pill toolbar-btn" data-status="merged" aria-pressed="false">✅ 已合入</button>
+                <button type="button" class="pill toolbar-btn" data-status="wip" aria-pressed="false">🔧 在途/本地</button>
+                <button type="button" class="pill toolbar-btn" data-status="rfc" aria-pressed="false">🎯 RFC 待推进</button>
+                <button type="button" class="pill toolbar-btn" data-status="archived" aria-pressed="false">📦 归档</button>
+              </div>
+            </div>
+          </div>
+          <div id="matrix-root" style="display: flex; flex-direction: column; gap: 18px;"></div>
+        </section>
+      </main>
+
+      <aside id="detail-inspector" aria-label="模块深度剖析面板" class="detail-aside">
+        <div class="aside-header">
+          <h2 class="t-title">模块源码剖析</h2>
+          <button type="button" id="close-aside-btn" class="btn-card" aria-label="隐藏剖析面板">隐藏</button>
+        </div>
+        <div id="inspector-body" class="scroll-panel"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const ARCH_PLANES = [
+      {
+        id: 'plane-1',
+        code: 'Plane 1',
+        title: '接入层、集群路由与 CLI 前端',
+        subtitle: 'sgl-router (Rust) · sglang.cli · srt/entrypoints · rust/sglang-server · lang (Deprecated)',
+        accent: 'var(--chart-1)',
+        fullRow: true,
+        subsystems: [
+          {
+            id: 'sub-router',
+            title: '请求接入与路由数据面',
+            path: 'sgl-router/ · srt/entrypoints/ · rust/',
+            nodes: [
+              {
+                id: 'n-router-core',
+                title: 'sgl-router 集群智能调度',
+                path: 'sgl-router/src/ · sgl-router/sgl-kv-indexer/',
+                summary: '按长度分桶（--bucket-config）、SLO 准入控制（max_kv_usage）、P/D 分离协同及三大路由策略。',
+                tags: ['Rust', 'Cluster'],
+                lenses: ['all'],
+                files: [
+                  'sgl-router/ARCHITECTURE.md',
+                  'sgl-router/sgl-kv-indexer/ (外部前缀匹配索引)',
+                  'load_aware (power_of_two) / cache_aware / session_aware'
+                ],
+                symbols: ['power_of_two', 'cache_aware (prefer/balanced)', 'session_aware'],
+                details: '请求进入路由器后依次经历：长度分桶匹配（不满足返回 400）→ 引擎准入检查（max_kv_usage / max_waiting_requests）→ 策略打分（load_aware 采样两台取轻载，或 cache_aware 结合 sgl-kv-indexer 将请求路由到前缀命中最高的引擎）→ 转发至 Unified 引擎或同时转发给 Prefill + Decode 引擎触发 KV 直传。',
+                pitfalls: ['注意区分 --chat-routing reorg 新路径与旧版路由逻辑；P/D 模式下由路由器同时通知 P 与 D 引擎。']
+              },
+              {
+                id: 'n-http-entrypoints',
+                title: 'SRT HTTP/API 协议层与 Engine',
+                path: 'python/sglang/srt/entrypoints/ · rust/sglang-server/',
+                summary: 'FastAPI/Uvicorn + Rust HTTP Server，提供 OpenAI/Anthropic 兼容接口与离线 Python Engine API。',
+                tags: ['API', 'Python/Rust'],
+                lenses: ['all'],
+                files: [
+                  'python/sglang/srt/entrypoints/http_server.py',
+                  'python/sglang/srt/entrypoints/engine.py',
+                  'python/sglang/srt/entrypoints/openai/',
+                  'python/sglang/srt/entrypoints/anthropic/',
+                  'rust/sglang-server/'
+                ],
+                symbols: ['Engine', 'launch_server', 'http_server'],
+                details: '在线服务入口（http_server.py）与离线批处理入口（Engine）均向后端拉起 TokenizerManager / Scheduler / DetokenizerManager 三大核心角色，支持流式 SSE 输出、Tool Call 解析、Function Calling 与推理状态控制接口。',
+                pitfalls: ['sglang/lang/ 为早期结构化生成前端 DSL（gen/select/fork），官方 README 已标明 deprecated，仅作兼容保留。']
+              }
+            ]
+          },
+          {
+            id: 'sub-cli',
+            title: '统一 CLI 启动与配方控制面',
+            path: 'python/sglang/cli/',
+            nodes: [
+              {
+                id: 'n-cli-serve',
+                title: 'sglang CLI 与配方入口',
+                path: 'python/sglang/cli/serve.py · interactive.py · _commands/',
+                summary: 'sglang serve 统一入口：默认回落启动 LLM/VLM (SRT) 或自动识别启动 Diffusion；内置 CLI Cookbook 配方引导 (_commands/) 当前支持 LLM/VLM。',
+                tags: ['CLI', 'LLM & Diffusion', 'R2.5'],
+                lenses: ['all', 'rfc2'],
+                files: [
+                  'python/sglang/cli/serve.py (ServeBackendRegistry)',
+                  'python/sglang/cli/serve_backends.py',
+                  'python/sglang/cli/interactive.py (recipes_for_this_machine / run_guide)',
+                  'python/sglang/cli/_commands/*.json',
+                  'docs/scripts/export_commands.mjs (导出 cookbook/autoregressive 配方)',
+                  'python/sglang/launch_server.py (run_server)'
+                ],
+                symbols: ['serve', 'ServeBackendRegistry', 'recipes_for_this_machine', 'run_guide', 'run_server'],
+                details: 'ServeBackendRegistry 同时内置 "llm" 与 "diffusion" 两个后端：默认 --model-type auto 先用 _detect_diffusion 检测，不匹配则自动回落至 "llm"，调用 _run_llm → launch_server.run_server() 拉起 SRT 服务。交互式 Cookbook 配方引导（sglang serve <org>/<model>）目前仅在 registered.name == "llm" 时触发，配方由 docs/scripts/export_commands.mjs 从 docs/cookbook/autoregressive/ 导出至 cli/_commands/；Diffusion 配方目前位于 docs/cookbook/diffusion/ 网页中（RFC-02 R2.5 落点）。',
+                pitfalls: [
+                  'export_commands.mjs 暂只导出 autoregressive (LLM/VLM) 配方，且 UNDETECTED_HARDWARE 排除了 mac / a3 / a5 / xeon。',
+                  '在 sglang-forge 仓中启动 LLM 命令默认 cwd 为 llm/，避免主仓根目录下脚本或目录造成导入遮蔽。'
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'plane-2',
+        code: 'Plane 2',
+        title: 'SRT 自回归大模型运行时',
+        subtitle: 'python/sglang/srt/ · 三进程调度 + RadixCache + 混合显存池 + 量化/MoE 层',
+        accent: 'var(--chart-2)',
+        twin: true,
+        subsystems: [
+          {
+            id: 'sub-srt-managers',
+            title: '2.1 三进程异步流水线与调度控制面',
+            path: 'srt/managers/',
+            nodes: [
+              {
+                id: 'n-tokenizer-mgr',
+                title: 'TokenizerManager & 多模态预处理器',
+                path: 'srt/managers/tokenizer_manager.py · multimodal_processor.py',
+                summary: '主进程 AsyncIO 协程：分词、图像/视频预处理、请求状态追踪与 SSE 流式聚合。',
+                tags: ['AsyncIO', 'Process 1'],
+                lenses: ['all'],
+                files: [
+                  'srt/managers/tokenizer_manager.py',
+                  'srt/managers/multimodal_processor.py',
+                  'srt/managers/data_parallel_controller.py'
+                ],
+                symbols: ['TokenizerManager', 'DataParallelController'],
+                details: '运行在 HTTP 主进程中，负责将 OpenAI/原生请求 tokenize，并调用 multimodal_processor 处理视觉输入（通过 ZMQ PUSH/PULL 与子进程 Scheduler 异步解耦）。DP Attention 场景下由 DataParallelController 做多 DP rank 分发。',
+                pitfalls: ['Qwen-VL 图片预热曾因 Transformers 版本差（5.12.1 vs 5.19.0）导致 resize 的 image/images 关键字契约不匹配（#43309 已修复）。']
+              },
+              {
+                id: 'n-detokenizer',
+                title: 'DetokenizerManager（独立进程）',
+                path: 'srt/managers/detokenizer_manager.py',
+                summary: '独立子进程：批量增量解码 token ID 为 UTF-8 文本并回传 TokenizerManager。',
+                tags: ['Detokenizer', 'Process 3'],
+                lenses: ['all'],
+                files: [
+                  'srt/managers/detokenizer_manager.py',
+                  'srt/managers/incremental_detokenize.py'
+                ],
+                symbols: ['DetokenizerManager'],
+                details: '将字符串解码从主进程和 GPU 调度循环中剥离出来，防止大量并发请求流式输出时的 Python CPU 阻塞。',
+                pitfalls: []
+              },
+              {
+                id: 'n-scheduler',
+                spanFull: true,
+                title: 'Scheduler 调度器（独立进程）',
+                path: 'srt/managers/scheduler.py · schedule_policy.py · batch_overlap/',
+                summary: 'ZMQ 独立进程：Continuous Batching、LPM 前缀优先策略、Chunked Prefill 与 CPU-GPU Overlap。',
+                tags: ['Scheduler', 'Process 2'],
+                lenses: ['all'],
+                files: [
+                  'srt/managers/scheduler.py',
+                  'srt/managers/schedule_batch.py',
+                  'srt/managers/schedule_policy.py',
+                  'srt/managers/scheduler_components/'
+                ],
+                symbols: ['Scheduler', 'SchedulePolicy', 'Req', 'ScheduleBatch'],
+                details: 'SRT 性能核心：每轮事件循环接收新请求 → 查询 RadixCache 匹配最长共享前缀 → 按 LPM/FCFS 策略组装 Waiting→Running 批（支持 Chunked Prefill 拆分超长提示词避免饿死 Decode）→ 下发 TpModelWorker 执行并与下一轮调度做 Overlap。',
+                pitfalls: ['异步调度下 Python 异常常延迟到下一个同步点才抛出；NPU 排障应直接读 plog 定位 fault kernel。']
+              }
+            ]
+          },
+          {
+            id: 'sub-srt-mem',
+            title: '2.2 KV Cache、RadixTree 与混合状态池',
+            path: 'srt/mem_cache/',
+            nodes: [
+              {
+                id: 'n-radix-cache',
+                spanFull: true,
+                title: 'RadixCache 自动前缀复用',
+                path: 'srt/mem_cache/radix_cache.py · rust_tree_core/',
+                summary: '基数树（Radix Tree）管理已计算 KV Token，支持多轮对话/System Prompt/Few-shot 零开销复用与 LRU 驱逐。',
+                tags: ['Prefix Cache', 'Tree'],
+                lenses: ['all'],
+                files: [
+                  'srt/mem_cache/radix_cache.py',
+                  'srt/mem_cache/unified_radix_cache.py',
+                  'srt/mem_cache/rust_tree_core/'
+                ],
+                symbols: ['RadixCache', 'TreeNode', 'BasePrefixCache'],
+                details: '每个节点持有连续 token 切片与对应 KV pool 索引。新请求到来时执行 match_prefix() 瞬间命中历史页；显存不足时按叶子节点 LRU 顺序驱逐未锁定（lock_ref == 0）的分支。',
+                pitfalls: []
+              },
+              {
+                id: 'n-kv-mamba-pools',
+                spanFull: true,
+                title: '页式 KV 池 & Mamba/GDN 混合状态池',
+                path: 'srt/mem_cache/memory_pool.py · mamba_checkpoint_pool.py',
+                summary: 'ReqToTokenPool + MHA/MLA KVPool + Qwen3.5/DeepSeek 线性注意力（GDN/Mamba）SSM 状态池与 HiCache。',
+                tags: ['KV Pool', '✅ #40419', '✅ #808/#824', '📦 G6'],
+                lenses: ['all', 'pr'],
+                files: [
+                  'srt/mem_cache/memory_pool.py',
+                  'srt/mem_cache/kv_cache_builder.py',
+                  'srt/mem_cache/mamba_checkpoint_pool.py',
+                  'srt/mem_cache/mamba_slot_fused.py',
+                  'srt/mem_cache/hicache_storage.py'
+                ],
+                symbols: ['ReqToTokenPool', 'MHATokenToKVPool', 'MLATokenToKVPool', 'MambaCheckpointPool'],
+                details: 'Qwen3.5 等混合架构同时包含标准 Attention KV Cache 与 GDN/Mamba 状态。在 NPU Speculative Verify 路径中，中间状态需严格遵循 BF16 与 (HV, V, K) layout（#40419 与 sgl-kernel-npu #808/#824 修复了轴交换与 cache_loc 按 batch*16 越界写同 storage 问题）。',
+                pitfalls: [
+                  'SSM/intermediate state 必须用 K≠V 非方阵用例验证，方阵会掩盖轴交换错误！',
+                  'G6 归档结论：缩容 Mamba 池（1582→872）未带来端到端吞吐净收益，已暂停。'
+                ]
+              }
+            ]
+          },
+          {
+            id: 'sub-srt-exec',
+            title: '2.3 模型执行器与流式权重加载',
+            path: 'srt/model_executor/ · srt/model_loader/ · srt/models/',
+            nodes: [
+              {
+                id: 'n-model-runner',
+                title: 'TpModelWorker & ModelRunner',
+                path: 'srt/managers/tp_worker.py · srt/model_executor/model_runner.py',
+                summary: '管理 TP/PP/EP 分布式组，构造 ForwardBatch 并驱动 Graph Capture / Replay 执行前向计算。',
+                tags: ['Execution', 'Graph'],
+                lenses: ['all'],
+                files: [
+                  'srt/managers/tp_worker.py',
+                  'srt/model_executor/model_runner.py',
+                  'srt/model_executor/forward_batch_info.py',
+                  'srt/model_executor/forward_mode.py'
+                ],
+                symbols: ['TpModelWorker', 'ModelRunner', 'ForwardBatch', 'ForwardMode'],
+                details: 'ModelRunner 是单卡执行的神经中枢：初始化分布式环境 → 加载模型与量化权重 → 分配 KV/Mamba 显存池 → 捕获 CUDA/NPU Graph（Decode 阶段零开销重放）→ 根据 ForwardMode（EXTEND / DECODE / TARGET_VERIFY / DRAFT_EXTEND）准备 Attention/MoE Metadata 并执行模型前向。',
+                pitfalls: []
+              },
+              {
+                id: 'n-srt-loader',
+                title: '权重加载器 & post_load & 流式加载量化',
+                path: 'srt/model_loader/loader.py · post_load.py · online_weight_loader.py',
+                summary: '控制模型权重从磁盘加载到量化准备的生命周期；#43739 实现按逻辑权重完成度即时量化并释放 BF16。',
+                tags: ['✅ #43739', 'G3 Lifecycle', 'Pitfall'],
+                lenses: ['all', 'pr'],
+                files: [
+                  'srt/model_loader/loader.py',
+                  'srt/model_loader/post_load.py (stage_module_for_post_load)',
+                  'srt/model_loader/checkpoint_quantization.py',
+                  'srt/hardware_backend/npu/quantization/online_weight_loader.py'
+                ],
+                symbols: ['stage_module_for_post_load', 'NPUOnlineDenseWeightLoader', 'NPUOnlineMoEWeightLoader'],
+                details: '标准 Online Quantization 在全部权重加载完毕后的 process_weights_after_loading() 执行，导致 BF16 源权重与量化缓冲同时驻留显存。PR #43739（G3）引入 NPUOnlineDenseWeightLoader / NPUOnlineMoEWeightLoader，当单层逻辑权重的所有 shard 集齐瞬间即刻触发量化并释放 BF16 源张量，实测 Qwen3.5 MoE 在线 W4A8 加载峰值从 65.964 GiB 降至 20.603 GiB。',
+                pitfalls: [
+                  'post_load.py 中 torch.device("npu") 与 torch.device("npu:0") 比较不等曾导致常驻 NZ 转置权重被误判为跨设备 offload 而触发不支持的 copy_！需先解析实际设备索引。'
+                ]
+              }
+            ]
+          },
+          {
+            id: 'sub-srt-layers',
+            title: '2.4 SRT 量化层、MoE 与高级推理子系统',
+            path: 'srt/layers/quantization/ · srt/layers/moe/ · srt/speculative/',
+            nodes: [
+              {
+                id: 'n-srt-spec-disagg',
+                spanFull: true,
+                title: '投机采样、P/D 分离、XGrammar 与 LoRA',
+                path: 'srt/speculative/ · disaggregation/ · constrained/ · lora/',
+                summary: 'EAGLE/MTP 投机验证（#40419）、Mooncake/NIXL P/D KV 传输、结构化解码与 Ascend MoE LoRA。',
+                tags: ['Speculative', '🔧 #40419', 'Disagg', 'LoRA'],
+                lenses: ['all', 'pr'],
+                files: [
+                  'srt/speculative/frozen_kv_mtp_worker_v2.py',
+                  'srt/speculative/eagle_worker_v2.py',
+                  'srt/disaggregation/prefill.py · decode.py · ascend/',
+                  'srt/constrained/ (XGrammar)',
+                  'srt/lora/ (含 ascend_moe_lora)'
+                ],
+                symbols: ['FrozenKvMtpWorkerV2', 'EagleWorkerV2'],
+                details: 'MTP/EAGLE 投机解码在 TARGET_VERIFY 阶段批量验证草稿 token；#40419 修复了 Qwen3.5/GDN 混合架构在 Ascend 上 Speculative verify 时中间状态 BF16 dtype 与 layout 契约。P/D 分离通过 Mooncake / NIXL / Ascend HCCL 异步传递 KV Cache。',
+                pitfalls: []
+              },
+              {
+                id: 'n-srt-quant',
+                title: 'SRT 全局量化配置与注册层',
+                path: 'srt/layers/quantization/',
+                summary: '👑 CODEOWNER 核心领地：QuantizationConfig 体系、在线 mxfp8/mxfp_w4a8/mxfp4 与离线 ModelSlim/ModelOpt/MLX。',
+                tags: ['👑 CODEOWNER', '✅ #32745', '🔧 #44364', '🔧 #44366'],
+                lenses: ['all', 'codeowner', 'pr'],
+                files: [
+                  'srt/layers/quantization/__init__.py (QUANTIZATION_METHODS)',
+                  'srt/layers/quantization/base_config.py (QuantizationConfig)',
+                  'srt/layers/quantization/npu_mxfp4.py (mxfp_w4a8)',
+                  'srt/layers/quantization/npu_mxfp4_w4a4.py (mxfp4, is_static_cfg=False)',
+                  'srt/layers/quantization/modelslim/modelslim.py + schemes/',
+                  'srt/layers/quantization/mlx.py'
+                ],
+                symbols: ['QuantizationConfig', 'QuantizeMethodBase', 'FusedMoEMethodBase', 'ModelSlimConfig'],
+                details: '定义跨硬件量化抽象基类与参数注册表：在线入口支持 mxfp8 / mxfp_w4a8 / mxfp4 / nvfp4_online；离线 ModelSlim 由 quant_model_description.json 自动检测（无需手动传 --quantization modelslim）。PR #44364 解决 Qwen3.5 Dense ModelSlim gate/up 异构量化（不可只改 JSON，拆分为独立 ColumnParallelLinear 保留各自 loader）；#44366 为 G2.3 MXFP 能力描述与启动期提前检查。',
+                pitfalls: [
+                  'ModelSlim MXFP4 权重磁盘为 packed uint8 [out, in/2]，严禁二次 cast 或二次 pack！',
+                  'router 的 *gate 与 MLP 的 *gate_proj 名称相似但语义完全不同，禁止宽泛 *gate* 通配。',
+                  '在线 W4A4 "mxfp4" 必须标记 is_static_cfg=False。'
+                ]
+              },
+              {
+                id: 'n-srt-moe',
+                title: 'FusedMoE、Token Dispatcher & Runner',
+                path: 'srt/layers/moe/',
+                summary: 'TopK 门控 → Token Dispatch（Ascend Ops / DeepEP / Mooncake / NIXL）→ 分组矩阵乘 MoeRunner → Combine。',
+                tags: ['MoE', '✅ #43739', '🔧 #32602', '🎯 R4.4'],
+                lenses: ['all', 'pr', 'rfc4'],
+                files: [
+                  'srt/layers/moe/topk.py',
+                  'srt/layers/moe/fused_moe_triton/layer.py (FusedMoE)',
+                  'srt/layers/moe/token_dispatcher/ascend_ops.py',
+                  'srt/layers/moe/token_dispatcher/deepep.py',
+                  'srt/layers/moe/moe_runner/ascend.py',
+                  'srt/layers/moe/moe_runner/flashinfer_cutlass.py'
+                ],
+                symbols: ['FusedMoE', 'AscendTokenDispatcher', 'MoeRunner'],
+                details: '统一编排 MoE 前向三段式：1) TopK 路由；2) Token Dispatcher（机内/跨机 EP all-to-all 或 DeepEP normal/low-latency，RFC-04 R4.4 将在此补齐机内/跨机 MXFP8/MXFP4/HIF8 通信量化矩阵）；3) 平台专属 MoeRunner（Ascend GMM1/SwiGLU + GMM2、Cutlass、FlashInfer、DeepGEMM）。Qwen3 与 Qwen3.5 共用底层 MoE 量化算子。',
+                pitfalls: [
+                  'Ascend GMM 的 group_list 是 COUNT 还是 CUMSUM 必须逐调用核对（GMM1 与 GMM2 可能不同）！',
+                  'MoE 输入量化张量严禁跨 forward 或在非兼容后端间残留复用。'
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'plane-3',
+        code: 'Plane 3',
+        title: 'Diffusion / 多模态生成运行时 (multimodal_gen)',
+        subtitle: 'python/sglang/multimodal_gen/ · 🔥 RFC-01 ~ RFC-04 核心主战场',
+        accent: 'var(--chart-3)',
+        twin: true,
+        subsystems: [
+          {
+            id: 'sub-diff-pipe',
+            title: '3.1 调度执行与模块化 Stage 流水线',
+            path: 'multimodal_gen/runtime/managers/ · pipelines_core/ · pipelines/',
+            nodes: [
+              {
+                id: 'n-diff-pipeline',
+                title: 'ComposedPipelineBase & 靶标模型',
+                path: 'multimodal_gen/runtime/pipelines_core/ · pipelines/',
+                summary: '调度器 → GPUWorker → 可组合 Stage 链（编码 → 潜空间 → 去噪循环 → VAE 解码），主抓 Wan2.2 / FLUX / Qwen-Image / Z-Image。',
+                tags: ['Diffusion Core', 'DiT'],
+                lenses: ['all', 'rfc1', 'rfc2', 'rfc3', 'rfc4'],
+                files: [
+                  'multimodal_gen/runtime/entrypoints/diffusion_generator.py',
+                  'multimodal_gen/runtime/managers/scheduler.py · gpu_worker.py',
+                  'multimodal_gen/runtime/pipelines_core/composed_pipeline_base.py',
+                  'multimodal_gen/runtime/pipelines_core/stages/denoising.py',
+                  'multimodal_gen/runtime/pipelines/wan_pipeline.py · flux.py · qwen_image21.py · zimage_pipeline.py'
+                ],
+                symbols: ['ComposedPipelineBase', 'DenoisingStage', 'DiffusionGenerator', 'GPUWorker'],
+                details: 'Diffusion 服务将一次图像/视频生成拆解为声明式 Stage 链（InputValidation → TextEncoding → LatentPreparation → TimestepPreparation → DenoisingStage → DecodingStage → Postprocess）。首发验证靶标为视频 Wan2.2（高低噪双 Transformer）与图像 FLUX、Qwen-Image（含 2.1）、Z-Image。',
+                pitfalls: ['不同组件的量化/Offload 生命周期相互独立（Text Encoder 体积大仅运行一次，DiT 循环几十步）。']
+              }
+            ]
+          },
+          {
+            id: 'sub-diff-accel',
+            title: '3.4 Attention、特征缓存、图捕获与序列并行',
+            path: 'multimodal_gen/runtime/layers/attention/ · cache/ · breakable_cuda_graph/ · distributed/',
+            nodes: [
+              {
+                id: 'n-diff-attn',
+                title: 'Diffusion Attention Selector & Backends',
+                path: 'multimodal_gen/runtime/layers/attention/',
+                summary: '✅ #45550 Ascend MXFP8 FA 自动选择；🎯 R2.2 SM120 FP8_FA / Sage FP8 自动路由与 SDPA 安全回退。',
+                tags: ['Attention', '✅ #45550', '🎯 R2.2'],
+                lenses: ['all', 'pr', 'rfc2'],
+                files: [
+                  'multimodal_gen/runtime/layers/attention/selector.py',
+                  'multimodal_gen/runtime/layers/attention/backends/ascend_fa.py (✅ #45550)',
+                  'multimodal_gen/runtime/layers/attention/backends/fp8_fa_sm120_attn.py (🎯 R2.2)',
+                  'multimodal_gen/runtime/layers/attention/backends/subblock_sparse_attn.py',
+                  'multimodal_gen/runtime/layers/attention/backends/sdpa.py'
+                ],
+                symbols: ['get_attn_backend', 'AscendFlashAttentionBackend', 'Fp8FaSm120Backend'],
+                details: 'R2.2 在 RTX 5080 (SM120) 上根据 head_dim/mask 自动路由 fp8_fa_sm120 或 subblock_sparse Sage FP8，超限时平滑回退 SDPA；Ascend 上 #45550 自动匹配 MXFP8 量化 FA。',
+                pitfalls: ['Ascend FA 验收必须在日志看到 "Using MXFP8 quantized Ascend Flash Attention."，不可仅凭 backend 名或出图成功判断。']
+              },
+              {
+                id: 'n-diff-cache-bcg-sp',
+                title: 'TeaCache / BCG / Ulysses-SP 通信量化',
+                path: 'multimodal_gen/runtime/cache/ · breakable_cuda_graph/ · distributed/',
+                summary: '🎯 R2.3/R4.3 特征缓存正交融合；🎯 R2.4/R4.1 Breakable CUDA/NPU Graph；🎯 R4.2 SP all_to_all 8-bit 通信量化。',
+                tags: ['🎯 R2.3–R2.4', '🎯 R4.1–R4.3', 'SP/BCG'],
+                lenses: ['all', 'rfc2', 'rfc4'],
+                files: [
+                  'multimodal_gen/runtime/cache/teacache.py · cache_dit_integration.py',
+                  'multimodal_gen/runtime/breakable_cuda_graph/runner.py · model_padders/',
+                  'multimodal_gen/runtime/distributed/sp_shard_utils.py (R4.2)',
+                  'multimodal_gen/runtime/distributed/cfg_parallel_utils.py'
+                ],
+                symbols: ['TeaCache', 'BreakableCudaGraphRunner', 'sp_all_to_all'],
+                details: 'R2.4/R4.1 将量化后的 Wan2.2 / FLUX / Qwen-Image 去噪主循环接入 Breakable Graph（CUDA/NPU 分段图捕获消除 host 下发气泡）；R4.2 在长视频 Ulysses/Ring-SP 多卡序列并行中对 all_to_all 载荷做 8-bit 通信量化（通信量降半）。',
+                pitfalls: []
+              }
+            ]
+          },
+          {
+            id: 'sub-diff-quant',
+            title: '3.3 Diffusion 全局量化层',
+            path: 'multimodal_gen/runtime/layers/quantization/',
+            nodes: [
+              {
+                id: 'n-diff-quant',
+                title: 'Diffusion Quantization & 能力契约',
+                path: 'multimodal_gen/runtime/layers/quantization/',
+                summary: '👑 CODEOWNER 核心领地：跨端 NVFP4/MXFP4/MXFP8/GGUF、Step-Precision 与启动期 Capability Contract。',
+                tags: ['👑 CODEOWNER', '✅ #22338/#24918', '🔧 #44365', '🎯 R1.3/R2.1/R2.3'],
+                lenses: ['all', 'codeowner', 'pr', 'rfc1', 'rfc2', 'rfc3'],
+                files: [
+                  'multimodal_gen/runtime/layers/quantization/configs/base_config.py (R1.3 能力契约)',
+                  'multimodal_gen/runtime/layers/quantization/mxfp8_online.py (🔧 #44365 G2.2 公共执行)',
+                  'multimodal_gen/runtime/layers/quantization/mxfp4_npu.py (✅ #22338)',
+                  'multimodal_gen/runtime/layers/quantization/modelslim.py · modelslim_mxfp*_scheme.py (✅ #24918)',
+                  'multimodal_gen/runtime/layers/quantization/modelopt_quant.py · flux3_prims_ts.py (🎯 R2.1)',
+                  'multimodal_gen/runtime/layers/quantization/modelopt_fp8_step_precision.py (🎯 R2.3)',
+                  'multimodal_gen/runtime/layers/quantization/gguf.py (🎯 R3.2b)'
+                ],
+                symbols: ['QuantizationConfig', 'MXFP8OnlineConfig', 'ModelOptFp8StepPrecision'],
+                details: '涵盖三大硬件量化主线：1) Ascend NPU：#44365 (G2.2) 使在线 MXFP8 复用公共线性执行，ModelSlim 自动检测 MXFP8/MXFP4；2) NVIDIA SM120/SM90：R2.1 从 flux3_prims_ts.py 抽离通用原语泛化 NVFP4/MXFP4 至 Wan2.2/Qwen-Image/Z-Image，R2.3 将 Step-Precision 首尾锚点高精+中间步量化与 Cache 正交；3) Apple M5：R3.2b/c 打通 GGUF 与 Weight-Only 流式量化；4) 公共基座 R1.3 统一 Capability Contract 启动期校验。',
+                pitfalls: ['Diffusion 的 Linear 量化与 MXFP8 Flash Attention 是两个独立开关；出现 SDPA 或无 rotation key 不自动代表 Linear 量化失效。']
+              }
+            ]
+          },
+          {
+            id: 'sub-diff-loader',
+            title: '3.2 组件加载器与流式零峰值内存治理',
+            path: 'multimodal_gen/runtime/loader/',
+            nodes: [
+              {
+                id: 'n-diff-loader',
+                title: '流式完成度在线量化 & 零拷贝 Offload',
+                path: 'multimodal_gen/runtime/loader/',
+                summary: '🎯 Step B 目标 CODEOWNER：R1.1 按逻辑参数集齐释放 BF16，R1.2/R3.2a Pin-Memory 与统一内存零拷贝 Offload，R3.2b GGUF MPS。',
+                tags: ['🎯 Step B', '🎯 R1.1–R1.2', '🔧 mps-gguf', '🎯 R3.2'],
+                lenses: ['all', 'codeowner', 'pr', 'rfc1', 'rfc3'],
+                files: [
+                  'multimodal_gen/runtime/loader/weight_load_plan.py',
+                  'multimodal_gen/runtime/loader/component_loaders/transformer_loader.py',
+                  'multimodal_gen/runtime/loader/component_loaders/component_loader.py',
+                  'multimodal_gen/runtime/loader/host_spill.py',
+                  'multimodal_gen/runtime/loader/gguf_weights.py',
+                  'multimodal_gen/runtime/loader/readonly_safetensors.py'
+                ],
+                symbols: ['WeightLoadPlan', 'TransformerLoader', 'HostSpill'],
+                details: 'RFC-01 北极星：解决 16GB RTX 5080 加载 12B–20B BF16 DiT 时的加载期 OOM（R1.1 在单层 qkv/gate_up/bias 集齐瞬间量化并释放源张量，峰值下降 ≥55%）。R1.2 协同 Wan2.2 双 Transformer 分阶段量化与 Text Encoder Pin-Memory CPU Offload。RFC-03 R3.2a/b 在 Apple M5 上实现统一内存零拷贝 Offload 与 GGUF 端到端推理。',
+                pitfalls: ['Wan2.2 双 Transformer ModelSlim repack 时，必须同步转换旋转张量与 quant_model_description.json 键，不可按字母误选 FLOAT 描述。']
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'plane-4',
+        code: 'Plane 4',
+        title: '跨硬件平台契约与后端适配层',
+        subtitle: 'srt/platforms/ · multimodal_gen/runtime/platforms/ · srt/hardware_backend/{npu,mlx,gpu}/',
+        accent: 'var(--chart-4)',
+        fullRow: true,
+        subsystems: [
+          {
+            id: 'sub-npu-backend',
+            title: '4.2 Ascend NPU 硬件后端 (A2/A3 910 & A5 950)',
+            path: 'srt/hardware_backend/npu/',
+            nodes: [
+              {
+                id: 'n-npu-quant',
+                title: 'NPU Linear / MoE 量化执行核心',
+                path: 'srt/hardware_backend/npu/quantization/',
+                summary: '👑 CODEOWNER 核心领地：消费 prepared tensors 的公共执行层；#32745 MXFP8、#43739 在线 MoE W4A8、#44363 Dense W4A8、#32602 MoE W4A4。',
+                tags: ['👑 CODEOWNER', '✅ #32745/#43739', '🔧 #44363', '🔧 #32602'],
+                lenses: ['all', 'codeowner', 'pr'],
+                files: [
+                  'srt/hardware_backend/npu/quantization/linear_method_npu.py',
+                  'srt/hardware_backend/npu/quantization/moe_methods.py',
+                  'srt/hardware_backend/npu/quantization/online_moe_methods.py',
+                  'srt/hardware_backend/npu/quantization/online_weight_loader.py',
+                  'srt/hardware_backend/npu/quantization/fp4_moe_methods.py'
+                ],
+                symbols: ['NPUOnlineDenseWeightLoader', 'NPUOnlineMoEWeightLoader'],
+                details: '核心设计原则：公共执行仅消费 prepared tensors；在线量化与离线 ModelSlim 各自保留参数命名、loader 与生命周期契约，不强行合并 Dense W4A4 双级（L0/L1）与 MoE/ModelSlim 单级 scale。',
+                pitfalls: [
+                  'MXFP8 block=32, pair=2：K=4304 需 135 个 block（pair=136 需 pad），RowParallel 按全局 K 起点切 scale！',
+                  'Qwen 视觉 fc2 (K=4304) 不满足当前 W4A8 对齐时保留 BF16。',
+                  'W4A8 常用 NZ 权重转置视图，W4A4 MoE 融合调用可能用 ND，需逐 API 核对。'
+                ]
+              },
+              {
+                id: 'n-npu-moe-attn-graph',
+                title: 'NPU MoE 通信、FIA Attention、图捕获与 Profiler',
+                path: 'srt/hardware_backend/npu/{moe,attention,graph_runner}/',
+                summary: '✅ #47856 Profiler；🔧 #43740 A5 FIA mixed split；🎯 R4.1 BreakableNPUGraph；🎯 R4.4 MoE 机内/跨机通信量化矩阵。',
+                tags: ['✅ #47856', '🔧 #43740', '🎯 R4.1', '🎯 R4.4'],
+                lenses: ['all', 'pr', 'rfc4'],
+                files: [
+                  'srt/hardware_backend/npu/moe/routing.py (R4.4 通信量化)',
+                  'srt/hardware_backend/npu/attention/ascend_backend.py · ascend_gdn_backend.py',
+                  'srt/hardware_backend/npu/graph_runner/breakable_npu_graph_backend.py (R4.1)',
+                  'srt/hardware_backend/npu/device_op.py (RFC #35709 跨算子运行时契约)'
+                ],
+                symbols: ['BreakableNPUGraphBackend', 'AscendGDNBackend'],
+                details: '按 RFC #35709（G4）分层：独立算子代际差异下沉至 sgl-kernel-npu 构建期 provider；跨组件运行时 dtype/layout 契约收口到 device_op.py 启动解析一次，杜绝 feature 代码里散落 is_npu_a5() 分支。A5 服务通过 ASCEND_USE_FIA=1 选择 FIA 路径。',
+                pitfalls: ['Ascend 950 默认 ATB attention 曾在 warmup/解码失败，llm/ 脚本统一设置 ASCEND_USE_FIA=1。']
+              }
+            ]
+          },
+          {
+            id: 'sub-apple-nvidia',
+            title: '4.3 Apple MLX & NVIDIA GPU 后端',
+            path: 'srt/hardware_backend/{mlx,gpu}/',
+            nodes: [
+              {
+                id: 'n-mlx-backend',
+                title: 'Apple MLX Runner & KV Pool',
+                path: 'srt/hardware_backend/mlx/',
+                summary: '🎯 RFC-03 R3.4 原生 Metal Paged Decode Attention 消除 Python 循环拼接；R3.5 8/4-bit 量化 KV Cache。',
+                tags: ['Apple M5', '🎯 R3.4–R3.5'],
+                lenses: ['all', 'rfc3'],
+                files: [
+                  'srt/hardware_backend/mlx/model_runner.py',
+                  'srt/hardware_backend/mlx/kv_cache/attention_wrapper.py (R3.4)',
+                  'srt/hardware_backend/mlx/kv_cache/attention_kv_pool.py (R3.5)'
+                ],
+                symbols: ['MlxAttentionKVPool'],
+                details: '当前 attention_wrapper.py 在 Decode 路径存在逐请求 Python 循环 mx.zeros 补零与 mx.concatenate 全历史 KV 拼接开销。R3.4 将引入 Metal 原生 paged_decode_attn.metal 直接按页读取 MlxAttentionKVPool；R3.5 进一步支持 8-bit/4-bit 分组量化 KV Cache，使 48GB M5 可在 64K+ 上下文运行 30B 级模型。',
+                pitfalls: []
+              },
+              {
+                id: 'n-gpu-backend',
+                title: 'NVIDIA CUDA (SM90 H20 & SM120 RTX 5080)',
+                path: 'srt/hardware_backend/gpu/ · srt/platforms/cuda.py',
+                summary: '覆盖 Hopper H20 (SM90) FP8/DeepGEMM/FA3 与消费级 Blackwell RTX 5080 (SM120) NVFP4/MXFP4/FP8_FA。',
+                tags: ['NVIDIA', 'SM90/SM120', '🎯 RFC-02'],
+                lenses: ['all', 'rfc2'],
+                files: [
+                  'srt/platforms/cuda.py',
+                  'srt/hardware_backend/gpu/',
+                  'srt/layers/moe/moe_runner/deep_gemm_sm120.py'
+                ],
+                symbols: ['CudaPlatform'],
+                details: '按 ADR-0002：RTX 5080 WSL2 为 Controlled SSH Verifier，承担 SM120 NVFP4/MXFP4/FP8_FA/流式加载验证；H20 为 Manual Remote，预验证通过后做短时多卡压测冲刺。',
+                pitfalls: ['5080 验证通过不代表 H20 SM90 多卡通过，严禁跨硬件外推结论。']
+              }
+            ]
+          },
+          {
+            id: 'sub-platforms',
+            title: '4.1 Platform 抽象与显存预算治理',
+            path: 'srt/platforms/ · multimodal_gen/runtime/platforms/',
+            nodes: [
+              {
+                id: 'n-platform-contract',
+                title: 'Platform Interface & MpsPlatform 修复',
+                path: 'multimodal_gen/runtime/platforms/mps.py · srt/platforms/interface.py',
+                summary: '设备探测与显存预算契约；🔧 本地分支修复 MpsPlatform 硬编码 0.0 显存并按 Metal Working Set 保护防 swap。',
+                tags: ['Platform', '🔧 mps-memory', '🎯 R3.1'],
+                lenses: ['all', 'pr', 'rfc1', 'rfc3'],
+                files: [
+                  'multimodal_gen/runtime/platforms/interface.py',
+                  'multimodal_gen/runtime/platforms/mps.py (MpsPlatform, R3.1)',
+                  'multimodal_gen/runtime/platforms/npu.py · cuda.py',
+                  'srt/utils/device.py (is_npu())'
+                ],
+                symbols: ['MpsPlatform', 'Platform', 'is_npu'],
+                details: 'R3.1（本地分支 junlin/diffusion-mps-memory-budget）将 MpsPlatform.get_current_memory_usage() 从硬编码 return 0.0 修复为真实 torch.mps.current_allocated_memory()，并依据 Metal recommendedMaxWorkingSetSize 约束 Working Set Budget，防止 48GB Mac M5 触发系统 swap 卡死。',
+                pitfalls: ['NPU-only 导入必须用 sglang.srt.utils.is_npu() 保护，严禁使用插件未加载时恒假的 current_platform.is_npu()！']
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'plane-5',
+        code: 'Plane 5',
+        title: '原生算子库与构建期分发层',
+        subtitle: 'sgl-kernel-npu/ (Ascend C++ / AscendC / Target Wheel) · python/sglang/kernels/ (Metal AOT / CUDA / Triton)',
+        accent: 'var(--chart-5)',
+        fullRow: true,
+        subsystems: [
+          {
+            id: 'sub-npu-kernels',
+            title: '5.2 sgl-kernel-npu 独立算子仓与 Target Wheel',
+            path: 'sgl-kernel-npu/',
+            nodes: [
+              {
+                id: 'n-npu-csrc-ops',
+                title: 'AscendC / Catlass 原生 C++ 算子集',
+                path: 'sgl-kernel-npu/csrc/',
+                summary: 'GDN chunk_gated_delta_rule (✅ #808 / 🔧 #1111)、cache_location_assign (✅ #824)、MXFP8/SwiGLU 量化、DeepEP。',
+                tags: ['AscendC', '✅ #808/#824', '🔧 #1111'],
+                lenses: ['all', 'pr'],
+                files: [
+                  'sgl-kernel-npu/csrc/chunk_gated_delta_rule/',
+                  'sgl-kernel-npu/csrc/cache_location_assign/',
+                  'sgl-kernel-npu/csrc/causal_conv1d/',
+                  'sgl-kernel-npu/csrc/situ_mxfp8_quant/ · swiglu_group_quant/',
+                  'sgl-kernel-npu/csrc/deepep/ · kv_compress_epilog/'
+                ],
+                symbols: ['chunk_gated_delta_rule', 'cache_location_assign', 'situ_mxfp8_quant'],
+                details: '提供超越原生 PyTorch_NPU 的高性能融合算子：GDN 线性注意力 chunk kernel（#1111 对齐 keyword 参数与 schema）、MTP cache_loc 分配（#824 修复越界写）、原地 MXFP8 量化与 DeepEP 通信算子。',
+                pitfalls: ['设备端 kernel 编过不代表 Python 算子已注册！2026-09 causal_conv1d 故障源于 host/注册宏仍在 A3-only 门内。']
+              },
+              {
+                id: 'n-npu-target-provider',
+                title: '构建期 Target Provider & Wheel 分发',
+                path: 'sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py',
+                summary: '✅ #638 (配对 SGLang #32745)：按 SGL_KERNEL_NPU_BUILD_TARGET=Ascend910/Ascend950 在构建期注入 Gemma RMSNorm 实现。',
+                tags: ['✅ #638', 'G4 Build-Time'],
+                lenses: ['all', 'pr'],
+                files: [
+                  'sgl-kernel-npu/build.sh (bash build.sh -a kernels 910|950)',
+                  'sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py',
+                  'sgl-kernel-npu/python/sgl_kernel_npu/target_providers/Ascend910/norm/gemma_rmsnorm.py',
+                  'sgl-kernel-npu/python/sgl_kernel_npu/target_providers/Ascend950/norm/gemma_rmsnorm.py'
+                ],
+                symbols: ['npu_gemma_rms_norm', 'add_gemma_rms_norm'],
+                details: '910 wheel 打包 native Gemma ACLNN provider；950 wheel 打包基于 npu_rms_norm(x, 1+w, eps) 的 ACLNN provider，并在打包时剔除 target_providers/，实现零运行时 SoC 分支。CMake 层针对 Ascend950PR_9599 编译 arch35 专属算子（如 kv_compress_epilog）。',
+                pitfalls: ['Ascend950 不能再使用兼容目标 Ascend910_9382 编译；验证必须检查实际安装的 wheel/site-packages，不能只看源码树。']
+              }
+            ]
+          },
+          {
+            id: 'sub-sgl-kernels',
+            title: '5.1 sgl-kernel 统一接口与 Metal/CUDA AOT',
+            path: 'python/sglang/kernels/',
+            nodes: [
+              {
+                id: 'n-kernel-metal',
+                title: 'sgl-kernel Metal AOT Shader 引擎',
+                path: 'python/sglang/kernels/aot/csrc/metal/',
+                summary: '🎯 Step B 目标 CODEOWNER：现有 rope_pool_fused.metal；🎯 R3.3 扩充 Fused RMSNorm/AdaLN/SwiGLU；🎯 R3.4 Paged Decode Attention。',
+                tags: ['🎯 Step B', 'Metal AOT', '🎯 R3.3–R3.4'],
+                lenses: ['all', 'codeowner', 'rfc3'],
+                files: [
+                  'python/sglang/kernels/aot/csrc/metal/README.md',
+                  'python/sglang/kernels/aot/csrc/metal/rope_pool_fused.metal',
+                  'python/sglang/kernels/aot/setup_metal.py',
+                  'python/sglang/kernels/aot/python/sgl_kernel/metal.py'
+                ],
+                symbols: ['rope_pool_fused', 'paged_decode_attn (R3.4)'],
+                details: '通过 nanobind + Metal Shader AOT 编译直接服务于 Mac M5 的 DiT（R3.3 AdaLN-Modulate / RMSNorm）与 MLX LLM（R3.4 Paged Decode Attention）。',
+                pitfalls: []
+              },
+              {
+                id: 'n-kernel-ops',
+                title: '统一 Ops 门面与 CUDA/Triton Kernels',
+                path: 'python/sglang/kernels/ops/ · aot/csrc/',
+                summary: 'kernels/ops/diffusion/ 算子门面、registry/selector 调度，以及 CUDA/CUTLASS/Triton 扩展。',
+                tags: ['Kernels', 'CUDA/Triton', '🎯 R2.1'],
+                lenses: ['all', 'rfc2'],
+                files: [
+                  'python/sglang/kernels/selector.py · registry.py',
+                  'python/sglang/kernels/ops/diffusion/ (modulate, norm, quantization, rope, gemm)',
+                  'python/sglang/kernels/aot/csrc/{gemm,quantization,attention,moe,mamba}/'
+                ],
+                symbols: ['KernelSelector', 'diffusion_ops'],
+                details: '为 SRT 与 Diffusion 提供跨后端统一算子接口；RFC-02 R2.1 将通用 FP4 GEMM 与激活融合原语接入 ops/diffusion/ 供全 DiT 复用。',
+                pitfalls: []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'plane-6',
+        code: 'Plane 6',
+        title: '底层厂商运行时与参考对齐生态',
+        subtitle: 'CANN/torch_npu · CUDA/CUTLASS/FlashInfer · Metal/MLX · vllm-ascend / MindIE-SD / msmodelslim',
+        accent: 'var(--chart-6)',
+        fullRow: true,
+        subsystems: [
+          {
+            id: 'sub-vendor-refs',
+            title: '厂商算力底座与语义对齐参考子模块',
+            path: 'vllm-ascend/ · MindIE-SD/ · msmodelslim/',
+            nodes: [
+              {
+                id: 'n-ref-ascend',
+                title: 'Ascend CANN + 参考子模块契约源',
+                path: 'vllm-ascend/ · MindIE-SD/ · msmodelslim/',
+                summary: 'SRT MXFP 对齐 vllm-ascend；Diffusion 对齐 MindIE-SD；离线格式与描述 JSON 以 msmodelslim 为准。',
+                tags: ['Ascend CANN', 'References'],
+                lenses: ['all'],
+                files: [
+                  'vllm-ascend/vllm_ascend/quantization/ (含 w4a8_mxfp4.py)',
+                  'MindIE-SD/mindiesd/',
+                  'msmodelslim/ (quant_model_description.json 权威导出格式)',
+                  'docs/npu-api/ (DualLevelQuantBatchMatmul, DynamicDualLevelMxQuant)'
+                ],
+                symbols: ['DualLevelQuantBatchMatmul', 'DynamicDualLevelMxQuant'],
+                details: 'sglang-forge 工作台将三大官方参考仓库作为按需初始化的 git submodule（5080/H20 机器可不拉取），确保 SGLang NPU 的算子参数、layout 与离线权重描述严格对齐上游生态标准。',
+                pitfalls: ['仓库内 *_quant_descriptions/ 只是样例文件，真实模型格式以 msmodelslim 导出代码和实际 checkpoint 为准。']
+              },
+              {
+                id: 'n-vendor-gpu-apple',
+                title: 'NVIDIA CUDA / ModelOpt & Apple Metal / MLX',
+                path: 'External Runtimes',
+                summary: 'NVIDIA CUDA/CUTLASS/FlashInfer/ModelOpt 与 Apple Metal Shading Language / PyTorch MPS / MLX。',
+                tags: ['CUDA', 'Metal/MLX'],
+                lenses: ['all', 'rfc2', 'rfc3'],
+                files: [
+                  'CUDA / CUTLASS / CuTeDSL / FlashInfer / ModelOpt / NCCL',
+                  'Apple Metal (MSL) / PyTorch MPS / Apple MLX'
+                ],
+                symbols: ['FlashInfer', 'ModelOpt', 'MLX'],
+                details: '支撑 Plane 4 与 Plane 5 在 RTX 5080 (SM120)、H20 (SM90) 与 MacBook Pro M5 (48GB 统一内存) 上的底层执行。',
+                pitfalls: []
+              }
+            ]
+          }
+        ]
+      }
+    ];
+
+    const ARCH_EDGES = [
+      { from: 'n-router-core', to: 'n-http-entrypoints', label: 'HTTP 转发 & P/D 协调', kind: 'ctrl' },
+      { from: 'n-cli-serve', to: 'n-http-entrypoints', label: '启动 LLM/VLM (launch_server + _commands 配方)', kind: 'ctrl' },
+      { from: 'n-cli-serve', to: 'n-diff-pipeline', label: '启动 Diffusion (自动检测 / --model-type)', kind: 'ctrl' },
+      { from: 'n-http-entrypoints', to: 'n-tokenizer-mgr', label: '请求进入 AsyncIO', kind: 'ctrl' },
+      { from: 'n-tokenizer-mgr', to: 'n-scheduler', label: 'ZMQ IPC Tokenized Req', kind: 'ctrl' },
+      { from: 'n-scheduler', to: 'n-radix-cache', label: '匹配/驱逐前缀页', kind: 'mem' },
+      { from: 'n-scheduler', to: 'n-kv-mamba-pools', label: '分配 KV / Mamba 槽位', kind: 'mem' },
+      { from: 'n-scheduler', to: 'n-model-runner', label: '下发 ForwardBatch', kind: 'ctrl' },
+      { from: 'n-scheduler', to: 'n-detokenizer', label: '生成 token ID 流', kind: 'ctrl' },
+      { from: 'n-srt-loader', to: 'n-srt-quant', label: '流式完成度触发量化准备', kind: 'quant' },
+      { from: 'n-model-runner', to: 'n-srt-quant', label: '前向调用 Prepared Linear', kind: 'mem' },
+      { from: 'n-model-runner', to: 'n-srt-moe', label: 'MoE Dispatch / GMM / Combine', kind: 'mem' },
+      { from: 'n-model-runner', to: 'n-srt-spec-disagg', label: 'Verify / KV Transfer', kind: 'mem' },
+      { from: 'n-diff-loader', to: 'n-diff-quant', label: 'R1.1 逻辑参数集齐即量化', kind: 'quant' },
+      { from: 'n-diff-pipeline', to: 'n-diff-quant', label: 'DiT 线性/调制层前向', kind: 'mem' },
+      { from: 'n-diff-pipeline', to: 'n-diff-attn', label: 'Attention Selector 路由', kind: 'mem' },
+      { from: 'n-diff-pipeline', to: 'n-diff-cache-bcg-sp', label: 'TeaCache / BCG / SP 加速', kind: 'mem' },
+      { from: 'n-srt-quant', to: 'n-npu-quant', label: 'SRT NPU 公共执行', kind: 'hw' },
+      { from: 'n-diff-quant', to: 'n-npu-quant', label: '#44365 复用 NPU 公共线性执行', kind: 'hw' },
+      { from: 'n-srt-moe', to: 'n-npu-moe-attn-graph', label: 'EP 通信量化 / FIA / Graph', kind: 'hw' },
+      { from: 'n-model-runner', to: 'n-mlx-backend', label: 'Apple MLX 后端执行', kind: 'hw' },
+      { from: 'n-model-runner', to: 'n-gpu-backend', label: 'NVIDIA SM90/SM120 执行', kind: 'hw' },
+      { from: 'n-diff-loader', to: 'n-platform-contract', label: 'Working Set Budget 校验', kind: 'quant' },
+      { from: 'n-diff-quant', to: 'n-kernel-ops', label: '调用 ops/diffusion 原语', kind: 'hw' },
+      { from: 'n-diff-quant', to: 'n-kernel-metal', label: 'R3.3 AdaLN / RMSNorm Metal', kind: 'hw' },
+      { from: 'n-mlx-backend', to: 'n-kernel-metal', label: 'R3.4 Paged Decode Metal', kind: 'hw' },
+      { from: 'n-npu-quant', to: 'n-npu-csrc-ops', label: '调用 AscendC 量化/GMM 算子', kind: 'hw' },
+      { from: 'n-npu-moe-attn-graph', to: 'n-npu-target-provider', label: 'G4 构建期 Gemma Provider', kind: 'hw' },
+      { from: 'n-npu-csrc-ops', to: 'n-ref-ascend', label: 'CANN & 参考仓语义对齐', kind: 'hw' },
+      { from: 'n-kernel-ops', to: 'n-vendor-gpu-apple', label: 'CUTLASS / FlashInfer / MSL', kind: 'hw' }
+    ];
+
+    const LIFECYCLE_FLOWS = [
+      {
+        id: 'flow-srt',
+        title: 'A. SRT 自回归推理三进程异步流水线',
+        subtitle: '解释 SGLang 如何用 ZMQ 三进程解耦、RadixCache 前缀复用、CPU-GPU Overlap 与 NPU 量化/MoE 执行实现高吞吐',
+        steps: [
+          { num: '1', title: 'sgl-router & HTTP', nodeId: 'n-router-core', desc: '分桶路由（cache_aware / power_of_two）转发至引擎 HTTP Server' },
+          { num: '2', title: 'TokenizerManager', nodeId: 'n-tokenizer-mgr', desc: '主进程 AsyncIO 完成分词与视觉预热，通过 ZMQ 发送至 Scheduler' },
+          { num: '3', title: 'Scheduler + RadixCache', nodeId: 'n-scheduler', desc: '独立子进程：查 RadixTree 复用前缀 KV、LPM 组批、Overlap 调度' },
+          { num: '4', title: 'ModelRunner + Graph', nodeId: 'n-model-runner', desc: '构造 ForwardBatch，Decode 阶段重放 CUDA/NPU Graph' },
+          { num: '5', title: 'Attention / Linear / MoE', nodeId: 'n-npu-quant', desc: '消费 Prepared Tensors + 动态激活量化；MoE Dispatch/GMM/Combine' },
+          { num: '6', title: 'Verify & Detokenizer', nodeId: 'n-detokenizer', desc: 'MTP/EAGLE 投机校验（#40419 BF16 状态）→ 异步解码回流' }
+        ]
+      },
+      {
+        id: 'flow-diffusion',
+        title: 'B. Diffusion (multimodal_gen) 流式加载与去噪加速闭环',
+        subtitle: '展示 RFC-01（零峰值加载）、RFC-02（SM120 FP4/FP8/BCG）、RFC-03（Apple M5）与 RFC-04（NPU 图捕获与 SP 通信量化）如何汇合',
+        steps: [
+          { num: '1', title: 'Capability Contract', nodeId: 'n-diff-quant', desc: 'R1.3 启动解析期完成 SM90/SM120/NPU/MPS 对齐与 Attention 校验' },
+          { num: '2', title: '流式加载 & Offload', nodeId: 'n-diff-loader', desc: 'R1.1 单层逻辑参数集齐立即量化释放 BF16；R1.2/R3.2a 零拷贝协同' },
+          { num: '3', title: 'ComposedPipeline Stage', nodeId: 'n-diff-pipeline', desc: 'TextEncoding → LatentPrep → TimestepPrep 依次调度' },
+          { num: '4', title: 'Denoising Loop 加速', nodeId: 'n-diff-cache-bcg-sp', desc: 'Step-Precision (R2.3) × TeaCache/Cache-DiT × Breakable Graph (R2.4/R4.1)' },
+          { num: '5', title: 'DiT Block 算子与 SP', nodeId: 'n-diff-attn', desc: 'AdaLN Metal (R3.3) + Auto Quant FA (#45550/R2.2) + 8-bit SP all_to_all (R4.2)' },
+          { num: '6', title: 'VAE Decode & Output', nodeId: 'n-platform-contract', desc: '在 Working Set Budget (R3.1) 约束下解码输出图像/视频' }
+        ]
+      },
+      {
+        id: 'flow-quant',
+        title: 'C. 量化核心设计准则：「加载准备 (Preparation)」与「公共执行 (Shared Execution)」解耦',
+        subtitle: '对应 Issue #2 (G1–G3) 核心架构思想：禁止为模型名复制量化代码，也禁止强行合并不同数学契约的 scale',
+        steps: [
+          { num: '来源 A', title: 'Online Load Quantization', nodeId: 'n-srt-loader', desc: '#43739 / R1.1：读取 BF16，逻辑权重集齐即量化（mxfp8 / mxfp_w4a8 / mxfp4）并释放源缓冲' },
+          { num: '来源 B', title: 'Offline Quantized Ckpt', nodeId: 'n-srt-quant', desc: 'ModelSlim / ModelOpt / GGUF：自动读描述 JSON，packed uint8 保留原分片与参数名，禁二次 pack' },
+          { num: '契约分界', title: '保持各自 Scale/Layout', nodeId: 'n-npu-quant', desc: 'Dense W4A4 双级 (L0/L1) ≠ MoE 单级 ≠ W4A8 NZ/ND；异构 gate/up 拆独立 loader (#44364)' },
+          { num: '汇合执行', title: 'Shared Execution Kernel', nodeId: 'n-npu-csrc-ops', desc: '#44363 / #44365：公共执行只消费 Prepared Tensors + 推理期动态量化 Activation' }
+        ]
+      }
+    ];
+
+    const CODE_TREE = [
+      {
+        name: 'sglang/<worktree>/',
+        badge: '主引擎仓',
+        nodeId: 'n-http-entrypoints',
+        children: [
+          { name: 'sgl-router/', badge: 'Rust 集群路由', nodeId: 'n-router-core', children: [
+            { name: 'src/', badge: '分桶/准入/P-D 协调', nodeId: 'n-router-core' },
+            { name: 'sgl-kv-indexer/', badge: '外部前缀 KV 索引', nodeId: 'n-router-core' }
+          ]},
+          { name: 'rust/', badge: 'Rust Server & RadixTree', nodeId: 'n-http-entrypoints' },
+          { name: 'python/sglang/', badge: 'Python 主包', nodeId: 'n-cli-serve', children: [
+            { name: 'cli/', badge: 'serve / generate / _commands', nodeId: 'n-cli-serve' },
+            { name: 'srt/', badge: 'LLM / VLM 自回归运行时', nodeId: 'n-scheduler', children: [
+              { name: 'managers/', badge: 'Tokenizer / Scheduler / Detokenizer', nodeId: 'n-scheduler' },
+              { name: 'mem_cache/', badge: 'RadixCache / KV & Mamba Pool (#40419)', nodeId: 'n-kv-mamba-pools' },
+              { name: 'model_executor/', badge: 'ModelRunner / ForwardBatch / Graph', nodeId: 'n-model-runner' },
+              { name: 'model_loader/', badge: 'post_load.py / #43739 生命周期', nodeId: 'n-srt-loader' },
+              { name: 'layers/quantization/', badge: '👑 CODEOWNER · #32745/#44364/#44366', nodeId: 'n-srt-quant', children: [
+                { name: 'npu_mxfp4.py · npu_mxfp4_w4a4.py', badge: '在线 W4A8 / W4A4', nodeId: 'n-srt-quant' },
+                { name: 'modelslim/modelslim.py · schemes/', badge: '离线 ModelSlim 自动检测', nodeId: 'n-srt-quant' }
+              ]},
+              { name: 'layers/moe/', badge: 'FusedMoE / token_dispatcher / moe_runner', nodeId: 'n-srt-moe' },
+              { name: 'speculative/ & disaggregation/', badge: 'MTP (#40419) & P/D 分离', nodeId: 'n-srt-spec-disagg' },
+              { name: 'hardware_backend/npu/', badge: '👑 npu/quantization · #44363/#32602/R4.4', nodeId: 'n-npu-quant', children: [
+                { name: 'quantization/linear_method_npu.py · online_weight_loader.py', badge: '👑 CODEOWNER', nodeId: 'n-npu-quant' },
+                { name: 'moe/routing.py · attention/ · graph_runner/', badge: 'R4.4 / FIA (#43740) / R4.1', nodeId: 'n-npu-moe-attn-graph' }
+              ]},
+              { name: 'hardware_backend/mlx/', badge: '🎯 R3.4 Paged Attn / R3.5 量化 KV', nodeId: 'n-mlx-backend' }
+            ]},
+            { name: 'multimodal_gen/', badge: 'Diffusion 运行时 (RFC-01~04)', nodeId: 'n-diff-pipeline', children: [
+              { name: 'runtime/pipelines_core/ & pipelines/', badge: 'ComposedPipelineBase / Wan2.2 / FLUX', nodeId: 'n-diff-pipeline' },
+              { name: 'runtime/loader/', badge: '🎯 Step B · R1.1/R1.2/R3.2 流式加载', nodeId: 'n-diff-loader' },
+              { name: 'runtime/layers/quantization/', badge: '👑 CODEOWNER · #44365/R1.3/R2.1/R2.3', nodeId: 'n-diff-quant' },
+              { name: 'runtime/layers/attention/', badge: '✅ #45550 / 🎯 R2.2 SM120 FP8_FA', nodeId: 'n-diff-attn' },
+              { name: 'runtime/cache/ · breakable_cuda_graph/ · distributed/', badge: 'TeaCache / BCG / R4.2 SP 量化', nodeId: 'n-diff-cache-bcg-sp' },
+              { name: 'runtime/platforms/mps.py', badge: '🔧 R3.1 Working Set Budget', nodeId: 'n-platform-contract' }
+            ]},
+            { name: 'kernels/', badge: 'sgl-kernel 算子门面与 AOT', nodeId: 'n-kernel-ops', children: [
+              { name: 'ops/diffusion/', badge: 'Diffusion 统一算子原语', nodeId: 'n-kernel-ops' },
+              { name: 'aot/csrc/metal/', badge: '🎯 Step B · R3.3/R3.4 Metal AOT', nodeId: 'n-kernel-metal' }
+            ]}
+          ]},
+          { name: 'docs/docs/ & docs/cookbook/', badge: '官方文档与 rtx5080/h20/mac 配方', nodeId: 'n-cli-serve' }
+        ]
+      },
+      {
+        name: 'sgl-kernel-npu/<worktree>/',
+        badge: 'Ascend 原生算子仓',
+        nodeId: 'n-npu-target-provider',
+        children: [
+          { name: 'build.sh', badge: 'bash build.sh -a kernels 910|950', nodeId: 'n-npu-target-provider' },
+          { name: 'python/sgl_kernel_npu/build_tools/target_provider.py', badge: '✅ #638 构建期 Provider 注入', nodeId: 'n-npu-target-provider' },
+          { name: 'python/sgl_kernel_npu/target_providers/{Ascend910,Ascend950}/', badge: 'Gemma RMSNorm 910/950 隔离', nodeId: 'n-npu-target-provider' },
+          { name: 'csrc/', badge: 'chunk_gated_delta_rule (#808/#1111), cache_location_assign (#824), situ_mxfp8_quant', nodeId: 'n-npu-csrc-ops' }
+        ]
+      }
+    ];
+
+    const RFC_MATRIX = [
+      { id: 'G1 / #32745', hw: 'npu', status: 'merged', title: 'MXFP8 partial-scale / TP 对齐 + Qwen3.5 Dense 950 修复', anchor: 'srt/hardware_backend/npu/quantization/linear_method_npu.py', dod: '2026-10-21 MERGED，配对 sgl-kernel-npu #638；解决 K=4304 奇数 block=135 pair padding 与全局 K TP 偏移', nodeId: 'n-npu-quant' },
+      { id: 'G2.2 / #45550', hw: 'npu', status: 'merged', title: 'Diffusion MXFP8 自动选择量化 Ascend Flash Attention', anchor: 'multimodal_gen/runtime/layers/attention/backends/ascend_fa.py', dod: '2026-11-05 MERGED；自动路由并打印 Using MXFP8 quantized Ascend Flash Attention.', nodeId: 'n-diff-attn' },
+      { id: 'G3 / #43739', hw: 'npu', status: 'merged', title: '在线 MoE W4A8 与按逻辑权重完成度加载', anchor: 'srt/hardware_backend/npu/quantization/online_weight_loader.py', dod: '2026-11-08 MERGED；单层逻辑权重集齐即量化并释放 BF16，加载峰值 65.964 → 20.603 GiB', nodeId: 'n-srt-loader' },
+      { id: '#47856', hw: 'npu', status: 'merged', title: 'NPU Profiler 兼容、停止采集与后台解析', anchor: 'srt/hardware_backend/npu/', dod: '2026-11-26 MERGED', nodeId: 'n-npu-moe-attn-graph' },
+      { id: 'G4 / #638', hw: 'npu', status: 'merged', title: 'sgl-kernel-npu 910/950 构建期 Gemma RMSNorm Provider', anchor: 'sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py', dod: 'MERGED；wheel 构建期选择 target_providers，零运行时 SoC 分支', nodeId: 'n-npu-target-provider' },
+      { id: '#808 / #824', hw: 'npu', status: 'merged', title: 'GDN BF16 (HV,V,K) state 与 cache_location_assign 修复', anchor: 'sgl-kernel-npu/csrc/{chunk_gated_delta_rule,cache_location_assign}/', dod: 'MERGED；修复 K≠V 轴交换与 batch*16 越界写入同一 storage', nodeId: 'n-npu-csrc-ops' },
+      { id: '#32602', hw: 'npu', status: 'wip', title: '在线 MoE W4A4 / 融合 GMM', anchor: 'srt/hardware_backend/npu/quantization/fp4_moe_methods.py', dod: 'OPEN PR；区分 Dense 双级 L0/L1 与 MoE 单级 scale、ND vs NZ 契约', nodeId: 'n-npu-quant' },
+      { id: 'G2.1 / #44363', hw: 'npu', status: 'wip', title: 'Dense W4A8 在线/离线公共执行', anchor: 'srt/hardware_backend/npu/quantization/linear_method_npu.py', dod: 'OPEN PR；共享执行仅消费 prepared tensors', nodeId: 'n-npu-quant' },
+      { id: 'G2.1 / #44364', hw: 'npu', status: 'wip', title: 'Qwen3.5 Dense ModelSlim gate/up 混精拆分 loader', anchor: 'srt/layers/quantization/modelslim/', dod: 'OPEN PR；异构 gate/up 拆成两套 ColumnParallelLinear 保留各自 loader', nodeId: 'n-srt-quant' },
+      { id: 'G2.2 / #44365', hw: 'npu', status: 'wip', title: 'Diffusion MXFP8 复用公共线性执行', anchor: 'multimodal_gen/runtime/layers/quantization/mxfp8_online.py', dod: 'OPEN PR；排查 CI 失败并合入（阻塞 #44366）', nodeId: 'n-diff-quant' },
+      { id: 'G2.3 / #44366', hw: 'npu', status: 'wip', title: 'MXFP 能力描述与启动期提前检查', anchor: 'srt/layers/quantization/ & multimodal_gen/', dod: 'Draft 超时待重开（依赖 #44365 合入）', nodeId: 'n-srt-quant' },
+      { id: '#40419 / #1111 / #43740', hw: 'npu', status: 'wip', title: 'Speculative verify BF16 state · GDN 参数对齐 · A5 FIA mixed split', anchor: 'srt/speculative/ & sgl-kernel-npu/csrc/chunk_gated_delta_rule/', dod: '在途 PR 与 Draft 待重开；打通 MTP verify 与 A5 FIA 混合切分', nodeId: 'n-srt-spec-disagg' },
+      { id: 'G6', hw: 'npu', status: 'archived', title: 'W4A8 Serving 性能扫参与 Mamba 池缩容研究', anchor: 'docs/known-pitfalls.md#g6-performance-archive', dod: '2026-10-29 归档暂停：换栈后融合快 7–14%，无稳定端到端净收益', nodeId: 'n-kv-mamba-pools' },
+      { id: 'R1.1 / R1.2', hw: 'cross', status: 'rfc', title: '[RFC-01] Diffusion 逻辑权重完成度流式量化 & Pin-Memory 协同', anchor: 'multimodal_gen/runtime/loader/{weight_load_plan.py,host_spill.py}', dod: '16GB 5080 加载 14B DiT 在线 FP8/MXFP8 峰值下降 ≥55% 不 OOM；Wan2.2 双模协同', nodeId: 'n-diff-loader' },
+      { id: 'R1.3', hw: 'cross', status: 'rfc', title: '[RFC-01] 跨平台 Diffusion Capability Contract 与提前校验', anchor: 'multimodal_gen/runtime/layers/quantization/configs/base_config.py', dod: '启动期校验 SM90/SM100/SM120/NPU/MPS 能力与通道对齐，全平台 CPU 契约单测', nodeId: 'n-diff-quant' },
+      { id: 'R2.1 / R2.2', hw: 'cuda', status: 'rfc', title: '[RFC-02] SM120 泛化 DiT NVFP4/MXFP4 & FP8_FA/Sage 自动路由', anchor: 'flux3_prims_ts.py 抽离 · fp8_fa_sm120_attn.py · selector.py', dod: '5080 跑通 Wan2.2/Qwen-Image-2.1/Z-Image FP4；超限平滑回退 SDPA', nodeId: 'n-diff-attn' },
+      { id: 'R2.3 / R2.4 / R2.5', hw: 'cuda', status: 'rfc', title: '[RFC-02] Step-Precision × Cache · Breakable CUDA Graph · 5080/H20 Cookbook', anchor: 'modelopt_fp8_step_precision.py · breakable_cuda_graph/ · docs/cookbook/', dod: '5080 提速 ≥2.0x 无损画质；量子图捕获不断图；≤2h H20 多卡 SP/FP8 认证', nodeId: 'n-diff-cache-bcg-sp' },
+      { id: 'R3.1', hw: 'apple', status: 'wip', title: '[RFC-03] 修复 MpsPlatform 真实显存统计与 Metal Working Set 保护', anchor: 'multimodal_gen/runtime/platforms/mps.py', dod: '本地分支 junlin/diffusion-mps-memory-budget：用 torch.mps.current_allocated_memory() 与推荐工作集上限', nodeId: 'n-platform-contract' },
+      { id: 'R3.2', hw: 'apple', status: 'wip', title: '[RFC-03] Apple 统一内存零拷贝 Offload & GGUF/Weight-Only DiT 量化', anchor: 'multimodal_gen/runtime/loader/gguf_weights.py · host_spill.py', dod: '本地分支 junlin/diffusion-mps-gguf；48GB M5 跑通 FLUX/Wan2.2 低比特推理与 Cookbook', nodeId: 'n-diff-loader' },
+      { id: 'R3.3 / R3.4 / R3.5', hw: 'apple', status: 'rfc', title: '[RFC-03] Metal AOT 融合算子 · 原生 Paged Decode Attn · 量化 KV Cache', anchor: 'kernels/aot/csrc/metal/ · srt/hardware_backend/mlx/kv_cache/', dod: '新增 RMSNorm/AdaLN Metal Shader；消除 MLX Decode Python 拼接；48GB M5 跑 30B 64K+', nodeId: 'n-mlx-backend' },
+      { id: 'R4.1 / R4.2 / R4.3', hw: 'npu', status: 'rfc', title: '[RFC-04] BreakableNPUGraph · Ulysses/Ring-SP 8-bit 通信量化 · Cache×CFG', anchor: 'breakable_npu_graph_backend.py · distributed/sp_shard_utils.py', dod: 'NPU Diffusion 去噪分段图捕获提速；多卡 SP all_to_all 通信量减约 50%', nodeId: 'n-diff-cache-bcg-sp' },
+      { id: 'R4.4', hw: 'npu', status: 'rfc', title: '[RFC-04] 补齐 SRT NPU MoE 机内/跨机 MXFP8/MXFP4/HIF8 通信量化矩阵', anchor: 'srt/hardware_backend/npu/moe/routing.py', dod: '消除跨机 normal dispatch 回退 BF16 瓶颈，产出多卡 EP 吞吐与 GSM8K 基线', nodeId: 'n-npu-moe-attn-graph' }
+    ];
+
+    const PITFALLS = [
+      { title: '1. 跨平台 NPU 导入保护', rule: '必须用 sglang.srt.utils.is_npu() 保护顶层 torch_npu 导入；严禁用插件未加载时恒假的 current_platform.is_npu()，CPU 可构造类按调用惰性解析 NPU op。', nodeId: 'n-platform-contract' },
+      { title: '2. post_load 设备判别导致 NZ copy_ 崩溃', rule: 'torch.device("npu") 与 torch.device("npu:0") 对象不等价！stage_module_for_post_load 未解析实际设备索引会把常驻 NZ 权重误搬运触发不支持的 copy_。', nodeId: 'n-srt-loader' },
+      { title: '3. MXFP8 partial-scale 与全局 K TP 偏移', rule: 'MX block=32, pair=2。K=4304 需 135 个 block（pair 容量 136 须 pad）；RowParallel TP 分片按全局 K 起点算左侧 block 偏移。', nodeId: 'n-npu-quant' },
+      { title: '4. 单级/双级 FP4 Scale 与 packed uint8', rule: 'ModelSlim MXFP4 磁盘为 packed uint8 [out, in/2]，严禁二次 cast/pack。Dense 在线 W4A4 双级 L0/L1、MoE 单级、W4A8 NZ 布局不得强行合并。', nodeId: 'n-srt-quant' },
+      { title: '5. 异构 gate/up 与通配符误伤', rule: 'router *gate ≠ MLP *gate_proj。Dense 异构 gate/up 拆分为两套 ColumnParallelLinear 保留各自 loader，绝不篡改描述 JSON。', nodeId: 'n-srt-quant' },
+      { title: '6. 代际差异分层 (RFC #35709)', rule: 'feature 代码禁止写 is_npu_a5() / get_soc_version() == 260：独立算子走 sgl-kernel-npu 构建期 target_providers，跨算子状态走 device_op.py 启动期解析。', nodeId: 'n-npu-target-provider' },
+      { title: '7. GDN (HV,V,K) 轴与 cache_loc 越界', rule: 'Verify 阶段 SSM state 必须用 K≠V 非方阵测轴交换；cache_loc 须按真实 tensor numel/stride 操作（#824），同时确认 host 注册宏与 device 宏一致。', nodeId: 'n-kv-mamba-pools' },
+      { title: '8. 证据分级与 G6 停止原则', rule: 'CPU/mock ≠ NPU 探针 ≠ Graph Replay ≠ 精度 ≠ 端到端性能。换机或换 CANN/torch_npu 栈后旧微基准阈值失效，无净收益即停止。', nodeId: 'n-ref-ascend' }
+    ];
+
+    const nodeMap = new Map();
+    const subsystemToPlane = new Map();
+    const nodeToSubsystem = new Map();
+
+    for (const plane of ARCH_PLANES) {
+      for (const sub of plane.subsystems) {
+        subsystemToPlane.set(sub.id, plane.id);
+        for (const node of sub.nodes) {
+          nodeMap.set(node.id, { ...node, planeId: plane.id, planeTitle: plane.title, subId: sub.id, subTitle: sub.title, accent: plane.accent });
+          nodeToSubsystem.set(node.id, sub.id);
+        }
+      }
+    }
+
+    const state = {
+      view: 'canvas',
+      lens: 'all',
+      search: '',
+      depth: 3,
+      edgeMode: 'all',
+      selectedNodeId: 'n-srt-quant',
+      hoveredTarget: null,
+      collapsedPlanes: new Set(),
+      collapsedSubsystems: new Set(),
+      expandedL4Nodes: new Set(),
+      asideOpen: true,
+      hwFilter: 'all',
+      statusFilter: 'all',
+      treeExpanded: new Set(['sglang/<worktree>/', 'python/sglang/', 'srt/', 'multimodal_gen/', 'kernels/', 'sgl-kernel-npu/<worktree>/']),
+      zoom: 0.78,
+      panX: 24,
+      panY: 64,
+      themePref: 'system' // 'system' | 'dark' | 'light'
+    };
+
+    function matchesSearch(node, q) {
+      if (!q) return true;
+      const hay = [
+        node.title, node.path, node.summary, node.details,
+        ...(node.tags || []), ...(node.files || []), ...(node.symbols || []), ...(node.pitfalls || [])
+      ].join(' ').toLowerCase();
+      return hay.includes(q.toLowerCase());
+    }
+
+    function matchesLens(node, lens) {
+      if (lens === 'all') return true;
+      return (node.lenses || []).includes(lens);
+    }
+
+    function isNodeActiveByFilter(node) {
+      const q = state.search.trim();
+      const sOk = matchesSearch(node, q);
+      const lOk = matchesLens(node, state.lens);
+      if (!q && state.lens === 'all') return { filtered: false, match: true };
+      return { filtered: true, match: sOk && lOk };
+    }
+
+    function applyScopedTransition(el, fn) {
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!prefersReduced && el && 'startViewTransition' in Element.prototype) {
+        const t = el.startViewTransition(() => fn());
+        t.ready.catch(() => {});
+      } else {
+        fn();
+      }
+    }
+
+    function pillClass(tag) {
+      if (tag.includes('CODEOWNER') || tag.includes('Step B')) return 'pill pill-owner';
+      if (tag.startsWith('✅')) return 'pill pill-merged';
+      if (tag.startsWith('🔧')) return 'pill pill-wip';
+      if (tag.startsWith('🎯')) return 'pill pill-rfc';
+      if (tag.includes('Pitfall') || tag.includes('📦')) return 'pill pill-pitfall';
+      return 'pill';
+    }
+
+    const planesRoot = document.getElementById('planes-root');
+    const edgesSvg = document.getElementById('edges-svg');
+    const canvasViewport = document.getElementById('canvas-viewport');
+    const canvasStage = document.getElementById('canvas-stage');
+    const canvasContent = document.getElementById('canvas-content');
+    const zoomResetBtn = document.getElementById('zoom-reset-btn');
+
+    function updateStageTransform() {
+      canvasStage.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${state.zoom})`;
+      zoomResetBtn.textContent = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    function renderPlaneCard(plane) {
+      const isPlaneCollapsed = state.collapsedPlanes.has(plane.id);
+      const subCardsHtml = plane.subsystems.map(sub => {
+        const isSubCollapsed = state.collapsedSubsystems.has(sub.id);
+        const anyMatchInSub = sub.nodes.some(n => isNodeActiveByFilter(n).match);
+        const filterOn = Boolean(state.search.trim() || state.lens !== 'all');
+
+        const nodesHtml = sub.nodes.map(node => {
+          const { filtered, match } = isNodeActiveByFilter(node);
+          const isSelected = state.selectedNodeId === node.id;
+          const showL4 = state.depth >= 4 || state.expandedL4Nodes.has(node.id);
+          const cls = [
+            'node-card',
+            node.spanFull ? 'is-span-full' : '',
+            isSelected ? 'is-selected' : '',
+            filtered && !match ? 'is-dimmed' : '',
+            filtered && match ? 'is-highlighted' : ''
+          ].filter(Boolean).join(' ');
+
+          const tagsHtml = (node.tags || []).map(t => `<span class="${pillClass(t)}">${escapeHtml(t)}</span>`).join('');
+          const l4Html = showL4 ? `
+            <div class="l4-anchors">
+              <div class="t-sub" style="font-weight: 600;">关键文件与契约锚点:</div>
+              ${(node.files || []).slice(0, 5).map(f => `<code class="code-chip">${escapeHtml(f)}</code>`).join('')}
+            </div>
+          ` : '';
+
+          return `
+            <div class="${cls}" data-node-card="${node.id}" id="dom-node-${node.id}">
+              <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;">
+                <button type="button" style="text-align: left; font-weight: 700; font-size: 12px; color: var(--foreground); background: transparent; border: 0; padding: 0;" data-select-node="${node.id}">
+                  ${escapeHtml(node.title)}
+                </button>
+                <button type="button" class="btn-subtle" style="padding: 2px 6px; flex-shrink: 0;" data-toggle-l4="${node.id}" aria-expanded="${showL4}" aria-label="展开或收起 ${escapeHtml(node.title)} 的文件清单">
+                  ${showL4 ? '−文件' : '+文件'}
+                </button>
+              </div>
+              <code class="code-chip">${escapeHtml(node.path)}</code>
+              <p class="t-sub">${escapeHtml(node.summary)}</p>
+              <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px;">${tagsHtml}</div>
+              ${l4Html}
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="subsystem-card ${filterOn && !anyMatchInSub ? 'is-dimmed' : ''}" id="dom-sub-${sub.id}" data-sub-card="${sub.id}">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <button type="button" style="display: flex; align-items: center; gap: 6px; text-align: left; font-weight: 600; font-size: 12px; color: var(--foreground); background: transparent; border: 0; padding: 0;" data-toggle-sub="${sub.id}" aria-expanded="${!isSubCollapsed}">
+                <span aria-hidden="true">${isSubCollapsed ? '▸' : '▾'}</span>
+                <span>${escapeHtml(sub.title)}</span>
+              </button>
+              <code class="code-chip">${escapeHtml(sub.path)}</code>
+            </div>
+            ${isSubCollapsed ? '' : `<div class="nodes-grid">${nodesHtml}</div>`}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <section class="plane-card" id="dom-plane-${plane.id}" data-plane-card="${plane.id}" style="border-top: 4px solid ${plane.accent};">
+          <div class="plane-head">
+            <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+              <button type="button" class="btn-subtle" data-toggle-plane="${plane.id}" aria-expanded="${!isPlaneCollapsed}">
+                ${isPlaneCollapsed ? '▸ 展开' : '▾ 收起'}
+              </button>
+              <span style="padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; color: var(--primary-foreground); background: ${plane.accent};">${escapeHtml(plane.code)}</span>
+              <h2 class="t-title">${escapeHtml(plane.title)}</h2>
+            </div>
+            <span class="t-sub mono">${escapeHtml(plane.subtitle)}</span>
+          </div>
+          ${isPlaneCollapsed ? `<p class="t-sub" style="margin-top: 8px;">已折叠 · 包含 ${plane.subsystems.length} 个核心子系统（点击展开或切换 L2/L3 级别查看）</p>` : `<div class="subsystems-grid">${subCardsHtml}</div>`}
+        </section>
+      `;
+    }
+
+    function renderCanvas() {
+      const p1 = ARCH_PLANES.find(p => p.id === 'plane-1');
+      const p2 = ARCH_PLANES.find(p => p.id === 'plane-2');
+      const p3 = ARCH_PLANES.find(p => p.id === 'plane-3');
+      const p4 = ARCH_PLANES.find(p => p.id === 'plane-4');
+      const p5 = ARCH_PLANES.find(p => p.id === 'plane-5');
+      const p6 = ARCH_PLANES.find(p => p.id === 'plane-6');
+
+      planesRoot.innerHTML = `
+        ${renderPlaneCard(p1)}
+        <div class="twin-pillars">
+          ${renderPlaneCard(p2)}
+          ${renderPlaneCard(p3)}
+        </div>
+        ${renderPlaneCard(p4)}
+        ${renderPlaneCard(p5)}
+        ${renderPlaneCard(p6)}
+      `;
+
+      updateSearchCount();
+      requestAnimationFrame(() => renderEdges());
+    }
+
+    function resolveVisibleAnchor(nodeId) {
+      const elNode = document.getElementById(`dom-node-${nodeId}`);
+      if (elNode && elNode.offsetParent !== null) return elNode;
+      const subId = nodeToSubsystem.get(nodeId);
+      const elSub = subId ? document.getElementById(`dom-sub-${subId}`) : null;
+      if (elSub && elSub.offsetParent !== null) return elSub;
+      const planeId = subsystemToPlane.get(subId);
+      const elPlane = planeId ? document.getElementById(`dom-plane-${planeId}`) : null;
+      return elPlane || null;
+    }
+
+    function edgeColor(kind) {
+      switch (kind) {
+        case 'ctrl': return 'var(--chart-1)';
+        case 'mem': return 'var(--chart-2)';
+        case 'quant': return 'var(--chart-3)';
+        case 'hw': return 'var(--chart-4)';
+        default: return 'var(--primary)';
+      }
+    }
+
+    function getElementHoverEdgeSet(hoverTarget) {
+      if (!hoverTarget) return null;
+      if (hoverTarget.kind === 'node') {
+        const set = new Set();
+        ARCH_EDGES.forEach((e, idx) => {
+          if (e.from === hoverTarget.id || e.to === hoverTarget.id) set.add(idx);
+        });
+        return { kind: 'node', id: hoverTarget.id, domId: `dom-node-${hoverTarget.id}`, set };
+      }
+      if (hoverTarget.kind === 'sub') {
+        const set = new Set();
+        ARCH_EDGES.forEach((e, idx) => {
+          if (nodeToSubsystem.get(e.from) === hoverTarget.id || nodeToSubsystem.get(e.to) === hoverTarget.id) set.add(idx);
+        });
+        return { kind: 'sub', id: hoverTarget.id, domId: `dom-sub-${hoverTarget.id}`, set };
+      }
+      if (hoverTarget.kind === 'plane') {
+        const set = new Set();
+        ARCH_EDGES.forEach((e, idx) => {
+          const p1 = subsystemToPlane.get(nodeToSubsystem.get(e.from));
+          const p2 = subsystemToPlane.get(nodeToSubsystem.get(e.to));
+          if (p1 === hoverTarget.id || p2 === hoverTarget.id) set.add(idx);
+        });
+        return { kind: 'plane', id: hoverTarget.id, domId: `dom-plane-${hoverTarget.id}`, set };
+      }
+      return null;
+    }
+
+    function roundedOrthPath(points, radius) {
+      if (points.length < 2) return '';
+      let d = `M ${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
+      for (let i = 1; i < points.length - 1; i++) {
+        const [px, py] = points[i - 1];
+        const [cx, cy] = points[i];
+        const [nx, ny] = points[i + 1];
+        const v1x = cx - px, v1y = cy - py;
+        const v2x = nx - cx, v2y = ny - cy;
+        const len1 = Math.hypot(v1x, v1y);
+        const len2 = Math.hypot(v2x, v2y);
+        if (len1 < 0.5 || len2 < 0.5) continue;
+        const r = Math.min(radius, len1 / 2, len2 / 2);
+        const ax = cx - (v1x / len1) * r;
+        const ay = cy - (v1y / len1) * r;
+        const bx = cx + (v2x / len2) * r;
+        const by = cy + (v2y / len2) * r;
+        d += ` L ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)}, ${bx.toFixed(1)} ${by.toFixed(1)}`;
+      }
+      const last = points[points.length - 1];
+      d += ` L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`;
+      return d;
+    }
+
+    function sampleCubicBezier(p0, p1, p2, p3, steps) {
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const u = 1 - t;
+        pts.push([
+          u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
+          u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]
+        ]);
+      }
+      return pts;
+    }
+
+    function samplePolyline(points, perSeg) {
+      const pts = [];
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i], b = points[i + 1];
+        for (let s = 0; s < perSeg; s++) {
+          const t = s / perSeg;
+          pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
+      pts.push(points[points.length - 1]);
+      return pts;
+    }
+
+    function pointHitsBox(px, py, box, pad) {
+      return px >= box.x + pad && px <= box.x + box.w - pad && py >= box.y + pad && py <= box.y + box.h - pad;
+    }
+
+    function renderEdges() {
+      if (state.view !== 'canvas' || state.edgeMode === 'none') {
+        edgesSvg.innerHTML = '';
+        return;
+      }
+      const rootRect = canvasContent.getBoundingClientRect();
+      if (!rootRect.width || !rootRect.height) return;
+
+      const z = state.zoom || 1;
+      const toLocalBox = (el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          id: el.id,
+          x: (r.left - rootRect.left) / z,
+          y: (r.top - rootRect.top) / z,
+          w: r.width / z,
+          h: r.height / z,
+          cx: (r.left - rootRect.left + r.width / 2) / z,
+          cy: (r.top - rootRect.top + r.height / 2) / z
+        };
+      };
+
+      const nodeCards = Array.from(planesRoot.querySelectorAll('.node-card')).filter(el => el.offsetParent !== null);
+      const subCards = Array.from(planesRoot.querySelectorAll('.subsystem-card')).filter(el => el.offsetParent !== null);
+      const planeCards = Array.from(planesRoot.querySelectorAll('.plane-card')).filter(el => el.offsetParent !== null);
+      const obstacleEls = nodeCards.length ? nodeCards : (subCards.length ? subCards : planeCards);
+      const obstacles = obstacleEls.map(toLocalBox);
+      const allBoxById = new Map();
+      [...nodeCards, ...subCards, ...planeCards].forEach(el => allBoxById.set(el.id, toLocalBox(el)));
+
+      const subBoxes = subCards.map(toLocalBox);
+      const xs = Array.from(new Set(subBoxes.flatMap(b => [Math.round(b.x), Math.round(b.x + b.w)]))).sort((a, b) => a - b);
+      const vGutters = [20, canvasContent.offsetWidth - 20];
+      for (let i = 0; i < xs.length - 1; i++) {
+        const gap = xs[i + 1] - xs[i];
+        if (gap >= 10 && gap <= 80) vGutters.push((xs[i] + xs[i + 1]) / 2);
+      }
+
+      const hCorridorFor = (box, isBottom) => {
+        const pEl = document.getElementById(box.id)?.closest('.plane-card');
+        if (pEl && allBoxById.has(pEl.id)) {
+          const pb = allBoxById.get(pEl.id);
+          return isBottom ? pb.y + pb.h + 12 : pb.y - 12;
+        }
+        return isBottom ? box.y + box.h + 14 : box.y - 14;
+      };
+
+      const markers = ['ctrl', 'mem', 'quant', 'hw'].map(k => `
+        <marker id="arrow-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="${edgeColor(k)}"></path>
+        </marker>
+      `).join('');
+
+      let activeFocus = null;
+      if (state.hoveredTarget) {
+        activeFocus = getElementHoverEdgeSet(state.hoveredTarget);
+      } else if (state.edgeMode === 'focus' && state.selectedNodeId) {
+        activeFocus = getElementHoverEdgeSet({ kind: 'node', id: state.selectedNodeId });
+      }
+      const selectedEdgeInfo = state.selectedNodeId ? getElementHoverEdgeSet({ kind: 'node', id: state.selectedNodeId }) : null;
+
+      const pathsHtml = [];
+      const pendingLabels = [];
+      const seenNonFocus = new Set();
+      const pairCounts = new Map();
+
+      ARCH_EDGES.forEach((edge, idx) => {
+        const isActive = activeFocus ? activeFocus.set.has(idx) : false;
+        if (state.edgeMode === 'focus' && !isActive) return;
+        const fromEl = resolveVisibleAnchor(edge.from);
+        const toEl = resolveVisibleAnchor(edge.to);
+        if (!fromEl || !toEl || fromEl === toEl) return;
+        const key = `${fromEl.id}->${toEl.id}`;
+        pairCounts.set(key, (pairCounts.get(key) || 0) + 1);
+      });
+      const pairCursor = new Map();
+
+      ARCH_EDGES.forEach((edge, idx) => {
+        const isActive = activeFocus ? activeFocus.set.has(idx) : false;
+        if (state.edgeMode === 'focus' && !isActive) return;
+
+        const fromEl = resolveVisibleAnchor(edge.from);
+        const toEl = resolveVisibleAnchor(edge.to);
+        if (!fromEl || !toEl || fromEl === toEl) return;
+
+        const resolvedKey = `${fromEl.id}->${toEl.id}:${edge.kind}`;
+        if (!isActive && seenNonFocus.has(resolvedKey)) return;
+        seenNonFocus.add(resolvedKey);
+
+        const b1 = allBoxById.get(fromEl.id) || toLocalBox(fromEl);
+        const b2 = allBoxById.get(toEl.id) || toLocalBox(toEl);
+        const pairKey = `${fromEl.id}->${toEl.id}`;
+        const totalSamePair = pairCounts.get(pairKey) || 1;
+        const curIdx = pairCursor.get(pairKey) || 0;
+        pairCursor.set(pairKey, curIdx + 1);
+        const offsetSpread = totalSamePair > 1 ? (curIdx - (totalSamePair - 1) / 2) * 14 : 0;
+
+        const dx = b2.cx - b1.cx;
+        const dy = b2.cy - b1.cy;
+        const horizGap = dx >= 0 ? b2.x - (b1.x + b1.w) : b1.x - (b2.x + b2.w);
+
+        const candidates = [];
+        const addCubic = (p0, p1, p2, p3) => {
+          const d = `M ${p0[0].toFixed(1)} ${p0[1].toFixed(1)} C ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}, ${p3[0].toFixed(1)} ${p3[1].toFixed(1)}`;
+          candidates.push({ d, pts: sampleCubicBezier(p0, p1, p2, p3, 28) });
+        };
+
+        if (horizGap >= 8 && Math.abs(dy) < Math.max(b1.h, b2.h) * 1.35) {
+          const sx = dx >= 0 ? b1.x + b1.w : b1.x;
+          const ex = dx >= 0 ? b2.x : b2.x + b2.w;
+          const sy = b1.cy + offsetSpread * 0.6;
+          const ey = b2.cy + offsetSpread * 0.6;
+          const mx = (sx + ex) / 2;
+          addCubic([sx, sy], [mx, sy], [mx, ey], [ex, ey]);
+        }
+
+        if (Math.abs(dy) < 50) {
+          const sx = b1.x + (dx >= 0 ? 0.65 : 0.35) * b1.w + offsetSpread;
+          const ex = b2.x + (dx >= 0 ? 0.35 : 0.65) * b2.w + offsetSpread;
+          const arcY = Math.min(b1.y, b2.y) - (horizGap > 120 ? 52 : 36);
+          addCubic([sx, b1.y], [sx, arcY], [ex, arcY], [ex, b2.y]);
+        }
+
+        const vsx = b1.cx + offsetSpread;
+        const vex = b2.cx + offsetSpread;
+        const vsy = dy >= 0 ? b1.y + b1.h : b1.y;
+        const vey = dy >= 0 ? b2.y : b2.y + b2.h;
+        const vmy = (vsy + vey) / 2;
+        addCubic([vsx, vsy], [vsx, vmy], [vex, vmy], [vex, vey]);
+
+        if (Math.abs(dy) < Math.max(b1.h, b2.h) * 1.35) {
+          const sx = b1.x + (dx >= 0 ? 0.65 : 0.35) * b1.w + offsetSpread;
+          const ex = b2.x + (dx >= 0 ? 0.35 : 0.65) * b2.w + offsetSpread;
+          const by1 = b1.y + b1.h, by2 = b2.y + b2.h;
+          const barc = Math.max(by1, by2) + 34;
+          addCubic([sx, by1], [sx, barc], [ex, barc], [ex, by2]);
+        }
+
+        const yGap1 = hCorridorFor(b1, dy >= 0);
+        const yGap2 = hCorridorFor(b2, dy < 0);
+        const sortedGutters = [...vGutters].sort((a, c) => (Math.abs(a - vsx) + Math.abs(a - vex)) - (Math.abs(c - vsx) + Math.abs(c - vex)));
+        for (const gx of sortedGutters) {
+          const poly = [
+            [vsx, vsy],
+            [vsx, yGap1],
+            [gx, yGap1],
+            [gx, yGap2],
+            [vex, yGap2],
+            [vex, vey]
+          ];
+          candidates.push({ d: roundedOrthPath(poly, 12), pts: samplePolyline(poly, 10) });
+        }
+
+        const pierces = (pts) => {
+          for (const ob of obstacles) {
+            if (ob.id === b1.id || ob.id === b2.id) continue;
+            for (let i = 2; i < pts.length - 2; i++) {
+              if (pointHitsBox(pts[i][0], pts[i][1], ob, 2)) return true;
+            }
+          }
+          return false;
+        };
+
+        const chosen = candidates.find(c => !pierces(c.pts)) || candidates[0];
+
+        let cls = 'edge-path';
+        const isIncoming = Boolean(activeFocus && toEl.id === activeFocus.domId && fromEl.id !== activeFocus.domId);
+        if (activeFocus) {
+          cls += isActive ? ' is-active' : ' is-muted';
+          if (isActive && isIncoming) cls += ' is-incoming';
+        } else if (selectedEdgeInfo && selectedEdgeInfo.set.has(idx)) {
+          cls += ' is-selected-rel';
+        }
+
+        pathsHtml.push(`<path d="${chosen.d}" class="${cls}" stroke="${edgeColor(edge.kind)}" marker-end="url(#arrow-${edge.kind})"></path>`);
+
+        if (isActive) {
+          const displayLabel = `${isIncoming ? '← ' : '→ '}${edge.label}`;
+          const approxW = Math.max(70, displayLabel.length * 8.5 + 16);
+          const pts = chosen.pts;
+          const ratios = [0.5, 0.36, 0.64, 0.26, 0.74];
+          let chosenPt = pts[Math.floor(pts.length * 0.5)];
+          for (const r of ratios) {
+            const pt = pts[Math.min(pts.length - 1, Math.max(0, Math.floor(pts.length * r)))];
+            const hitsAnyCard = obstacles.some(ob => pointHitsBox(pt[0], pt[1], ob, -6));
+            if (!hitsAnyCard) {
+              chosenPt = pt;
+              break;
+            }
+          }
+          pendingLabels.push({
+            lx: chosenPt[0],
+            ly: chosenPt[1],
+            w: approxW,
+            h: 22,
+            text: displayLabel
+          });
+        }
+      });
+
+      for (let pass = 0; pass < 8; pass++) {
+        let moved = false;
+        for (let i = 0; i < pendingLabels.length; i++) {
+          for (let j = i + 1; j < pendingLabels.length; j++) {
+            const a = pendingLabels[i], b = pendingLabels[j];
+            const ox = Math.min(a.lx + a.w / 2, b.lx + b.w / 2) - Math.max(a.lx - a.w / 2, b.lx - b.w / 2);
+            const oy = Math.min(a.ly + a.h / 2, b.ly + b.h / 2) - Math.max(a.ly - a.h / 2, b.ly - a.h / 2);
+            if (ox > -4 && oy > -2) {
+              const pushY = (oy + 6) / 2;
+              if (a.ly <= b.ly) { a.ly -= pushY; b.ly += pushY; }
+              else { a.ly += pushY; b.ly -= pushY; }
+              moved = true;
+            }
+          }
+        }
+        if (!moved) break;
+      }
+
+      const labelsHtml = pendingLabels.map(lb => `
+        <g transform="translate(${lb.lx.toFixed(1)}, ${lb.ly.toFixed(1)})">
+          <rect x="${(-lb.w / 2).toFixed(1)}" y="-11" width="${lb.w.toFixed(1)}" height="22" rx="6" class="edge-label-bg"></rect>
+          <text x="0" y="4" text-anchor="middle" class="edge-label-text">${escapeHtml(lb.text)}</text>
+        </g>
+      `);
+
+      edgesSvg.innerHTML = `<defs>${markers}</defs><g class="edges-paths">${pathsHtml.join('')}</g><g class="edges-labels">${labelsHtml.join('')}</g>`;
+    }
+
+    function fitCanvasToViewport() {
+      const vpW = canvasViewport.clientWidth;
+      const vpH = canvasViewport.clientHeight;
+      const contentW = canvasContent.offsetWidth;
+      const contentH = canvasContent.offsetHeight;
+      if (!vpW || !vpH || !contentW || !contentH) return;
+      const scaleX = (vpW - 36) / contentW;
+      const scaleY = (vpH - 96) / contentH;
+      state.zoom = Math.max(0.35, Math.min(1.15, Math.min(scaleX, scaleY)));
+      state.panX = Math.max(16, (vpW - contentW * state.zoom) / 2);
+      state.panY = 58;
+      updateStageTransform();
+      requestAnimationFrame(() => renderEdges());
+    }
+
+    function focusCanvasOnNode(nodeId) {
+      const node = nodeMap.get(nodeId);
+      if (!node) return;
+      state.collapsedPlanes.delete(node.planeId);
+      state.collapsedSubsystems.delete(node.subId);
+      state.selectedNodeId = nodeId;
+      switchView('canvas');
+      renderCanvas();
+      renderInspector();
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`dom-node-${nodeId}`);
+        if (!el) return;
+        const vpW = canvasViewport.clientWidth;
+        const vpH = canvasViewport.clientHeight;
+        const rootRect = canvasContent.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const z = state.zoom || 1;
+        const localCx = (elRect.left - rootRect.left + elRect.width / 2) / z;
+        const localCy = (elRect.top - rootRect.top + elRect.height / 2) / z;
+        state.zoom = Math.max(state.zoom, 0.92);
+        state.panX = vpW / 2 - localCx * state.zoom;
+        state.panY = vpH / 2 - localCy * state.zoom;
+        updateStageTransform();
+        renderEdges();
+      });
+    }
+
+    function renderLifecycleView() {
+      const root = document.getElementById('lifecycle-root');
+      root.innerHTML = LIFECYCLE_FLOWS.map(flow => `
+        <section class="section-card">
+          <div>
+            <h3 class="t-title">${escapeHtml(flow.title)}</h3>
+            <p class="t-sub">${escapeHtml(flow.subtitle)}</p>
+          </div>
+          <div class="steps-grid">
+            ${flow.steps.map(step => `
+              <button type="button" data-select-node="${step.nodeId}" class="step-btn">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;">
+                  <span class="pill pill-rfc">${escapeHtml(step.num)}</span>
+                  <span style="font-size: 12px; color: var(--link); font-weight: 500;">查看源码 →</span>
+                </div>
+                <div style="font-size: 12px; font-weight: 700;">${escapeHtml(step.title)}</div>
+                <p class="t-sub">${escapeHtml(step.desc)}</p>
+              </button>
+            `).join('')}
+          </div>
+        </section>
+      `).join('');
+    }
+
+    function renderTreeNode(item, depth) {
+      const hasChildren = item.children && item.children.length > 0;
+      const isExpanded = state.treeExpanded.has(item.name);
+      const q = state.search.trim().toLowerCase();
+      const matchesSelf = !q || item.name.toLowerCase().includes(q) || (item.badge || '').toLowerCase().includes(q);
+      const childMatches = hasChildren ? item.children.some(c => JSON.stringify(c).toLowerCase().includes(q)) : false;
+      if (q && !matchesSelf && !childMatches) return '';
+
+      return `
+        <li style="list-style: none;">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; margin-left: ${depth * 18}px;">
+            ${hasChildren ? `
+              <button type="button" class="btn-subtle mono" style="padding: 1px 6px;" data-tree-toggle="${escapeHtml(item.name)}" aria-expanded="${isExpanded}">
+                ${isExpanded ? '▾' : '▸'}
+              </button>
+            ` : `<span style="width: 24px; display: inline-block; text-align: center;" class="muted" aria-hidden="true">•</span>`}
+            <button type="button" class="mono" style="text-align: left; font-size: 12px; font-weight: 600; color: var(--code-foreground); background: transparent; border: 0; padding: 0;" data-select-node="${item.nodeId}">
+              ${escapeHtml(item.name)}
+            </button>
+            ${item.badge ? `<span class="${pillClass(item.badge)}">${escapeHtml(item.badge)}</span>` : ''}
+            <button type="button" class="btn-card" style="margin-left: auto;" data-locate-node="${item.nodeId}">
+              📍 架构图定位
+            </button>
+          </div>
+          ${hasChildren && (isExpanded || q) ? `<ul role="list" style="margin: 0; padding: 0;">${item.children.map(c => renderTreeNode(c, depth + 1)).join('')}</ul>` : ''}
+        </li>
+      `;
+    }
+
+    function renderTreeView() {
+      const root = document.getElementById('tree-root');
+      root.innerHTML = `<ul role="list" style="margin: 0; padding: 0;">${CODE_TREE.map(item => renderTreeNode(item, 0)).join('')}</ul>`;
+    }
+
+    function statusBadge(st) {
+      if (st === 'merged') return '<span class="pill pill-merged">✅ 已合入</span>';
+      if (st === 'wip') return '<span class="pill pill-wip">🔧 在途 / 本地分支</span>';
+      if (st === 'rfc') return '<span class="pill pill-rfc">🎯 RFC 待推进</span>';
+      return '<span class="pill pill-pitfall">📦 归档暂停</span>';
+    }
+
+    function hwLabel(hw) {
+      if (hw === 'npu') return 'Ascend NPU';
+      if (hw === 'cuda') return 'NVIDIA SM120 / H20';
+      if (hw === 'apple') return 'Apple M5';
+      return '跨平台公共层';
+    }
+
+    function renderMatrixView() {
+      const root = document.getElementById('matrix-root');
+      const q = state.search.trim().toLowerCase();
+      const rows = RFC_MATRIX.filter(r => {
+        if (state.hwFilter !== 'all' && r.hw !== state.hwFilter) return false;
+        if (state.statusFilter !== 'all' && r.status !== state.statusFilter) return false;
+        if (q) {
+          return `${r.id} ${r.title} ${r.anchor} ${r.dod}`.toLowerCase().includes(q);
+        }
+        return true;
+      });
+
+      root.innerHTML = `
+        <section class="section-card" style="padding: 0; overflow: hidden;">
+          <div style="overflow-x: auto;">
+            <table class="matrix-table">
+              <caption style="text-align: left; font-weight: 700; font-size: 14px; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--sidebar);">
+                SGLang 跨硬件演进路线（RFC-01~04）与 Ascend MXFP 里程碑（G1–G6）总表（共 ${rows.length} 项）
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">编号 / PR</th>
+                  <th scope="col">硬件线</th>
+                  <th scope="col">状态</th>
+                  <th scope="col">目标与核心锚点文件</th>
+                  <th scope="col">验收判据 / 机制要点</th>
+                  <th scope="col">定位</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map(r => `
+                  <tr>
+                    <td class="mono" style="font-weight: 700; white-space: nowrap;">${escapeHtml(r.id)}</td>
+                    <td style="white-space: nowrap;"><span class="pill">${escapeHtml(hwLabel(r.hw))}</span></td>
+                    <td style="white-space: nowrap;">${statusBadge(r.status)}</td>
+                    <td>
+                      <div style="font-weight: 600;">${escapeHtml(r.title)}</div>
+                      <code class="code-chip" style="display: inline-block; margin-top: 4px;">${escapeHtml(r.anchor)}</code>
+                    </td>
+                    <td class="muted">${escapeHtml(r.dod)}</td>
+                    <td style="white-space: nowrap;">
+                      <button type="button" data-locate-node="${r.nodeId}" class="btn-card">📍 图定位</button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section style="display: flex; flex-direction: column; gap: 12px;">
+          <h3 class="t-title">⚠️ 跨硬件量化与运行时 8 大必知架构陷阱（提炼自 known-pitfalls.md）</h3>
+          <div class="pitfalls-grid">
+            ${PITFALLS.map(p => `
+              <article class="section-card">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                  <h4 style="margin: 0; font-size: 12px; font-weight: 700;">${escapeHtml(p.title)}</h4>
+                  <button type="button" data-locate-node="${p.nodeId}" class="btn-card" style="flex-shrink: 0;">📍 定位模块</button>
+                </div>
+                <p class="t-sub">${escapeHtml(p.rule)}</p>
+              </article>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderInspector() {
+      const body = document.getElementById('inspector-body');
+      const node = nodeMap.get(state.selectedNodeId);
+      if (!node) {
+        body.innerHTML = `<p class="t-sub">点击任意架构节点、生命周期步骤或代码树目录，即可在此查看深度代码剖析。</p>`;
+        return;
+      }
+
+      const upstream = ARCH_EDGES.filter(e => e.to === node.id);
+      const downstream = ARCH_EDGES.filter(e => e.from === node.id);
+
+      body.innerHTML = `
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <div class="t-sub">${escapeHtml(node.planeTitle)} › ${escapeHtml(node.subTitle)}</div>
+          <h3 style="margin: 0; font-size: 15px; font-weight: 700;">${escapeHtml(node.title)}</h3>
+          <div style="display: flex; flex-wrap: wrap; gap: 4px;">${(node.tags || []).map(t => `<span class="${pillClass(t)}">${escapeHtml(t)}</span>`).join('')}</div>
+          <div>
+            <button type="button" data-locate-node="${node.id}" class="btn-subtle" style="background: var(--primary); color: var(--primary-foreground); border-color: var(--primary);">
+              📍 在全景画布居中聚焦
+            </button>
+          </div>
+        </div>
+
+        <div class="section-card" style="padding: 12px;">
+          <div style="font-size: 12px; font-weight: 700;">职责与机制剖析</div>
+          <p style="margin: 0; font-size: 12px; line-height: 1.55;">${escapeHtml(node.details)}</p>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <div style="font-size: 12px; font-weight: 700;">源码文件入口</div>
+          <ul role="list" style="margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px;">
+            ${(node.files || []).map(f => `<li style="list-style: none;"><code class="code-chip" style="display: block;">${escapeHtml(f)}</code></li>`).join('')}
+          </ul>
+        </div>
+
+        ${(node.symbols && node.symbols.length) ? `
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <div style="font-size: 12px; font-weight: 700;">核心类 / 函数符号</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+              ${node.symbols.map(s => `<code class="code-chip">${escapeHtml(s)}</code>`).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${(node.pitfalls && node.pitfalls.length) ? `
+          <div class="section-card" style="padding: 12px; border-color: var(--error);">
+            <div style="font-size: 12px; font-weight: 700; color: var(--error);">⚠️ 已知边界与陷阱</div>
+            <ul role="list" style="margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; font-size: 12px;">
+              ${node.pitfalls.map(p => `<li>${escapeHtml(p)}</li>`).join('')}
+            </ul>
+          </div>
+        ` : ''}
+
+        <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border);">
+          <div style="font-size: 12px; font-weight: 700;">上下游调用关系</div>
+          ${upstream.length ? `
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <div class="t-sub">上游输入 (${upstream.length}):</div>
+              ${upstream.map(e => {
+                const src = nodeMap.get(e.from);
+                return src ? `<button type="button" data-select-node="${src.id}" class="btn-card" style="display: flex; justify-content: space-between; gap: 8px; text-align: left;"><span>← ${escapeHtml(src.title)}</span><span class="muted">${escapeHtml(e.label)}</span></button>` : '';
+              }).join('')}
+            </div>
+          ` : ''}
+          ${downstream.length ? `
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <div class="t-sub">下游调用 (${downstream.length}):</div>
+              ${downstream.map(e => {
+                const dst = nodeMap.get(e.to);
+                return dst ? `<button type="button" data-select-node="${dst.id}" class="btn-card" style="display: flex; justify-content: space-between; gap: 8px; text-align: left;"><span>→ ${escapeHtml(dst.title)}</span><span class="muted">${escapeHtml(e.label)}</span></button>` : '';
+              }).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function updateSearchCount() {
+      const q = state.search.trim();
+      const countEl = document.getElementById('search-count');
+      const clearBtn = document.getElementById('search-clear');
+      clearBtn.hidden = !q;
+      if (!q && state.lens === 'all') {
+        countEl.textContent = '';
+        return;
+      }
+      let matched = 0;
+      for (const node of nodeMap.values()) {
+        if (isNodeActiveByFilter(node).match) matched++;
+      }
+      countEl.textContent = `${matched}/${nodeMap.size}`;
+    }
+
+    function switchView(viewName) {
+      if (state.view === viewName) return;
+      state.view = viewName;
+      const host = document.getElementById('main-view-host');
+      applyScopedTransition(host, () => {
+        document.querySelectorAll('[role="tab"]').forEach(tab => {
+          const active = tab.dataset.view === viewName;
+          tab.setAttribute('aria-selected', String(active));
+          tab.classList.toggle('is-active', active);
+        });
+        ['canvas', 'lifecycle', 'tree', 'matrix'].forEach(v => {
+          document.getElementById(`panel-${v}`).hidden = v !== viewName;
+        });
+        if (viewName === 'canvas') requestAnimationFrame(() => renderEdges());
+        if (viewName === 'lifecycle') renderLifecycleView();
+        if (viewName === 'tree') renderTreeView();
+        if (viewName === 'matrix') renderMatrixView();
+      });
+    }
+
+    function setDepth(depth) {
+      state.depth = depth;
+      state.collapsedPlanes.clear();
+      state.collapsedSubsystems.clear();
+      state.expandedL4Nodes.clear();
+
+      if (depth === 1) {
+        ARCH_PLANES.forEach(p => state.collapsedPlanes.add(p.id));
+      } else if (depth === 2) {
+        ARCH_PLANES.forEach(p => p.subsystems.forEach(s => state.collapsedSubsystems.add(s.id)));
+      }
+      document.querySelectorAll('[data-depth]').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(Number(btn.dataset.depth) === depth));
+      });
+      renderCanvas();
+    }
+
+    function selectNode(nodeId) {
+      if (!nodeMap.has(nodeId)) return;
+      state.selectedNodeId = nodeId;
+      if (!state.asideOpen) toggleAside(true);
+      applyScopedTransition(document.getElementById('detail-inspector'), () => {
+        renderInspector();
+      });
+      if (state.view === 'canvas') {
+        document.querySelectorAll('.node-card').forEach(card => {
+          card.classList.toggle('is-selected', card.dataset.nodeCard === nodeId);
+        });
+        renderEdges();
+      }
+    }
+
+    function toggleAside(forceOpen) {
+      state.asideOpen = typeof forceOpen === 'boolean' ? forceOpen : !state.asideOpen;
+      const aside = document.getElementById('detail-inspector');
+      const btn = document.getElementById('toggle-aside-btn');
+      aside.classList.toggle('is-collapsed', !state.asideOpen);
+      btn.setAttribute('aria-expanded', String(state.asideOpen));
+      btn.textContent = state.asideOpen ? '收起剖析面板' : '打开剖析面板';
+      setTimeout(() => renderEdges(), 200);
+    }
+
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener('click', () => switchView(tab.dataset.view));
+      tab.addEventListener('keydown', (e) => {
+        let next = null;
+        if (e.key === 'ArrowRight') next = tabs[(idx + 1) % tabs.length];
+        if (e.key === 'ArrowLeft') next = tabs[(idx - 1 + tabs.length) % tabs.length];
+        if (e.key === 'Home') next = tabs[0];
+        if (e.key === 'End') next = tabs[tabs.length - 1];
+        if (next) {
+          e.preventDefault();
+          next.focus();
+          switchView(next.dataset.view);
+        }
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest('button');
+      if (!target) {
+        const card = e.target.closest('[data-node-card]');
+        if (card) selectNode(card.dataset.nodeCard);
+        return;
+      }
+
+      if (target.dataset.lens) {
+        state.lens = target.dataset.lens;
+        document.querySelectorAll('[data-lens]').forEach(b => b.setAttribute('aria-pressed', String(b === target)));
+        renderCanvas();
+        return;
+      }
+      if (target.dataset.depth) {
+        setDepth(Number(target.dataset.depth));
+        return;
+      }
+      if (target.dataset.edgeMode) {
+        state.edgeMode = target.dataset.edgeMode;
+        document.querySelectorAll('[data-edge-mode]').forEach(b => b.setAttribute('aria-pressed', String(b === target)));
+        renderEdges();
+        return;
+      }
+      if (target.dataset.togglePlane) {
+        const pid = target.dataset.togglePlane;
+        if (state.collapsedPlanes.has(pid)) state.collapsedPlanes.delete(pid);
+        else state.collapsedPlanes.add(pid);
+        renderCanvas();
+        return;
+      }
+      if (target.dataset.toggleSub) {
+        const sid = target.dataset.toggleSub;
+        if (state.collapsedSubsystems.has(sid)) state.collapsedSubsystems.delete(sid);
+        else state.collapsedSubsystems.add(sid);
+        renderCanvas();
+        return;
+      }
+      if (target.dataset.toggleL4) {
+        const nid = target.dataset.toggleL4;
+        if (state.expandedL4Nodes.has(nid)) state.expandedL4Nodes.delete(nid);
+        else state.expandedL4Nodes.add(nid);
+        renderCanvas();
+        return;
+      }
+      if (target.dataset.locateNode) {
+        focusCanvasOnNode(target.dataset.locateNode);
+        return;
+      }
+      if (target.dataset.selectNode) {
+        selectNode(target.dataset.selectNode);
+        return;
+      }
+      if (target.dataset.treeToggle) {
+        const name = target.dataset.treeToggle;
+        if (state.treeExpanded.has(name)) state.treeExpanded.delete(name);
+        else state.treeExpanded.add(name);
+        renderTreeView();
+        return;
+      }
+      if (target.dataset.hw) {
+        state.hwFilter = target.dataset.hw;
+        document.querySelectorAll('[data-hw]').forEach(b => b.setAttribute('aria-pressed', String(b === target)));
+        renderMatrixView();
+        return;
+      }
+      if (target.dataset.status) {
+        state.statusFilter = target.dataset.status;
+        document.querySelectorAll('[data-status]').forEach(b => b.setAttribute('aria-pressed', String(b === target)));
+        renderMatrixView();
+        return;
+      }
+    });
+
+    planesRoot.addEventListener('mouseover', (e) => {
+      const nodeCard = e.target.closest('[data-node-card]');
+      let next = null;
+      if (nodeCard) {
+        next = { kind: 'node', id: nodeCard.dataset.nodeCard };
+      } else {
+        const subCard = e.target.closest('[data-sub-card]');
+        if (subCard && state.collapsedSubsystems.has(subCard.dataset.subCard)) {
+          next = { kind: 'sub', id: subCard.dataset.subCard };
+        } else {
+          const planeCard = e.target.closest('[data-plane-card]');
+          if (planeCard && state.collapsedPlanes.has(planeCard.dataset.planeCard)) {
+            next = { kind: 'plane', id: planeCard.dataset.planeCard };
+          }
+        }
+      }
+      const prevKey = state.hoveredTarget ? `${state.hoveredTarget.kind}:${state.hoveredTarget.id}` : '';
+      const nextKey = next ? `${next.kind}:${next.id}` : '';
+      if (nextKey !== prevKey) {
+        state.hoveredTarget = next;
+        renderEdges();
+      }
+    });
+    planesRoot.addEventListener('mouseleave', () => {
+      if (state.hoveredTarget) {
+        state.hoveredTarget = null;
+        renderEdges();
+      }
+    });
+
+    let isPanning = false;
+    let panStartX = 0;
+    let panStartY = 0;
+    let startPanX = 0;
+    let startPanY = 0;
+
+    canvasViewport.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 && e.button !== 1) return;
+      if (e.button === 0 && e.target.closest('button, a, input, [data-node-card], .floating-toolbar, .legend-bar')) return;
+      isPanning = true;
+      panStartX = e.clientX;
+      panStartY = e.clientY;
+      startPanX = state.panX;
+      startPanY = state.panY;
+      canvasViewport.classList.add('is-panning');
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isPanning) return;
+      state.panX = startPanX + (e.clientX - panStartX);
+      state.panY = startPanY + (e.clientY - panStartY);
+      updateStageTransform();
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!isPanning) return;
+      isPanning = false;
+      canvasViewport.classList.remove('is-panning');
+    });
+
+    canvasViewport.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = canvasViewport.getBoundingClientRect();
+      const cursorX = e.clientX - rect.left;
+      const cursorY = e.clientY - rect.top;
+      const factor = e.deltaY < 0 ? 1.1 : 0.91;
+      const nextZoom = Math.max(0.35, Math.min(2.4, state.zoom * factor));
+      state.panX = cursorX - (cursorX - state.panX) * (nextZoom / state.zoom);
+      state.panY = cursorY - (cursorY - state.panY) * (nextZoom / state.zoom);
+      state.zoom = nextZoom;
+      updateStageTransform();
+    }, { passive: false });
+
+    canvasViewport.addEventListener('dblclick', (e) => {
+      if (e.target.closest('[data-node-card], button')) return;
+      fitCanvasToViewport();
+    });
+
+    document.getElementById('zoom-in-btn').addEventListener('click', () => {
+      state.zoom = Math.min(2.4, state.zoom * 1.15);
+      updateStageTransform();
+    });
+    document.getElementById('zoom-out-btn').addEventListener('click', () => {
+      state.zoom = Math.max(0.35, state.zoom / 1.15);
+      updateStageTransform();
+    });
+    zoomResetBtn.addEventListener('click', () => {
+      state.zoom = 1;
+      state.panX = 24;
+      state.panY = 64;
+      updateStageTransform();
+    });
+    document.getElementById('zoom-fit-btn').addEventListener('click', fitCanvasToViewport);
+
+    const searchInput = document.getElementById('arch-search');
+    searchInput.addEventListener('input', () => {
+      state.search = searchInput.value;
+      renderCanvas();
+      if (state.view === 'tree') renderTreeView();
+      if (state.view === 'matrix') renderMatrixView();
+    });
+    document.getElementById('search-clear').addEventListener('click', () => {
+      searchInput.value = '';
+      state.search = '';
+      renderCanvas();
+      if (state.view === 'tree') renderTreeView();
+      if (state.view === 'matrix') renderMatrixView();
+      searchInput.focus();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === '/' && document.activeElement !== searchInput) {
+        e.preventDefault();
+        searchInput.focus();
+      }
+    });
+
+    function collectNames(items, maxDepth, curDepth, out) {
+      if (curDepth >= maxDepth) return;
+      for (const it of items) {
+        if (it.children && it.children.length) {
+          out.add(it.name);
+          collectNames(it.children, maxDepth, curDepth + 1, out);
+        }
+      }
+    }
+    document.getElementById('tree-expand-all').addEventListener('click', () => {
+      collectNames(CODE_TREE, 99, 0, state.treeExpanded);
+      renderTreeView();
+    });
+    document.getElementById('tree-collapse-l2').addEventListener('click', () => {
+      state.treeExpanded.clear();
+      collectNames(CODE_TREE, 2, 0, state.treeExpanded);
+      renderTreeView();
+    });
+    document.getElementById('tree-collapse-l3').addEventListener('click', () => {
+      state.treeExpanded.clear();
+      collectNames(CODE_TREE, 3, 0, state.treeExpanded);
+      renderTreeView();
+    });
+
+    document.getElementById('toggle-aside-btn').addEventListener('click', () => toggleAside());
+    document.getElementById('close-aside-btn').addEventListener('click', () => toggleAside(false));
+
+    // Manual theme toggle (light-dark() + fallback support)
+    const themeBtn = document.getElementById('theme-cycle-btn');
+    const themeLabels = { system: '主题: 跟随系统', dark: '主题: 深色', light: '主题: 浅色' };
+    themeBtn.addEventListener('click', () => {
+      const order = ['system', 'dark', 'light'];
+      state.themePref = order[(order.indexOf(state.themePref) + 1) % order.length];
+      if (state.themePref === 'system') {
+        document.documentElement.removeAttribute('data-theme');
+      } else {
+        document.documentElement.setAttribute('data-theme', state.themePref);
+      }
+      themeBtn.textContent = themeLabels[state.themePref];
+      renderEdges();
+    });
+
+    const ro = new ResizeObserver(() => {
+      if (state.view === 'canvas') requestAnimationFrame(() => renderEdges());
+    });
+    ro.observe(canvasContent);
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderEdges());
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    renderCanvas();
+    renderInspector();
+    requestAnimationFrame(() => fitCanvasToViewport());
+  </script>
+</body>
+</html>
