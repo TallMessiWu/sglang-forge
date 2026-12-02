@@ -450,7 +450,7 @@
     .node-hover-code-popover {
       position: fixed; z-index: 90;
       width: min(580px, calc(100vw - 24px));
-      max-height: min(520px, calc(100vh - 24px));
+      max-height: calc(100vh - 24px);
       overflow-y: auto;
       border-radius: 10px;
       border: 1px solid var(--border);
@@ -460,6 +460,19 @@
       padding: 12px;
       display: flex; flex-direction: column; gap: 8px;
       pointer-events: none;
+    }
+    .hover-sync-note {
+      font-size: 12px;
+      line-height: 1.4;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid color-mix(in srgb, var(--chart-2) 45%, transparent);
+      background: color-mix(in srgb, var(--chart-2) 12%, var(--sidebar));
+      color: var(--foreground);
+    }
+    .hover-sync-note.is-synced {
+      border-color: color-mix(in srgb, var(--chart-4) 45%, transparent);
+      background: color-mix(in srgb, var(--chart-4) 12%, var(--sidebar));
     }
     .call-chain-strip {
       font-size: 12px;
@@ -500,7 +513,7 @@
         <div class="brand-badge" aria-hidden="true">Q</div>
         <div style="min-width:0;">
           <h1 class="t-title">SGLang 量化子系统 2D 代码架构图 · 在线 / 离线 / Diffusion 全景拓扑</h1>
-          <p class="t-sub">5 层平面 × 并行柱面拓扑 · 动态有向数据流 · Hover 看源码 · 3 个真实 CLI 命令端到端单步路径回放（sglang/main · 8f77620bfa）</p>
+          <p class="t-sub">5 层平面 × 并行柱面拓扑 · 动态有向数据流 · Hover 看源码 · 3 个真实 CLI 命令端到端单步路径回放（sglang/main · 8f77620bfa）· v2.2</p>
         </div>
       </div>
 
@@ -1341,7 +1354,14 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
             const stepNum = scNodeSteps.get(node.id);
             const inScenario = !sc || scNodeSteps.has(node.id);
             const isStepActive = activeStep && activeStep.nodeId === node.id;
-            const isDimmed = sc && (!inScenario || (activeStep && !isStepActive));
+            const isDimmed = sc && !isSelected && (!inScenario || (activeStep && !isStepActive));
+            const viewData = resolveNodeViewData(node.id);
+            const cardCodeLines = (viewData ? viewData.code : node.miniCode)
+              .split("\n")
+              .map((l) => l.trim())
+              .filter((l) => l && !l.startsWith("#"))
+              .slice(0, 2);
+            const cardMiniCode = cardCodeLines.length ? cardCodeLines.join("\n") : node.miniCode;
 
             const cls = [
               "node-card",
@@ -1358,7 +1378,7 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
                 </div>
                 <div class="node-file">${escapeHtml(node.file.split(" · ")[0])}</div>
                 <p class="node-desc">${escapeHtml(node.summary)}</p>
-                <div class="node-mini-code">${highlightCode(node.miniCode)}</div>
+                <div class="node-mini-code">${highlightCode(cardMiniCode)}</div>
               </div>
             `;
           }).join("");
@@ -1676,7 +1696,13 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
         const data = resolveNodeViewData(nodeId);
         if (!data || !anchorEl) return;
         const { node, step, badgeText, callChain, file, summary, contracts, code } = data;
+        const isSynced = nodeId === state.selectedNodeId;
+        const selectedNode = nodeMap.get(state.selectedNodeId);
+        const syncHtml = isSynced
+          ? `<div class="hover-sync-note is-synced">✓ 与右侧「代码与契约剖析」完全同步</div>`
+          : `<div class="hover-sync-note">👀 正在悬停预览其他节点 · 点击卡片同步到右侧（当前右侧显示: ${escapeHtml(selectedNode ? selectedNode.title : "无")}）</div>`;
         hoverCodeEl.innerHTML = `
+          ${syncHtml}
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
             <strong style="font-size:12px;">${escapeHtml(node.title)}</strong>
             <span class="pill ${step ? "pill-online" : "pill-ctrl"}">${escapeHtml(badgeText)}</span>
@@ -1687,7 +1713,13 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
           <div style="display:flex; flex-wrap:wrap; gap:4px;">
             ${contracts.map((c) => `<code class="code-chip">${escapeHtml(c)}</code>`).join("")}
           </div>
-          <div class="code-snippet-box"><pre class="code-snippet-pre">${highlightCode(code)}</pre></div>
+          <div class="code-snippet-box">
+            <div class="code-snippet-head">
+              <span>Python 完整调用链片段</span>
+              <span>sglang/main</span>
+            </div>
+            <pre class="code-snippet-pre">${highlightCode(code)}</pre>
+          </div>
         `;
         hoverCodeEl.hidden = false;
 
@@ -1704,7 +1736,22 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
         hoverCodeEl.style.top = `${top}px`;
       }
 
+      function selectNode(nodeId) {
+        if (!nodeMap.has(nodeId)) return;
+        state.selectedNodeId = nodeId;
+        const sc = getActiveScenarioObj();
+        if (sc) {
+          const matched = sc.steps.find((s) => s.nodeId === nodeId);
+          state.stepIndex = matched ? matched.num : 0;
+          renderLiveBanner();
+        }
+        if (!state.asideOpen) toggleAside(true);
+        renderCanvas();
+        renderInspector();
+      }
+
       function setScenario(scId) {
+        hideHoverCode();
         state.scenario = scId;
         state.stepIndex = scId === "all" ? 0 : 1;
         document.querySelectorAll("[data-scenario]").forEach((b) => {
@@ -1723,6 +1770,7 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
       function setStep(num) {
         const sc = getActiveScenarioObj();
         if (!sc) return;
+        hideHoverCode();
         state.stepIndex = num;
         const step = getActiveStepObj();
         if (step) {
@@ -1765,10 +1813,7 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
         if (!btn) {
           const card = e.target.closest("[data-node-card]");
           if (card) {
-            state.selectedNodeId = card.dataset.nodeCard;
-            if (!state.asideOpen) toggleAside(true);
-            renderCanvas();
-            renderInspector();
+            selectNode(card.dataset.nodeCard);
           }
           return;
         }
@@ -1799,10 +1844,7 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
           return;
         }
         if (btn.dataset.selectNode) {
-          state.selectedNodeId = btn.dataset.selectNode;
-          if (!state.asideOpen) toggleAside(true);
-          renderCanvas();
-          renderInspector();
+          selectNode(btn.dataset.selectNode);
           return;
         }
         if (btn.dataset.locateNode) {

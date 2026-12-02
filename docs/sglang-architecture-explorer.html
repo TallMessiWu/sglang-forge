@@ -364,7 +364,7 @@
       position: fixed;
       z-index: 80;
       width: min(500px, calc(100vw - 24px));
-      max-height: min(440px, calc(100vh - 24px));
+      max-height: calc(100vh - 24px);
       overflow-y: auto;
       border-radius: 10px;
       border: 1px solid var(--border);
@@ -378,6 +378,19 @@
       pointer-events: none;
     }
     .node-hover-code-popover[hidden] { display: none !important; }
+    .hover-sync-note {
+      font-size: 12px;
+      line-height: 1.4;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid color-mix(in srgb, var(--chart-2) 45%, transparent);
+      background: color-mix(in srgb, var(--chart-2) 12%, var(--sidebar));
+      color: var(--foreground);
+    }
+    .hover-sync-note.is-synced {
+      border-color: color-mix(in srgb, var(--chart-4) 45%, transparent);
+      background: color-mix(in srgb, var(--chart-4) 12%, var(--sidebar));
+    }
 
     @media (prefers-reduced-motion: reduce) {
       ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
@@ -392,7 +405,7 @@
         <div class="brand-badge" aria-hidden="true">SG</div>
         <div>
           <h1 class="t-title">SGLang 全景代码架构图 · 跨硬件与 RFC 深度导航</h1>
-          <p class="t-sub">覆盖 Router / CLI / SRT / Diffusion <code class="code-chip">multimodal_gen</code> / NPU · SM120 · Apple M5 后端 / <code class="code-chip">sgl-kernel</code> &amp; <code class="code-chip">sgl-kernel-npu</code></p>
+          <p class="t-sub">覆盖 Router / CLI / SRT / Diffusion <code class="code-chip">multimodal_gen</code> / NPU · SM120 · Apple M5 后端 / <code class="code-chip">sgl-kernel</code> &amp; <code class="code-chip">sgl-kernel-npu</code> · v2.2</p>
         </div>
       </div>
 
@@ -1809,6 +1822,7 @@ output = torch_npu.npu_dual_level_quant_matmul(
       statusFilter: 'all',
       walkthroughId: 'wt-serve-online',
       walkthroughStep: 'all',
+      activeWalkthroughStep: null,
       hoverCodeEnabled: true,
       treeExpanded: new Set(['sglang/<worktree>/', 'python/sglang/', 'srt/', 'multimodal_gen/', 'kernels/', 'sgl-kernel-npu/<worktree>/']),
       zoom: 0.78,
@@ -1890,11 +1904,11 @@ output = torch_npu.npu_dual_level_quant_matmul(
           ].filter(Boolean).join(' ');
 
           const tagsHtml = (node.tags || []).map(t => `<span class="${pillClass(t)}">${escapeHtml(t)}</span>`).join('');
-          const snippetObj = NODE_CODE_SNIPPETS[node.id];
-          const l4CodeHtml = snippetObj ? `
+          const codeView = resolveNodeCodeView(node.id);
+          const l4CodeHtml = codeView ? `
             <div class="code-snippet-box" style="margin-top: 4px;">
-              <div class="code-snippet-head"><span>${escapeHtml(snippetObj.file.split(' · ')[0])}</span></div>
-              <pre class="code-snippet-pre">${highlightCode(snippetObj.code.split('\n').slice(0, 4).join('\n'))}</pre>
+              <div class="code-snippet-head"><span>${escapeHtml(codeView.file.split(' · ')[0])}</span></div>
+              <pre class="code-snippet-pre">${highlightCode(codeView.code.split('\n').slice(0, 4).join('\n'))}</pre>
             </div>
           ` : '';
           const l4Html = showL4 ? `
@@ -2409,8 +2423,8 @@ output = torch_npu.npu_dual_level_quant_matmul(
                     <code class="code-chip">${escapeHtml(step.file)}</code>
                   </div>
                   <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-                    <button type="button" class="btn-card" data-select-node="${escapeHtml(step.nodeId)}">🔍 右侧看详情</button>
-                    <button type="button" class="btn-card" data-locate-node="${escapeHtml(step.nodeId)}">📍 画布定位</button>
+                    <button type="button" class="btn-card" data-select-node="${escapeHtml(step.nodeId)}" data-wt-ref="${escapeHtml(wt.id)}:${escapeHtml(step.num)}">🔍 右侧看详情</button>
+                    <button type="button" class="btn-card" data-locate-node="${escapeHtml(step.nodeId)}" data-wt-ref="${escapeHtml(wt.id)}:${escapeHtml(step.num)}">📍 画布定位</button>
                   </div>
                 </div>
                 <p style="margin: 0; font-size: 12px; line-height: 1.55; color: var(--foreground);">${escapeHtml(step.summary)}</p>
@@ -2566,6 +2580,50 @@ output = torch_npu.npu_dual_level_quant_matmul(
       `;
     }
 
+    function getActiveWalkthroughStepObj() {
+      const ref = state.activeWalkthroughStep;
+      if (!ref) return null;
+      const wt = CLI_WALKTHROUGHS.find(w => w.id === ref.wtId);
+      if (!wt) return null;
+      return wt.steps.find(s => String(s.num) === String(ref.stepNum)) || null;
+    }
+
+    function setActiveWtStepFromRef(refStr) {
+      if (!refStr) return;
+      const parts = String(refStr).split(':');
+      const wtId = parts[0];
+      const stepNum = parts.slice(1).join(':');
+      const wt = CLI_WALKTHROUGHS.find(w => w.id === wtId);
+      const step = wt?.steps.find(s => String(s.num) === String(stepNum));
+      state.activeWalkthroughStep = step ? { wtId: wt.id, stepNum: String(step.num), nodeId: step.nodeId } : null;
+    }
+
+    function resolveNodeCodeView(nodeId) {
+      const activeWtStep = getActiveWalkthroughStepObj();
+      if (activeWtStep && activeWtStep.nodeId === nodeId) {
+        return {
+          badge: `Step ${activeWtStep.num} · ${activeWtStep.phase}`,
+          file: activeWtStep.file,
+          summary: activeWtStep.summary,
+          chips: activeWtStep.chips || [],
+          code: activeWtStep.code,
+          isWalkthrough: true
+        };
+      }
+      const snippetObj = NODE_CODE_SNIPPETS[nodeId];
+      if (snippetObj) {
+        return {
+          badge: '核心源码片段',
+          file: snippetObj.file,
+          summary: '',
+          chips: [],
+          code: snippetObj.code,
+          isWalkthrough: false
+        };
+      }
+      return null;
+    }
+
     function renderInspector() {
       const body = document.getElementById('inspector-body');
       const node = nodeMap.get(state.selectedNodeId);
@@ -2576,7 +2634,7 @@ output = torch_npu.npu_dual_level_quant_matmul(
 
       const upstream = ARCH_EDGES.filter(e => e.to === node.id);
       const downstream = ARCH_EDGES.filter(e => e.from === node.id);
-      const snippetObj = NODE_CODE_SNIPPETS[node.id];
+      const codeView = resolveNodeCodeView(node.id);
 
       body.innerHTML = `
         <div style="display: flex; flex-direction: column; gap: 8px;">
@@ -2595,13 +2653,22 @@ output = torch_npu.npu_dual_level_quant_matmul(
           <p style="margin: 0; font-size: 12px; line-height: 1.55;">${escapeHtml(node.details)}</p>
         </div>
 
-        ${snippetObj ? `
+        ${codeView ? `
+          ${codeView.isWalkthrough ? `
+            <div class="section-card" style="padding: 12px; border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--card));">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span class="pill pill-rfc">${escapeHtml(codeView.badge)}</span>
+              </div>
+              ${codeView.summary ? `<p style="margin: 0; font-size: 12px; line-height: 1.5;">${escapeHtml(codeView.summary)}</p>` : ''}
+              ${codeView.chips.length ? `<div style="display: flex; flex-wrap: wrap; gap: 4px;">${codeView.chips.map(c => `<code class="code-chip">${escapeHtml(c)}</code>`).join('')}</div>` : ''}
+            </div>
+          ` : ''}
           <div class="code-snippet-box">
             <div class="code-snippet-head">
-              <span>核心源码片段</span>
-              <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(snippetObj.file)}</span>
+              <span>${escapeHtml(codeView.badge)}</span>
+              <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(codeView.file)}</span>
             </div>
-            <pre class="code-snippet-pre">${highlightCode(snippetObj.code)}</pre>
+            <pre class="code-snippet-pre">${highlightCode(codeView.code)}</pre>
           </div>
         ` : ''}
 
@@ -2711,6 +2778,9 @@ output = torch_npu.npu_dual_level_quant_matmul(
 
     function selectNode(nodeId) {
       if (!nodeMap.has(nodeId)) return;
+      if (state.activeWalkthroughStep && state.activeWalkthroughStep.nodeId !== nodeId) {
+        state.activeWalkthroughStep = null;
+      }
       state.selectedNodeId = nodeId;
       if (!state.asideOpen) toggleAside(true);
       applyScopedTransition(document.getElementById('detail-inspector'), () => {
@@ -2797,10 +2867,12 @@ output = torch_npu.npu_dual_level_quant_matmul(
         return;
       }
       if (target.dataset.locateNode) {
+        if (target.dataset.wtRef) setActiveWtStepFromRef(target.dataset.wtRef);
         focusCanvasOnNode(target.dataset.locateNode);
         return;
       }
       if (target.dataset.selectNode) {
+        if (target.dataset.wtRef) setActiveWtStepFromRef(target.dataset.wtRef);
         selectNode(target.dataset.selectNode);
         return;
       }
@@ -2832,6 +2904,7 @@ output = torch_npu.npu_dual_level_quant_matmul(
       if (target.dataset.wtId) {
         state.walkthroughId = target.dataset.wtId;
         state.walkthroughStep = 'all';
+        state.activeWalkthroughStep = null;
         renderWalkthroughView();
         const wt = CLI_WALKTHROUGHS.find(w => w.id === state.walkthroughId);
         if (wt && wt.steps[0]) selectNode(wt.steps[0].nodeId);
@@ -2839,12 +2912,14 @@ output = torch_npu.npu_dual_level_quant_matmul(
       }
       if (target.dataset.wtStep) {
         state.walkthroughStep = target.dataset.wtStep;
+        const wt = CLI_WALKTHROUGHS.find(w => w.id === state.walkthroughId);
+        const step = state.walkthroughStep !== 'all'
+          ? wt?.steps.find(s => String(s.num) === String(state.walkthroughStep))
+          : null;
+        state.activeWalkthroughStep = step ? { wtId: wt.id, stepNum: String(step.num), nodeId: step.nodeId } : null;
         renderWalkthroughView();
-        if (state.walkthroughStep !== 'all') {
-          const wt = CLI_WALKTHROUGHS.find(w => w.id === state.walkthroughId);
-          const step = wt?.steps.find(s => String(s.num) === String(state.walkthroughStep));
-          if (step) selectNode(step.nodeId);
-        }
+        if (step) selectNode(step.nodeId);
+        else renderInspector();
         return;
       }
       if (target.dataset.wtNav) {
@@ -2855,9 +2930,13 @@ output = torch_npu.npu_dual_level_quant_matmul(
           ? (idx <= 0 ? order.length - 1 : idx - 1)
           : (idx + 1) % order.length;
         state.walkthroughStep = order[nextIdx];
+        const step = state.walkthroughStep !== 'all'
+          ? wt.steps.find(s => String(s.num) === String(state.walkthroughStep))
+          : null;
+        state.activeWalkthroughStep = step ? { wtId: wt.id, stepNum: String(step.num), nodeId: step.nodeId } : null;
         renderWalkthroughView();
-        const step = wt.steps.find(s => String(s.num) === String(state.walkthroughStep));
         if (step) selectNode(step.nodeId);
+        else renderInspector();
         return;
       }
     });
@@ -2871,20 +2950,31 @@ output = torch_npu.npu_dual_level_quant_matmul(
 
     function showHoverCodePopover(nodeId, anchorEl) {
       if (!state.hoverCodeEnabled || !hoverCodeEl) return;
-      const snippetObj = NODE_CODE_SNIPPETS[nodeId];
+      const codeView = resolveNodeCodeView(nodeId);
       const node = nodeMap.get(nodeId);
-      if (!snippetObj || !node || !anchorEl) {
+      if (!codeView || !node || !anchorEl) {
         hideHoverCodePopover();
         return;
       }
+      const isSynced = nodeId === state.selectedNodeId;
+      const selectedNode = nodeMap.get(state.selectedNodeId);
+      const syncHtml = isSynced
+        ? `<div class="hover-sync-note is-synced">✓ 与右侧「模块源码剖析」完全同步</div>`
+        : `<div class="hover-sync-note">👀 正在悬停预览其他节点 · 点击同步到右侧（当前右侧显示: ${escapeHtml(selectedNode ? selectedNode.title : '无')}）</div>`;
       hoverCodeEl.innerHTML = `
+        ${syncHtml}
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
           <strong style="font-size:12px;">${escapeHtml(node.title)}</strong>
-          <span class="pill pill-rfc">源码片段</span>
+          <span class="pill pill-rfc">${escapeHtml(codeView.badge)}</span>
         </div>
-        <div style="font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--link); word-break:break-all;">${escapeHtml(snippetObj.file)}</div>
+        ${codeView.isWalkthrough && codeView.summary ? `<p style="margin:0; font-size:12px; color:var(--muted-foreground);">${escapeHtml(codeView.summary)}</p>` : ''}
+        <div style="font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--link); word-break:break-all;">${escapeHtml(codeView.file)}</div>
         <div class="code-snippet-box">
-          <pre class="code-snippet-pre">${highlightCode(snippetObj.code)}</pre>
+          <div class="code-snippet-head">
+            <span>${escapeHtml(codeView.badge)}</span>
+            <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(codeView.file)}</span>
+          </div>
+          <pre class="code-snippet-pre">${highlightCode(codeView.code)}</pre>
         </div>
       `;
       hoverCodeEl.hidden = false;
