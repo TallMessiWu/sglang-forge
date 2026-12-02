@@ -449,8 +449,8 @@
     /* Hover Code Popover */
     .node-hover-code-popover {
       position: fixed; z-index: 90;
-      width: min(500px, calc(100vw - 24px));
-      max-height: min(440px, calc(100vh - 24px));
+      width: min(580px, calc(100vw - 24px));
+      max-height: min(520px, calc(100vh - 24px));
       overflow-y: auto;
       border-radius: 10px;
       border: 1px solid var(--border);
@@ -460,6 +460,17 @@
       padding: 12px;
       display: flex; flex-direction: column; gap: 8px;
       pointer-events: none;
+    }
+    .call-chain-strip {
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--sidebar);
+      border: 1px solid var(--card-border);
+      color: var(--chart-1);
+      word-break: break-word;
+      line-height: 1.45;
     }
 
     /* CLI Table / Walkthrough Tab */
@@ -932,139 +943,287 @@ torch.ops.npu.npu_dynamic_mx_quant(w, dst_type=fp4_dtype, round_mode="rint", sca
 
       const CLI_SCENARIOS = {
         ex1: {
-          title: "样例 1 · LLM `sglang serve` 在线量化 `mxfp_w4a8`",
+          title: "样例 1 · LLM `sglang serve` 在线量化 `mxfp_w4a8`（完整调用胶水链）",
           cmd: "sglang serve --model-path Qwen3.5-MoE-BF16 --quantization mxfp_w4a8 --tp 4",
           steps: [
             {
-              num: 1, nodeId: "q-cli", label: "CLI 解析与启动服务",
-              file: "python/sglang/cli/serve.py:99-108",
+              num: 1, nodeId: "q-cli", label: "CLI 解析与拉起 Worker 进程",
+              file: "sglang/cli/serve.py:99-108 · launch_server.py:17 · scheduler.py:1117 · tp_worker.py:329-330",
+              callChain: "_run_llm() -> run_server() -> Scheduler.__init__() -> TpModelWorker.__init__() -> _init_model_config() & _init_model_runner()",
               chips: ["server_args.quantization = 'mxfp_w4a8'", "tp_size = 4"],
-              summary: "_run_llm() 解析命令行参数得到 ServerArgs，随后拉起 Scheduler / TpModelWorker / TokenizerManager 进程。",
-              code: `server_args = prepare_server_args(list(request.argv))\nrun_server(server_args)`
+              summary: "命令行入口解析 ServerArgs 后拉起 Scheduler；Scheduler 创建 TpModelWorker，在 TpModelWorker.__init__ 里先后调 _init_model_config()（进入 Step 2）和 _init_model_runner()（创建 ModelRunner 并加载模型）。",
+              code: `# 1) sglang/cli/serve.py:104-108
+def _run_llm(request: ServeRequest) -> None:
+    server_args = prepare_server_args(list(request.argv))  # server_args.quantization = "mxfp_w4a8"
+    run_server(server_args)                                # -> launch_server.py:17 拉起 HTTP + Scheduler
+
+# 2) srt/managers/scheduler.py:1117 -> srt/managers/tp_worker.py:329-330
+self.tp_worker = TpModelWorker(**worker_kwargs)
+class TpModelWorker(BaseTpWorker):
+    def __init__(self, ...):
+        self._init_model_config()   # ──▶ 交接给 Step 2: ModelConfig.from_server_args()
+        self._init_model_runner()   # ──▶ 传入 self.model_config 创建 ModelRunner`
             },
             {
-              num: 2, nodeId: "q-model-cfg", label: "ModelConfig 校验配置",
-              file: "srt/configs/model_config.py:2371-2394",
-              chips: ["quant_cfg = None", "无冲突离线描述"],
-              summary: "_verify_quantization() 将量化名归一化为 'mxfp_w4a8'，并确认模型目录没有冲突的 HF/ModelSlim JSON。",
-              code: `self.quantization = self.quantization.lower()  # "mxfp_w4a8"\nhf_config = self._parse_quant_hf_config()\nmodelslim_config = self._find_quant_modelslim_config()`
+              num: 2, nodeId: "q-model-cfg", label: "ModelConfig 校验 + ModelRunner 触发加载",
+              file: "tp_worker.py:478-513 · model_config.py:1054,2370-2394 · model_runner.py:1437-1490 · load_model_utils.py:420-442",
+              callChain: "_init_model_config() -> ModelConfig._verify_quantization() -> _init_model_runner() -> ModelRunner.load_model() -> DefaultModelLoader.load_model()",
+              chips: ["self.quantization = 'mxfp_w4a8'", "quant_cfg = None", "传入 loader.load_model(model_config)"],
+              summary: "ModelConfig.__init__ 调 _verify_quantization() 确认 'mxfp_w4a8' 无冲突离线 JSON；随后 TpModelWorker 把 self.model_config 传给 ModelRunner，ModelRunner.load_model() 经 load_model_with_memory_saver() 调起 loader.load_model() 进入 Step 3。",
+              code: `# 1) tp_worker.py:481 -> model_config.py:1054, 2370-2379
+self.model_config = ModelConfig.from_server_args(self.server_args, ...)
+# ModelConfig.__init__ 内:
+self._verify_quantization()  # 归一化 "mxfp_w4a8"，检查 hf_config / modelslim_config 均为空
+
+# 2) tp_worker.py:500 -> model_runner.py:1483 -> load_model_utils.py:420, 439
+self._model_runner = ModelRunner(model_config=self.model_config, ...)
+loader = get_model_loader(load_config=load_config, model_config=model_config)  # DefaultModelLoader
+model = loader.load_model(model_config=model_config, device_config=device_config)  # ──▶ 交接给 Step 3`
             },
             {
-              num: 3, nodeId: "q-registry", label: "查表实例化 Config",
-              file: "srt/layers/quantization/__init__.py:96 · weight_utils.py:437-541",
-              chips: ["QUANTIZATION_METHODS['mxfp_w4a8']", "Mxfp4W4A8Config()"],
-              summary: "get_quant_config() 查表取到 Mxfp4W4A8Config；因 get_config_filenames() 返回 []，直接实例化。",
-              code: `quant_cls = get_quantization_config("mxfp_w4a8")  # Mxfp4W4A8Config\nif not quant_cls.get_config_filenames(): return quant_cls()`
+              num: 3, nodeId: "q-registry", label: "Loader 查表实例化 Config 并注入构图",
+              file: "loader.py:1068-1075,203-206 · weight_utils.py:437,508,541 · quantization/__init__.py:96",
+              callChain: "DefaultModelLoader.load_model() -> _get_quantization_config() -> get_quant_config() -> QUANTIZATION_METHODS['mxfp_w4a8'] -> _initialize_model(..., quant_config)",
+              chips: ["quant_cls = Mxfp4W4A8Config", "get_config_filenames() == []", "model_class(config=..., quant_config=...)"],
+              summary: "DefaultModelLoader.load_model() 第 1068 行调 _get_quantization_config()，内部通过 weight_utils.get_quant_config() 查表得到 Mxfp4W4A8Config 并实例化；第 1071 行立即把 quant_config 传进 _initialize_model() 构造模型。",
+              code: `# 1) loader.py:1068-1075 (就在 load_model 主函数内！)
+quant_config = _get_quantization_config(model_config, self.load_config)
+with set_default_torch_dtype(model_config.dtype):
+    with target_device:
+        model = _initialize_model(model_config, self.load_config, quant_config)  # ──▶ 交接给 Step 4
+
+# 2) _get_quantization_config() -> weight_utils.py:437, 508, 541
+quant_cls = get_quantization_config(model_config.quantization)  # quantization/__init__.py:96 -> Mxfp4W4A8Config
+if not quant_cls.get_config_filenames():                        # [] -> 在线模式无配置文件
+    return quant_cls()                                          # 返回 Mxfp4W4A8Config()`
             },
             {
-              num: 4, nodeId: "q-online-cfg", label: "构图逐层分发（含视觉回退）",
-              file: "srt/layers/quantization/npu_mxfp4.py:76-129",
-              chips: ["qkv -> LinearMethod", "experts -> OnlineMoEMethod", "visual.fc2(4304) -> BF16"],
-              summary: "LinearBase/FusedMoE 构图时回调 get_quant_method()；K 不被 32 整除的视觉层自动回退 BF16。",
-              code: `if local_input_size(layer) % 32 != 0: return UnquantizedLinearMethod()\nreturn NPUMXFP4W4A8LinearMethod(self)`
+              num: 4, nodeId: "q-online-cfg", label: "构图回调 get_quant_method + 创建权重/Runner",
+              file: "loader.py:335 -> linear.py:271,489 · fused_moe_triton/layer.py:548,624 · npu_mxfp4.py:76-129",
+              callChain: "model_class(quant_config) -> LinearBase/FusedMoE.__init__() -> quant_config.get_quant_method() -> create_weights() / create_moe_runner()",
+              chips: ["qkv_proj -> NPUMXFP4W4A8LinearMethod", "experts -> NPUW4A8MXFP4OnlineMoEMethod", "visual.fc2(4304) -> BF16"],
+              summary: "模型构图时每创建一个 LinearBase 或 FusedMoE，都会把 quant_config 传进去并回调 get_quant_method()；拿回 QuantMethod 后立刻调它的 create_weights()（及 MoE 的 create_moe_runner()）进入 Step 5。",
+              code: `# 1) linear.py:271, 489 (MoE 对应 layer.py:548, 624)
+self.quant_method = quant_config.get_quant_method(self, prefix=prefix)
+self.quant_method.create_weights(layer=self, ..., weight_loader=self.weight_loader)  # ──▶ 交接给 Step 5
+
+# 2) npu_mxfp4.py:76-129
+def get_quant_method(self, layer, prefix: str):
+    if isinstance(layer, LinearBase):
+        if local_input_size(layer) % 32 != 0:   # 例: visual.blocks.0.mlp.fc2 (K=4304)
+            return UnquantizedLinearMethod()    # 回退 BF16
+        return NPUMXFP4W4A8LinearMethod(self)
+    elif isinstance(layer, FusedMoE):
+        return NPUW4A8MXFP4OnlineMoEMethod(self)  # layer.py:624 接着 create_moe_runner() 绑 NPUW4A8MXFP4MoEMethod`
             },
             {
-              num: 5, nodeId: "q-online-loader", label: "Meta 占位 → 分片集齐即量化",
-              file: "srt/hardware_backend/npu/quantization/online_weight_loader.py:54-108",
-              chips: ["meta 零显存", "CopyNumelCounter", "立即释放 BF16"],
-              summary: "当单层分片全部拷入瞬间触发 on_complete()：npu_dynamic_mx_quant(fp4) + FRACTAL_NZ 转置，立即清空 BF16。",
-              code: `if self.loaded_numel == self.target_numel:\n    self.on_complete()\n    source.data = torch.empty(0, device=source.device, dtype=source.dtype)`
+              num: 5, nodeId: "q-online-loader", label: "Meta 占位 → 分片加载触发即量化 → postprocess 校验",
+              file: "linear_method_npu.py:415-430 · loader.py:1077-1145 · qwen3_moe.py:1215-1244 · online_weight_loader.py:54-129",
+              callChain: "create_weights(meta) -> loader.load_weights_and_postprocess() -> model.load_weights() -> _NPUOnlineWeightLoader._load() -> postprocess_weights() -> finish_post_load()",
+              chips: ["meta 零显存", "CopyNumelCounter 计数", "立即转 FRACTAL_NZ 并释放 BF16"],
+              summary: "create_weights 在 meta 设备占位并把 param.weight_loader 替换为 loader.weight_loader；随后 loader.py:1077 调 model.load_weights() 写入 safetensors 分片，单层一凑齐就立刻量化为 FP4 并释放 BF16；最后 postprocess_weights() 调 finish_post_load() 校验全部完成。",
+              code: `# 1) linear_method_npu.py:415-428 (create_weights 期间)
+loader = NPUOnlineDenseWeightLoader(layer, params_dtype, original_wl, lambda: self._quantize_weights(layer))
+with torch.device("meta"):
+    create_unquantized_linear_weight(..., weight_loader=loader.weight_loader)
+
+# 2) loader.py:1077 -> 1119 -> qwen3_moe.py:1217 -> online_weight_loader.py:85-107
+model.load_weights(weights)  # 内部调 param.weight_loader(param, loaded_weight, shard_id)
+# _NPUOnlineWeightLoader._load() 内:
+if self.loaded_numel == self.target_numel:
+    self.on_complete()       # 调 _quantize_weights() 转 FP4 + FRACTAL_NZ
+    source.data = torch.empty(0, device=source.device, dtype=source.dtype)  # 释放 BF16
+
+# 3) loader.py:1086 -> 1145 -> online_weight_loader.py:113
+quant_method.process_weights_after_loading(module)  # -> finish_post_load() 校验 state=='converted'`
             },
             {
-              num: 6, nodeId: "q-npu-linear", label: "Linear 推理期 W4A8 前向",
-              file: "srt/hardware_backend/npu/quantization/linear_method_npu.py:476-517",
-              chips: ["动态 A8: e4m3fn", "npu_quant_matmul(x2=fp4)"],
-              summary: "收到请求后，Linear.apply() 动态量化输入激活为 MXFP8，再调 npu_quant_matmul 完成计算。",
-              code: `quantized_x, dynamic_scale = torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)\nout = torch.ops.npu.npu_quant_matmul(quantized_x, layer.weight, layer.weight_scale, ...)`
+              num: 6, nodeId: "q-npu-linear", label: "Linear 推理前向（ModelRunner → Linear → npu_quant_matmul）",
+              file: "model_runner.py:1984 · linear.py:376-380 · linear_method_npu.py:476-517",
+              callChain: "ModelRunner.forward() -> model.forward() -> Linear.forward(x) -> self.quant_method.apply(self, x, bias) -> npu_dynamic_mx_quant + npu_quant_matmul",
+              chips: ["动态 A8: e4m3fn", "W4: float4_e2m1fn_x2", "group_sizes=[0, 0, 32]"],
+              summary: "请求到达后 ModelRunner.forward() 驱动模型前向，每个 Linear.forward() 调 self.quant_method.apply(self, x, bias)：将激活 x 动态量化为 MXFP8，再与加载期准备好的 FRACTAL_NZ FP4 权重执行 npu_quant_matmul。",
+              code: `# 1) linear.py:376-380 (由 ModelRunner.forward() -> self.model.forward() 调入)
+def forward(self, x: torch.Tensor):
+    output = self.quant_method.apply(self, x, bias)
+
+# 2) linear_method_npu.py:492-513 (NPUMXFP4W4A8LinearMethod.apply)
+x_2d = x.reshape(-1, x.shape[-1])
+quantized_x, dynamic_scale = torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)
+output = torch.ops.npu.npu_quant_matmul(
+    quantized_x, layer.weight, layer.weight_scale,
+    scale_dtype=e8m0_dtype, pertoken_scale=dynamic_scale, pertoken_scale_dtype=e8m0_dtype,
+    bias=quant_bias, output_dtype=original_dtype, x2_dtype=fp4_dtype, group_sizes=[0, 0, 32],
+)`
             },
             {
-              num: 7, nodeId: "q-ascend-moe", label: "MoE 融合 GMM1 + GMM2",
-              file: "moe_runner/ascend.py:272-325 · moe_methods.py:50-92,327-376",
-              chips: ["GroupedMatmulSwigluQuant", "w4a8_mxfp_gmm"],
-              summary: "AscendRunnerCore 先调融合 apply_fused_gmm1_swiglu（GMM1+SwiGLU+FP8重定量），再直连 w2_kernel.apply 执行 GMM2。",
-              code: `hidden, scale = w13_kernel.apply_fused_gmm1_swiglu(quant_info, x, expert_tokens, ...)\nout = w2_kernel.apply(quant_info, hidden, expert_tokens, pertoken_scale=scale, ...)`
+              num: 7, nodeId: "q-ascend-moe", label: "MoE 推理前向（FusedMoE → AscendRunnerCore → GMM1/GMM2）",
+              file: "fused_moe_triton/layer.py:1838 · moe_runner/ascend.py:272-326 · moe_methods.py:50-92,327-376",
+              callChain: "FusedMoE.forward() -> quant_method.apply() -> AscendRunnerCore.run() -> w13_kernel.apply_fused_gmm1_swiglu() -> w2_kernel.apply() -> w4a8_mxfp_gmm()",
+              chips: ["GroupedMatmulSwigluQuant", "npu_grouped_matmul(split_item=2, group_type=0)"],
+              summary: "FusedMoE.forward() 调 quant_method.apply() 进入 AscendRunnerCore.run()：走融合 apply_fused_gmm1_swiglu（一次完成 GMM1+SwiGLU+FP8重定量），紧接着把输出的 (e4m3, e8m0) 送入 w2_kernel.apply() 完成 GMM2。",
+              code: `# 1) fused_moe_triton/layer.py:1838 -> ascend.py:272-326
+if _uses_fused_gmm1(w13_kernel, self.config):
+    hidden_states, pertoken_scale = w13_kernel.apply_fused_gmm1_swiglu(
+        quant_info, x, expert_tokens, pertoken_scale=runner_input.hidden_states_scale, group_list_type=group_list_type
+    )  # 内部调 GroupedMatmulSwigluQuant -> 返回 (e4m3fn, e8m0)
+hidden_states = self.config.layer.w2_kernel.apply(
+    quant_info, hidden_states, expert_tokens, pertoken_scale=pertoken_scale,
+    output_dtype=original_dtype, weight_prefix="w2", group_list_type=group_list_type,
+)  # 内部调 w4a8_mxfp_gmm() -> torch.ops.npu.npu_grouped_matmul(..., x_dtype=e4m3fn, weight_dtype=fp4)`
             }
           ]
         },
         ex2: {
-          title: "样例 2 · LLM `sglang serve` 离线 ModelSlim（免传 `--quantization`）",
+          title: "样例 2 · LLM `sglang serve` 离线 ModelSlim（免传 `--quantization` 完整胶水链）",
           cmd: "sglang serve --model-path Qwen3.5-MoE-ModelSlim-W4A8 --tp 4",
           steps: [
             {
-              num: 1, nodeId: "q-cli", label: "无量化 Flag 启动",
-              file: "python/sglang/cli/serve.py:99-108",
+              num: 1, nodeId: "q-cli", label: "无量化 Flag 启动并进入 TpModelWorker",
+              file: "sglang/cli/serve.py:99-108 · scheduler.py:1117 · tp_worker.py:329-330",
+              callChain: "_run_llm() -> run_server() -> Scheduler -> TpModelWorker._init_model_config() & _init_model_runner()",
               chips: ["server_args.quantization = None"],
-              summary: "不传 --quantization，server_args.quantization 保持 None，交由 ModelConfig 自动识别。",
-              code: `server_args = prepare_server_args(list(request.argv))  # quantization=None`
+              summary: "CLI 未传 --quantization，server_args.quantization 为 None；TpModelWorker.__init__() 依次调用 _init_model_config() 与 _init_model_runner()。",
+              code: `# sglang/cli/serve.py:107-108 -> tp_worker.py:329-330
+server_args = prepare_server_args(list(request.argv))  # quantization=None
+run_server(server_args)
+# TpModelWorker.__init__() 内:
+self._init_model_config()  # ──▶ 交接给 Step 2
+self._init_model_runner()  # ──▶ 传入 self.model_config`
             },
             {
-              num: 2, nodeId: "q-model-cfg", label: "自动探测 quant_model_description.json",
-              file: "srt/configs/model_config.py:2129-2141",
-              chips: ["quant_method = 'modelslim'"],
-              summary: "_find_quant_modelslim_config() 读取目录内描述文件并注入 quant_method='modelslim'。",
-              code: `if quant_config_file.is_file():\n    quant_cfg = json.load(f)\n    quant_cfg["quant_method"] = "modelslim"`
+              num: 2, nodeId: "q-model-cfg", label: "ModelConfig 自动探测 quant_model_description.json",
+              file: "model_config.py:1054,2129-2141,2376-2394 · loader.py:1068 · weight_utils.py:437",
+              callChain: "ModelConfig._verify_quantization() -> _find_quant_modelslim_config() -> loader._get_quantization_config() -> ModelSlimConfig.from_config()",
+              chips: ["quant_cfg['quant_method'] = 'modelslim'", "ModelSlimConfig"],
+              summary: "_verify_quantization() 调 _find_quant_modelslim_config() 发现 quant_model_description.json 并注入 quant_method='modelslim'；loader.load_model() 据此实例化 ModelSlimConfig 并传给 _initialize_model()。",
+              code: `# 1) model_config.py:2129-2141, 2377
+modelslim_config = self._find_quant_modelslim_config()
+# 内部找到 Path(self.model_path, "quant_model_description.json") 后:
+quant_cfg["quant_method"] = "modelslim"
+
+# 2) loader.py:1068 -> 1071
+quant_config = _get_quantization_config(model_config, self.load_config)  # -> ModelSlimConfig
+model = _initialize_model(model_config, self.load_config, quant_config)  # ──▶ 交接给 Step 3`
             },
             {
-              num: 3, nodeId: "q-modelslim-cfg", label: "逐层挂载异构 Scheme",
-              file: "srt/layers/quantization/modelslim/modelslim.py:749-830",
+              num: 3, nodeId: "q-modelslim-cfg", label: "构图按层查描述表挂载异构 Scheme",
+              file: "linear.py:271,489 · fused_moe_triton/layer.py:548 · modelslim/modelslim.py:749-830",
+              callChain: "LinearBase/FusedMoE.__init__() -> ModelSlimConfig.get_quant_method() -> get_linear_scheme() / get_moe_scheme() -> ModelSlimLinearMethod / ModelSlimFusedMoEMethod",
               chips: ["qkv -> MXFP8Scheme", "experts -> W4A8MXFP4MoE", "lm_head -> FLOAT"],
-              summary: "ModelSlimConfig.get_quant_method() 按层名查表绑定不同精度的 Scheme。",
-              code: `layer.scheme = self.get_linear_scheme(layer, prefix)\nreturn UnquantizedLinearMethod() if layer.scheme is None else ModelSlimLinearMethod(self)`
+              summary: "LinearBase/FusedMoE 初始化时调 ModelSlimConfig.get_quant_method()：查 quant_description 给不同层挂上各自的 Scheme，然后返回 ModelSlimLinearMethod / ModelSlimFusedMoEMethod。",
+              code: `# modelslim.py:771-791 (由 LinearBase.__init__ / FusedMoE.__init__ 调入)
+if isinstance(layer, LinearBase):
+    layer.scheme = self.get_linear_scheme(layer, prefix)
+    return UnquantizedLinearMethod() if layer.scheme is None else ModelSlimLinearMethod(self)
+elif isinstance(layer, FusedMoE):
+    layer.w13_scheme, layer.w2_scheme = self.get_moe_scheme(layer, prefix)
+    layer.w13_kernel, layer.w2_kernel = layer.w13_scheme.kernel, layer.w2_scheme.kernel
+    return ModelSlimFusedMoEMethod(self)  # ──▶ 随后调用 create_weights()`
             },
             {
-              num: 4, nodeId: "q-offline-loader", label: "Packed 加载 & 对齐共享布局",
-              file: "modelslim.py:1048-1075 · moe_utils.py:56-85",
-              chips: ["uint8 [out, in/2]", "prepare_w4a8_mxfp_weight()"],
-              summary: "直接按磁盘 packed 格式加载权重，post-load 调用与在线路径共用的 prepare_w4a8_mxfp_weight() 转 FRACTAL_NZ。",
-              code: `def process_weights_after_loading(self, layer):\n    layer.scheme.process_weights_after_loading(layer)`
+              num: 4, nodeId: "q-offline-loader", label: "Packed 加载 + postprocess 对齐共享布局",
+              file: "loader.py:1077-1145 · modelslim.py:1048-1075,1107-1109 · moe_utils.py:56-85",
+              callChain: "create_weights() -> scheme.create_weights() -> model.load_weights() -> postprocess_weights() -> prepare_w4a8_mxfp_weight()",
+              chips: ["uint8 [out, in/2] 直接加载", "禁二次 pack", "prepare_w4a8_mxfp_weight()"],
+              summary: "create_weights() 委托 scheme 按磁盘 packed 格式创建参数，load_weights() 直接写入；加载后 loader.py:1145 调 process_weights_after_loading()，MoE 复用 prepare_w4a8_mxfp_weight() 转成 FRACTAL_NZ。",
+              code: `# 1) modelslim.py:1067 -> loader.py:1119 (直接加载 uint8 packed 权重)
+layer.scheme.create_weights(layer=layer, ..., weight_loader=weight_loader)
+
+# 2) loader.py:1145 -> modelslim.py:1048 / 1107 -> moe_utils.py:56
+def process_weights_after_loading(self, layer) -> None:
+    layer.scheme.process_weights_after_loading(layer)
+# W4A8 MoE scheme 内部调用与在线共用的 prepare_w4a8_mxfp_weight(weight, weight_scale)`
             },
             {
-              num: 5, nodeId: "q-ascend-moe", label: "与在线路径汇合执行共享 NPU 内核",
-              file: "moe_runner/ascend.py:272-325 · moe_methods.py:50-92",
-              chips: ["Shared Execution", "NPUW4A8MXFP4MoEMethod"],
-              summary: "推理前向阶段在线与离线完全合流，共同消费 prepared tensors 并执行同一套 NPU GMM 算子。",
-              code: `hidden, scale = w13_kernel.apply_fused_gmm1_swiglu(...)\nout = w2_kernel.apply(..., pertoken_scale=scale)`
+              num: 5, nodeId: "q-ascend-moe", label: "前向委托与在线路径汇合执行共享 NPU GMM",
+              file: "linear.py:379 · modelslim.py:1077-1093 · ascend.py:272-326 · moe_methods.py:50-92",
+              callChain: "Linear/FusedMoE.forward() -> ModelSlimMethod.apply() -> scheme.apply_weights() / AscendRunnerCore.run() -> NPUW4A8MXFP4MoEMethod",
+              chips: ["Shared Execution", "NPUW4A8MXFP4MoEMethod", "GroupedMatmulSwigluQuant"],
+              summary: "推理前向阶段 Linear 经 ModelSlimLinearMethod.apply() 调 layer.scheme.apply_weights()；MoE 则通过 AscendRunnerCore 直接运行与在线 W4A8 完全一致的 NPUW4A8MXFP4MoEMethod。",
+              code: `# Linear: modelslim.py:1090-1093
+return layer.scheme.apply_weights(layer, x, bias=bias)
+
+# MoE: ascend.py:276-325 (与在线 W4A8 同一执行器)
+hidden_states, pertoken_scale = w13_kernel.apply_fused_gmm1_swiglu(quant_info, x, expert_tokens, ...)
+hidden_states = self.config.layer.w2_kernel.apply(quant_info, hidden_states, expert_tokens, pertoken_scale=pertoken_scale, ...)`
             }
           ]
         },
         ex3: {
-          title: "样例 3 · Diffusion `sglang generate` 在线 `mxfp4_npu` 双级量化",
+          title: "样例 3 · Diffusion `sglang generate` 在线 `mxfp4_npu`（完整胶水链）",
           cmd: 'sglang generate --model-path Wan2.2-T2V-Diffusers --quantization mxfp4_npu --prompt "a cat running"',
           steps: [
             {
-              num: 1, nodeId: "q-cli", label: "CLI 识别 Diffusion 并路由",
-              file: "python/sglang/cli/generate.py:28-45",
-              chips: ["get_is_diffusion_model() == True"],
-              summary: "sglang generate 检测到模型为 Diffusion 管线，路由到 multimodal_gen 的 generate_cmd()。",
-              code: `if get_is_diffusion_model(model_path):\n    generate_cmd(parsed_args, unknown_args)`
+              num: 1, nodeId: "q-cli", label: "CLI 检测 Diffusion 并路由至 multimodal_gen",
+              file: "sglang/cli/generate.py:12-46 · multimodal_gen/runtime/entrypoints/cli/generate.py:214-218",
+              callChain: "sglang.cli.generate() -> get_is_diffusion_model() -> multimodal_gen generate_cmd() -> DiffGenerator.from_pretrained()",
+              chips: ["is_diffusion_model = True", "server_args.quantization = 'mxfp4_npu'"],
+              summary: "顶层 sglang generate 识别出 Diffusion 模型后转交 multimodal_gen.generate_cmd()，解析出 ServerArgs 与 SamplingParams，调 DiffGenerator.from_pretrained() 加载管线。",
+              code: `# 1) sglang/cli/generate.py:33-45
+if get_is_diffusion_model(model_path) or is_registered_native_pipeline(...):
+    generate_cmd(parsed_args, unknown_args)
+
+# 2) multimodal_gen/runtime/entrypoints/cli/generate.py:214-218
+generator = DiffGenerator.from_pretrained(model_path=server_args.model_path, server_args=server_args, local_mode=True)
+results = generator.generate(sampling_params_kwargs=sampling_params_kwargs)`
             },
             {
-              num: 2, nodeId: "q-diff-cfg", label: "TransformerLoader & NPUMXFP4Config",
-              file: "transformer_loader.py:355-437 · mxfp4_npu.py:67-72",
-              chips: ["'mxfp4_npu' -> NPUMXFP4Config", "supports_fsdp 校验"],
-              summary: "从 multimodal_gen 独立注册表取出 NPUMXFP4Config，校验 FSDP 兼容性后绑定 NPUMXFP4DiffusionLinearMethod。",
-              code: `quant_spec = resolve_transformer_quant_load_spec(...)\nreturn NPUMXFP4DiffusionLinearMethod(self)`
+              num: 2, nodeId: "q-diff-cfg", label: "TransformerLoader 解析 mxfp4_npu 并构建 DiT",
+              file: "transformer_loader.py:355-437 · multimodal_gen/.../quantization/__init__.py:52-68 · mxfp4_npu.py:67-72",
+              callChain: "DiffGenerator.from_pretrained() -> TransformerLoader -> resolve_transformer_quant_load_spec() -> NPUMXFP4Config.get_quant_method()",
+              chips: ["'mxfp4_npu' -> NPUMXFP4Config", "supports_fsdp 校验", "NPUMXFP4DiffusionLinearMethod"],
+              summary: "TransformerLoader 从 multimodal_gen 注册表拿到 NPUMXFP4Config，校验 FSDP 后注入 init_params['quant_config']，DiT 构图时每个 LinearBase 绑定 NPUMXFP4DiffusionLinearMethod。",
+              code: `# 1) transformer_loader.py:355, 433-437
+quant_spec = resolve_transformer_quant_load_spec(hf_config=config, server_args=component_server_args, ...)
+init_params = {"config": dit_config, "hf_config": config, "quant_config": quant_spec.runtime_quant_config}
+
+# 2) mxfp4_npu.py:67-72 (DiT LinearBase 初始化回调)
+def get_quant_method(self, layer, prefix: str):
+    return NPUMXFP4DiffusionLinearMethod(self) if isinstance(layer, LinearBase) else None`
             },
             {
-              num: 3, nodeId: "q-diff-prep", label: "加载后双级 MXFP4 量化",
-              file: "multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:117-151",
+              num: 3, nodeId: "q-diff-prep", label: "加载 BF16 权重 → post-load 双级 MXFP4 量化",
+              file: "multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:86-151",
+              callChain: "create_weights(BF16) -> fsdp/safetensors load -> process_weights_after_loading() -> npu_dynamic_dual_level_mx_quant()",
               chips: ["npu_dynamic_dual_level_mx_quant", "format=29", "L0/L1 双级 scale"],
-              summary: "加载 BF16 权重后调用双级量化算子产出 qw + L0/L1 scale，转 format 29 并转置 L0 scale（权重本身不转置）。",
-              code: `qw, w_dual_scale, w_scale = torch_npu.npu_dynamic_dual_level_mx_quant(weight_fp, smooth_scale=None)\nqw = torch_npu.npu_format_cast(qw.view(torch.int8), 29, customize_dtype=torch.int8)`
+              summary: "create_weights 分配 BF16/FP16 参数并加载权重；加载完成后 process_weights_after_loading 搬回 NPU 并调用双级量化算子，转 format 29 并转置 L0 scale。",
+              code: `# mxfp4_npu.py:125-151
+if not weight_fp.is_npu:
+    weight_fp = weight_fp.to(f"npu:{torch.npu.current_device()}")
+qw, w_dual_scale, w_scale = torch_npu.npu_dynamic_dual_level_mx_quant(weight_fp, smooth_scale=None)
+qw = torch_npu.npu_format_cast(qw.view(torch.int8), 29, customize_dtype=torch.int8)
+w_dual_scale = w_dual_scale.squeeze(-1).transpose(0, 1).contiguous()
+layer.weight, layer.weight_dual_scale, layer.weight_scale = Parameter(qw), Parameter(w_dual_scale), Parameter(w_scale)`
             },
             {
-              num: 4, nodeId: "q-diff-apply", label: "去噪步循环调用双级 Matmul",
-              file: "composed_pipeline_base.py:1190-1225 · mxfp4_npu.py:153-192",
-              chips: ["DenoisingStage 循环", "npu_dual_level_quant_matmul"],
-              summary: "每步去噪中 DiT Linear 对激活动态双级量化，再调 npu_dual_level_quant_matmul 计算输出。",
-              code: `qx, act_l0, act_l1 = torch_npu.npu_dynamic_dual_level_mx_quant(x_2d, smooth_scale=None)\nout = torch_npu.npu_dual_level_quant_matmul(qx, layer.weight, act_l0, layer.weight_dual_scale, act_l1, layer.weight_scale, ...)`
+              num: 4, nodeId: "q-diff-apply", label: "generator.generate() 驱动管线 Stage 与 DiT 前向",
+              file: "composed_pipeline_base.py:1190-1225 · stages/denoising.py:2035 · mxfp4_npu.py:153-172",
+              callChain: "generator.generate() -> ComposedPipelineBase.forward() -> DenoisingStage.forward() -> Linear.forward() -> NPUMXFP4DiffusionLinearMethod.apply()",
+              chips: ["DenoisingStage 多步循环", "动态双级 A4 量化"],
+              summary: "generator.generate() 调用 ComposedPipelineBase.forward() 依次跑 TextEncoding → DenoisingStage；去噪循环每步触发 DiT Linear 的 apply() 对激活做动态双级量化。",
+              code: `# 1) composed_pipeline_base.py:1225 -> DenoisingStage.forward()
+return self.executor.execute_with_profiling(self.stages, batch, server_args)
+
+# 2) mxfp4_npu.py:166-171 (NPUMXFP4DiffusionLinearMethod.apply)
+x_2d = x.reshape(-1, x.shape[-1])
+qx, act_l0_scale, act_l1_scale = torch_npu.npu_dynamic_dual_level_mx_quant(x_2d, smooth_scale=None)  # ──▶ 交接给 Step 5`
             },
             {
-              num: 5, nodeId: "q-op-matmul", label: "NPU 双级算子执行落盘",
-              file: "torch_npu.npu_dual_level_quant_matmul",
-              chips: ["6 参数输入 (qx, w, act_l0, w_l0, act_l1, w_l1)"],
-              summary: "与 LLM 单级 npu_quant_matmul 独立区分：双级契约消费 L0+L1 两级 scale 并保持权重不转置。",
-              code: `torch_npu.npu_dual_level_quant_matmul(qx, layer.weight, act_l0_scale, layer.weight_dual_scale, act_l1_scale, layer.weight_scale, output_dtype=original_dtype)`
+              num: 5, nodeId: "q-op-matmul", label: "NPU 双级量化矩阵乘算子执行",
+              file: "multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:177-190",
+              callChain: "NPUMXFP4DiffusionLinearMethod.apply() -> torch_npu.npu_dual_level_quant_matmul() -> restore output_shape",
+              chips: ["6 参数输入 (qx, w, act_l0, w_l0, act_l1, w_l1)", "权重不转置"],
+              summary: "调用 torch_npu.npu_dual_level_quant_matmul 完成双级 W4A4 计算并还原输入形状，所有去噪步完成后由 VAE 解码输出。",
+              code: `# mxfp4_npu.py:177-190
+output = torch_npu.npu_dual_level_quant_matmul(
+    qx, layer.weight,
+    act_l0_scale, layer.weight_dual_scale,
+    act_l1_scale, layer.weight_scale,
+    bias=bias.to(torch.float32) if bias is not None else None,
+    output_dtype=original_dtype,
+)
+return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
             }
           ]
         }
@@ -1352,62 +1511,79 @@ torch.ops.npu.npu_dynamic_mx_quant(w, dst_type=fp4_dtype, round_mode="rint", sca
         edgesSvg.innerHTML = `<defs>${markers}</defs><g>${paths.join("")}</g><g>${labels.join("")}</g>`;
       }
 
+      function resolveNodeViewData(nodeId) {
+        const node = nodeMap.get(nodeId);
+        if (!node) return null;
+        const sc = getActiveScenarioObj();
+        const activeStep = getActiveStepObj();
+        let step = null;
+        if (activeStep && activeStep.nodeId === nodeId) {
+          step = activeStep;
+        } else if (sc) {
+          step = sc.steps.find((s) => s.nodeId === nodeId) || null;
+        }
+        return {
+          node,
+          step,
+          badgeText: step ? `Step ${step.num} · ${step.label}` : "模块架构视角",
+          callChain: step ? step.callChain : "",
+          file: step ? step.file : node.file,
+          summary: step ? step.summary : node.summary,
+          contracts: step ? step.chips : node.contracts,
+          code: step ? step.code : node.code
+        };
+      }
+
       function renderInspector() {
         const body = document.getElementById("inspector-body");
-        const node = nodeMap.get(state.selectedNodeId);
-        if (!node) {
+        const data = resolveNodeViewData(state.selectedNodeId);
+        if (!data) {
           body.innerHTML = `<p class="t-sub">点击画布中任意模块节点，即可在此查看源码片段、Shape 契约与上下游调用。</p>`;
           return;
         }
 
-        const activeStep = getActiveStepObj();
-        const showStepBanner = activeStep && activeStep.nodeId === node.id;
+        const { node, step, badgeText, callChain, file, summary, contracts, code } = data;
         const upstream = ARCH_EDGES.filter((e) => e.to === node.id);
         const downstream = ARCH_EDGES.filter((e) => e.from === node.id);
 
-        const displayFile = showStepBanner ? activeStep.file : node.file;
-        const displaySummary = showStepBanner ? activeStep.summary : node.summary;
-        const displayContracts = showStepBanner ? activeStep.chips : node.contracts;
-        const displayCode = showStepBanner ? activeStep.code : node.code;
-
         body.innerHTML = `
-          ${showStepBanner ? `
+          ${step ? `
             <div class="section-card" style="border-color:var(--chart-2); background:color-mix(in srgb, var(--chart-2) 8%, var(--card));">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                <span class="pill pill-online">Step ${activeStep.num} · ${escapeHtml(activeStep.label)}</span>
+                <span class="pill pill-online">${escapeHtml(badgeText)}</span>
                 <div style="display:flex; gap:4px;">
                   <button type="button" class="btn-card" data-step-nav="prev">←</button>
                   <button type="button" class="btn-card" data-step-nav="next">→</button>
                 </div>
               </div>
-              <p style="margin:0; font-size:12px;">${escapeHtml(activeStep.summary)}</p>
+              ${callChain ? `<div class="call-chain-strip">调用链: ${escapeHtml(callChain)}</div>` : ""}
             </div>
           ` : ""}
 
           <div style="display:flex; flex-direction:column; gap:6px;">
             <div class="t-sub">${escapeHtml(node.planeTitle)}</div>
             <h3 style="margin:0; font-size:15px; font-weight:700;">${escapeHtml(node.title)}</h3>
-            <div><code class="code-chip" style="color:var(--link); display:block; word-break:break-all;">${escapeHtml(displayFile)}</code></div>
+            <div><code class="code-chip" style="color:var(--link); display:block; word-break:break-all;">${escapeHtml(file)}</code></div>
           </div>
 
           <div class="section-card">
-            <div style="font-size:12px; font-weight:700;">核心职责</div>
-            <p style="margin:0; font-size:12px; line-height:1.55;">${escapeHtml(displaySummary)}</p>
+            <div style="font-size:12px; font-weight:700;">核心职责与衔接逻辑</div>
+            <p style="margin:0; font-size:12px; line-height:1.55;">${escapeHtml(summary)}</p>
           </div>
 
           <div class="section-card">
             <div style="font-size:12px; font-weight:700;">运行时值 / Tensor 契约</div>
             <div style="display:flex; flex-wrap:wrap; gap:4px;">
-              ${displayContracts.map((c) => `<code class="code-chip">${escapeHtml(c)}</code>`).join("")}
+              ${contracts.map((c) => `<code class="code-chip">${escapeHtml(c)}</code>`).join("")}
             </div>
           </div>
 
           <div class="code-snippet-box">
             <div class="code-snippet-head">
-              <span>Python 源码片段</span>
+              <span>Python 完整调用链片段</span>
               <span>sglang/main</span>
             </div>
-            <pre class="code-snippet-pre">${highlightCode(displayCode)}</pre>
+            <pre class="code-snippet-pre">${highlightCode(code)}</pre>
           </div>
 
           <div style="display:flex; flex-direction:column; gap:6px; padding-top:8px; border-top:1px solid var(--border);">
@@ -1447,6 +1623,7 @@ torch.ops.npu.npu_dynamic_mx_quant(w, dst_type=fp4_dtype, round_mode="rint", sca
                   </div>
                   <button type="button" class="btn-card" data-locate-step="${step.num}" data-locate-node="${step.nodeId}">📍 在 2D 架构图定位</button>
                 </div>
+                ${step.callChain ? `<div class="call-chain-strip">调用链: ${escapeHtml(step.callChain)}</div>` : ""}
                 <p style="margin:0; font-size:12px;">${escapeHtml(step.summary)}</p>
                 <div style="display:flex; flex-wrap:wrap; gap:4px;">
                   ${step.chips.map((c) => `<code class="code-chip">${escapeHtml(c)}</code>`).join("")}
@@ -1496,24 +1673,29 @@ torch.ops.npu.npu_dynamic_mx_quant(w, dst_type=fp4_dtype, round_mode="rint", sca
 
       function showHoverCode(nodeId, anchorEl) {
         if (!state.hoverCodeEnabled) return;
-        const node = nodeMap.get(nodeId);
-        if (!node || !anchorEl) return;
+        const data = resolveNodeViewData(nodeId);
+        if (!data || !anchorEl) return;
+        const { node, step, badgeText, callChain, file, summary, contracts, code } = data;
         hoverCodeEl.innerHTML = `
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
             <strong style="font-size:12px;">${escapeHtml(node.title)}</strong>
-            <span class="pill pill-ctrl">源码预览</span>
+            <span class="pill ${step ? "pill-online" : "pill-ctrl"}">${escapeHtml(badgeText)}</span>
           </div>
-          <div style="font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--link); word-break:break-all;">${escapeHtml(node.file)}</div>
-          <p style="margin:0; font-size:12px; color:var(--muted-foreground);">${escapeHtml(node.summary)}</p>
-          <div class="code-snippet-box"><pre class="code-snippet-pre">${highlightCode(node.code)}</pre></div>
+          ${callChain ? `<div class="call-chain-strip">调用链: ${escapeHtml(callChain)}</div>` : ""}
+          <div style="font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--link); word-break:break-all;">${escapeHtml(file)}</div>
+          <p style="margin:0; font-size:12px; color:var(--muted-foreground);">${escapeHtml(summary)}</p>
+          <div style="display:flex; flex-wrap:wrap; gap:4px;">
+            ${contracts.map((c) => `<code class="code-chip">${escapeHtml(c)}</code>`).join("")}
+          </div>
+          <div class="code-snippet-box"><pre class="code-snippet-pre">${highlightCode(code)}</pre></div>
         `;
         hoverCodeEl.hidden = false;
 
         const rect = anchorEl.getBoundingClientRect();
         const vw = window.innerWidth;
         const vh = window.innerHeight;
-        const popW = Math.min(500, vw - 24);
-        const popH = hoverCodeEl.getBoundingClientRect().height || 260;
+        const popW = Math.min(580, vw - 24);
+        const popH = hoverCodeEl.getBoundingClientRect().height || 320;
 
         let left = rect.right + 12;
         if (left + popW > vw - 12) left = Math.max(12, rect.left - popW - 12);
