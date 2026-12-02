@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="auto">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
-  <title>SGLang 量化模块代码架构 &amp; CLI 到算子端到端实战追踪</title>
+  <title>SGLang 量化子系统 2D 代码架构图 · 在线 / 离线 / Diffusion 全景拓扑</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -22,12 +22,12 @@
       --primary-fg-l: #ffffff;
       --link-l: #1d4ed8;
       --warning-l: #b45309;
-      --c1-l: #2563eb;
-      --c2-l: #0891b2;
-      --c3-l: #d97706;
-      --c4-l: #7c3aed;
-      --c5-l: #059669;
-      --c6-l: #475569;
+      --c1-l: #2563eb; /* ctrl */
+      --c2-l: #d97706; /* online */
+      --c3-l: #7c3aed; /* offline */
+      --c4-l: #059669; /* diff */
+      --c5-l: #0891b2; /* shared exec */
+      --c6-l: #64748b; /* fallback */
 
       --bg-d: #0b1120;
       --content-d: #0f172a;
@@ -43,10 +43,10 @@
       --link-d: #93c5fd;
       --warning-d: #fbbf24;
       --c1-d: #60a5fa;
-      --c2-d: #22d3ee;
-      --c3-d: #fbbf24;
-      --c4-d: #a78bfa;
-      --c5-d: #34d399;
+      --c2-d: #fbbf24;
+      --c3-d: #a78bfa;
+      --c4-d: #34d399;
+      --c5-d: #22d3ee;
       --c6-d: #94a3b8;
 
       --background: var(--bg-l);
@@ -161,6 +161,7 @@
     }
 
     *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
     body {
       margin: 0;
@@ -168,1394 +169,940 @@
       background: var(--background);
       color: var(--foreground);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      font-size: 14px;
+      font-size: 13px;
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
-      min-height: 100vh;
     }
 
-    code, pre {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    }
+    code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 
-    .hidden { display: none !important; }
-    .container { max-width: 1560px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
-    .header-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
-    .header-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .header-title { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; color: var(--foreground); }
-    .meta-pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--card-border); background: var(--sidebar); color: var(--muted-foreground); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .header-sub { margin: 4px 0 0 0; font-size: 12px; color: var(--muted-foreground); }
-    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .app-shell { display: flex; flex-direction: column; height: 100vh; min-height: 620px; overflow: hidden; }
 
-    .segmented { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px; border-radius: 8px; border: 1px solid var(--border); background: var(--sidebar); }
-    .seg-btn {
-      border: 0;
-      background: transparent;
-      color: var(--muted-foreground);
-      font-size: 12px;
-      font-weight: 500;
-      padding: 6px 10px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: background-color 0.15s ease, color 0.15s ease;
-    }
-    .seg-btn:hover { color: var(--foreground); }
-    .seg-btn.is-active { background: var(--primary); color: var(--primary-foreground); }
-
-    .toolbar {
-      padding-top: 12px;
-      border-top: 1px solid var(--card-border);
+    .top-header {
+      flex-shrink: 0;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
     }
-    .btn-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .toolbar-label { font-size: 12px; font-weight: 500; color: var(--muted-foreground); margin-right: 4px; }
-    .pill-btn {
-      font-size: 12px;
-      font-weight: 500;
-      padding: 5px 10px;
-      border-radius: 6px;
-      border: 1px solid var(--card-border);
+    .brand-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-badge {
+      width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0;
+      background: var(--primary); color: var(--primary-foreground);
+      display: grid; place-items: center; font-weight: 800; font-size: 13px;
+    }
+    .t-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--foreground); }
+    .t-sub { margin: 0; font-size: 12px; color: var(--muted-foreground); }
+
+    .header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .top-nav {
+      flex-shrink: 0;
       background: var(--sidebar);
-      color: var(--foreground);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .nav-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .tablist { display: flex; flex-wrap: wrap; gap: 4px; background: var(--card); border: 1px solid var(--border); padding: 3px; border-radius: 8px; }
+    .scenario-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+    button {
+      font: inherit;
       cursor: pointer;
-      transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+      border-radius: 6px;
+      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
     }
-    .pill-btn:hover { border-color: var(--primary); }
-    .pill-btn.is-active { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
-    .step-nav { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--card-border); }
+    button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
-    .layout-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-    @media (min-width: 1024px) {
-      .layout-grid { grid-template-columns: minmax(0, 1fr) 420px; }
-      .inspector-aside { position: sticky; top: 16px; }
+    .btn-card {
+      background: var(--card); border: 1px solid var(--card-border); color: var(--foreground);
+      padding: 5px 10px; font-size: 12px; font-weight: 500;
+    }
+    .btn-card:hover { border-color: var(--primary); }
+    .btn-subtle {
+      background: transparent; border: 1px solid var(--card-border); color: var(--foreground);
+      padding: 5px 10px; font-size: 12px; font-weight: 500;
+    }
+    .btn-subtle:hover { background: var(--card); border-color: var(--primary); }
+    .toolbar-btn {
+      background: transparent; border: 1px solid transparent; color: var(--foreground);
+      padding: 5px 10px; font-size: 12px; font-weight: 500;
+    }
+    .toolbar-btn:hover { background: var(--card); border-color: var(--card-border); }
+    .toolbar-btn[aria-selected="true"],
+    .toolbar-btn[aria-pressed="true"] {
+      background: var(--primary); color: var(--primary-foreground); border-color: var(--primary);
     }
 
-    .diagram-col { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-    .banner { padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-color: var(--card-border); }
-    .banner-title { font-size: 12px; font-weight: 600; color: var(--foreground); }
-    .banner-desc { font-size: 12px; color: var(--muted-foreground); margin: 4px 0 0 0; }
-    .progress-tag { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 8px; border-radius: 6px; background: var(--sidebar); border: 1px solid var(--card-border); color: var(--muted-foreground); }
-
-    .term-card { overflow: hidden; }
-    .term-head { padding: 8px 16px; border-bottom: 1px solid var(--card-border); background: var(--sidebar); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-    .term-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
-    .term-code { border: 1px solid var(--card-border); border-radius: 8px; background: var(--background); padding: 8px 12px; overflow-x: auto; }
-
-    .stage-section { padding: 16px; display: flex; flex-direction: column; gap: 12px; transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; }
-    .stage-section.stage-active { border-color: var(--primary); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 28%, transparent); }
-    .stage-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-    .stage-head-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .stage-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--foreground); }
-    .stage-meta { font-size: 12px; color: var(--muted-foreground); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-
-    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    .grid-3 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    @media (min-width: 768px) {
-      .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .col-span-2 { grid-column: span 2 / span 2; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--card-border); background: var(--sidebar); color: var(--foreground);
     }
-    .connector-row { display: flex; justify-content: center; }
+    .pill-ctrl { border-color: color-mix(in srgb, var(--chart-1) 45%, transparent); color: var(--chart-1); background: color-mix(in srgb, var(--chart-1) 12%, transparent); }
+    .pill-online { border-color: color-mix(in srgb, var(--chart-2) 45%, transparent); color: var(--chart-2); background: color-mix(in srgb, var(--chart-2) 12%, transparent); }
+    .pill-offline { border-color: color-mix(in srgb, var(--chart-3) 45%, transparent); color: var(--chart-3); background: color-mix(in srgb, var(--chart-3) 12%, transparent); }
+    .pill-diff { border-color: color-mix(in srgb, var(--chart-4) 45%, transparent); color: var(--chart-4); background: color-mix(in srgb, var(--chart-4) 12%, transparent); }
+    .pill-shared { border-color: color-mix(in srgb, var(--chart-5) 45%, transparent); color: var(--chart-5); background: color-mix(in srgb, var(--chart-5) 12%, transparent); }
+    .pill-fallback { border-color: color-mix(in srgb, var(--chart-6) 45%, transparent); color: var(--chart-6); background: color-mix(in srgb, var(--chart-6) 12%, transparent); }
 
-    .stage-rail-1 { border-left: 3px solid var(--chart-1); }
-    .stage-rail-2 { border-left: 3px solid var(--chart-2); }
-    .stage-rail-3 { border-left: 3px solid var(--chart-3); }
-    .stage-rail-4 { border-left: 3px solid var(--chart-4); }
-    .stage-rail-5 { border-left: 3px solid var(--chart-5); }
-    .stage-rail-6 { border-left: 3px solid var(--chart-6); }
-
-    .badge { font-size: 12px; padding: 2px 6px; border-radius: 5px; border: 1px solid transparent; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
-    .stage-badge-1 { background: color-mix(in srgb, var(--chart-1) 16%, transparent); color: var(--chart-1); border-color: color-mix(in srgb, var(--chart-1) 42%, transparent); }
-    .stage-badge-2 { background: color-mix(in srgb, var(--chart-2) 16%, transparent); color: var(--chart-2); border-color: color-mix(in srgb, var(--chart-2) 42%, transparent); }
-    .stage-badge-3 { background: color-mix(in srgb, var(--chart-3) 16%, transparent); color: var(--chart-3); border-color: color-mix(in srgb, var(--chart-3) 42%, transparent); }
-    .stage-badge-4 { background: color-mix(in srgb, var(--chart-4) 16%, transparent); color: var(--chart-4); border-color: color-mix(in srgb, var(--chart-4) 42%, transparent); }
-    .stage-badge-5 { background: color-mix(in srgb, var(--chart-5) 16%, transparent); color: var(--chart-5); border-color: color-mix(in srgb, var(--chart-5) 42%, transparent); }
-    .stage-badge-6 { background: color-mix(in srgb, var(--chart-6) 16%, transparent); color: var(--chart-6); border-color: color-mix(in srgb, var(--chart-6) 42%, transparent); }
-    .stage-badge-warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 42%, transparent); }
-
-    .branch-chip { font-size: 12px; padding: 2px 6px; border-radius: 5px; background: var(--card); border: 1px solid var(--card-border); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .branch-linear { color: var(--chart-2); }
-    .branch-moe { color: var(--chart-3); }
-    .branch-shared { color: var(--muted-foreground); }
-
-    .arch-node {
-      width: 100%;
-      height: 100%;
-      text-align: left;
+    .live-cmd-banner {
+      flex-shrink: 0;
       background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 7px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .live-cmd-code {
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--background);
       border: 1px solid var(--card-border);
+      color: var(--code-foreground);
+      overflow-x: auto;
+      max-width: 100%;
+      white-space: nowrap;
+    }
+
+    /* Main Workspace */
+    .workspace-body { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+    .main-pane { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; }
+    .panel-canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--content); }
+    .scroll-panel { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+
+    /* Floating Canvas Controls & Legend */
+    .floating-toolbar {
+      position: absolute; top: 12px; left: 12px; right: 12px; z-index: 20;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      pointer-events: none;
+    }
+    .toolbar-group {
+      pointer-events: auto;
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px;
+      background: color-mix(in srgb, var(--card) 94%, transparent);
+      border: 1px solid var(--border);
+      border-radius: 8px; padding: 4px;
+      box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--foreground) 16%, transparent);
+    }
+    .legend-bar {
+      position: absolute; bottom: 12px; left: 12px; right: 12px; z-index: 20;
+      pointer-events: auto;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      background: color-mix(in srgb, var(--card) 94%, transparent);
+      border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 12px; font-size: 12px;
+      box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--foreground) 16%, transparent);
+    }
+    .legend-swatch { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+
+    /* 2D Pan/Zoom Canvas */
+    .canvas-viewport {
+      width: 100%; height: 100%; overflow: hidden; position: relative;
+      cursor: grab; user-select: none;
+      background-image: radial-gradient(color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .canvas-viewport.is-panning { cursor: grabbing; }
+    .canvas-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+    .canvas-content { position: relative; width: 1280px; padding: 66px 24px 72px 24px; }
+    .edges-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 3; }
+
+    /* Planes & Spatial Grids */
+    .planes-stack { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 44px; }
+    .plane-card {
+      background: color-mix(in srgb, var(--card) 92%, transparent);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px 14px 14px;
+      box-shadow: 0 4px 16px -6px color-mix(in srgb, var(--foreground) 12%, transparent);
+    }
+    .plane-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 10px;
+    }
+    .plane-badge {
+      padding: 2px 8px; border-radius: 5px; font-size: 12px; font-weight: 700;
+      color: var(--primary-foreground);
+    }
+    .cols-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+    .cols-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+
+    /* Spatial Architecture Node Card */
+    .node-card {
+      position: relative;
+      background: var(--sidebar);
+      border: 1.5px solid var(--card-border);
       border-radius: 10px;
-      padding: 12px;
+      padding: 10px 11px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       cursor: pointer;
-      color: var(--foreground);
-      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.2s ease, background-color 0.16s ease;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.18s ease, background-color 0.14s ease;
     }
-    .arch-node:focus { outline: none; }
-    .arch-node:hover,
-    .arch-node:focus-visible,
-    .arch-node:is(:interest-source, .interest-source) {
+    .node-card:hover {
       border-color: var(--primary);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 24%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 22%, transparent);
     }
-    .arch-node.is-selected {
+    .node-card.is-selected {
       border-color: var(--primary);
-      background: color-mix(in srgb, var(--primary) 8%, var(--card));
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent);
+      background: color-mix(in srgb, var(--primary) 9%, var(--card));
+      box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--primary) 35%, transparent);
     }
-    .is-dimmed { opacity: 0.30; filter: grayscale(0.35); }
+    .node-card.is-step-active {
+      border-color: var(--chart-2);
+      background: color-mix(in srgb, var(--chart-2) 10%, var(--card));
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--chart-2) 38%, transparent);
+    }
+    .node-card.is-dimmed { opacity: 0.24; filter: grayscale(0.45); }
 
-    .node-top { display: flex; flex-direction: column; gap: 8px; min-width: 0; width: 100%; }
-    .node-badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-    .node-title-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-    .node-title { font-size: 12px; font-weight: 650; color: var(--foreground); word-break: break-word; line-height: 1.35; }
-    .node-summary { margin: 0; font-size: 12px; color: var(--muted-foreground); line-height: 1.5; }
-    .node-preview-box { border: 1px solid var(--card-border); border-radius: 8px; background: var(--background); padding: 8px; overflow-x: auto; }
-    .node-foot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding-top: 6px;
-      border-top: 1px solid var(--card-border);
+    .node-title { font-size: 12px; font-weight: 700; color: var(--foreground); line-height: 1.35; }
+    .node-file {
+      font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--link); background: var(--card); border: 1px solid var(--card-border);
+      padding: 2px 6px; border-radius: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .node-desc { margin: 0; font-size: 12px; color: var(--muted-foreground); line-height: 1.45; }
+    .node-mini-code {
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      background: var(--background);
+      padding: 6px 8px;
+      overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
-      color: var(--muted-foreground);
-      width: 100%;
+      line-height: 1.4;
+      color: var(--code-foreground);
+      white-space: pre;
+      text-overflow: ellipsis;
     }
-    .node-file-short { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--link); }
-    .node-hover-hint { flex-shrink: 0; color: var(--muted-foreground); }
-
-    .map-col { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-    .map-col-title { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 650; word-break: break-all; }
-    .map-col-sub { font-size: 12px; color: var(--muted-foreground); margin-top: 2px; }
-
-    .inspector-aside { overflow: hidden; display: flex; flex-direction: column; }
-    .insp-head { padding: 12px 16px; border-bottom: 1px solid var(--card-border); background: var(--sidebar); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .insp-head-title { font-size: 12px; font-weight: 600; color: var(--foreground); }
-    .insp-head-sub { font-size: 12px; color: var(--muted-foreground); }
-    .insp-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-    .insp-title { margin: 0; font-size: 14px; font-weight: 650; color: var(--foreground); word-break: break-word; }
-    .insp-file { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--link); word-break: break-all; margin-top: 2px; }
-    .insp-summary { margin: 6px 0 0 0; font-size: 12px; color: var(--muted-foreground); line-height: 1.55; }
-    .contract-box { background: var(--sidebar); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
-    .contract-box-title { font-size: 12px; font-weight: 600; color: var(--foreground); }
-    .contract-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .contract-chip { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 8px; border-radius: 5px; background: var(--sidebar); border: 1px solid var(--card-border); color: var(--foreground); }
-    .code-wrap { border: 1px solid var(--card-border); border-radius: 8px; overflow: hidden; background: var(--background); }
-    .code-wrap-head { padding: 6px 12px; border-bottom: 1px solid var(--card-border); background: var(--sidebar); display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted-foreground); }
-    .code-scroll { padding: 12px; overflow-x: auto; }
-    .insp-flow-foot { font-size: 12px; color: var(--muted-foreground); border-top: 1px solid var(--card-border); padding-top: 10px; }
-
-    [interestfor] {
-      --interest-delay-start: 0.16s;
-      --interest-delay-end: 0.14s;
-      interest-delay-start: var(--interest-delay-start);
-      interest-delay-end: var(--interest-delay-end);
-    }
-    .diagram-canvas:has([interestfor]:is(:interest-source, .interest-source)) [interestfor] {
-      --interest-delay-start: 0s;
-      interest-delay-start: 0s;
+    .step-badge-overlay {
+      position: absolute;
+      top: -9px;
+      right: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      box-shadow: 0 2px 8px color-mix(in srgb, var(--foreground) 20%, transparent);
     }
 
-    [popover].code-hovercard {
-      width: min(520px, calc(100vw - 24px));
-      max-width: 520px;
-      padding: 0;
-      border-radius: 12px;
+    /* Animated flow for active scenario edges */
+    @keyframes edgeFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .edge-flow-active {
+        stroke-dasharray: 8 4;
+        animation: edgeFlow 0.9s linear infinite;
+      }
+    }
+
+    /* Right Inspector Drawer */
+    .detail-aside {
+      width: 430px; flex-shrink: 0;
+      background: var(--card); border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0;
+      transition: width 0.18s ease;
+    }
+    .detail-aside.is-collapsed { width: 0; border-left: 0; overflow: hidden; }
+    .aside-header {
+      flex-shrink: 0; padding: 11px 16px; border-bottom: 1px solid var(--border);
+      background: var(--sidebar); display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    /* Code Blocks & Syntax Tokens */
+    .code-snippet-box { border: 1px solid var(--card-border); border-radius: 8px; overflow: hidden; background: var(--background); }
+    .code-snippet-head {
+      padding: 6px 10px; border-bottom: 1px solid var(--card-border); background: var(--sidebar);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12px; color: var(--muted-foreground);
+    }
+    .code-snippet-pre {
+      margin: 0; padding: 10px; overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px; line-height: 1.5; tab-size: 4; color: var(--code-foreground);
+    }
+    .tok-kw { color: var(--chart-1); font-weight: 600; }
+    .tok-str { color: var(--chart-4); }
+    .tok-cm { color: var(--muted-foreground); font-style: italic; }
+    .tok-num { color: var(--chart-2); }
+
+    .section-card { background: var(--sidebar); border: 1px solid var(--card-border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .code-chip { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 6px; border-radius: 5px; background: var(--card); border: 1px solid var(--card-border); color: var(--code-foreground); }
+
+    /* Hover Code Popover */
+    .node-hover-code-popover {
+      position: fixed; z-index: 90;
+      width: min(500px, calc(100vw - 24px));
+      max-height: min(440px, calc(100vh - 24px));
+      overflow-y: auto;
+      border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--card);
       color: var(--foreground);
-      box-shadow: 0 18px 40px -12px color-mix(in srgb, var(--foreground) 22%, transparent);
-      opacity: 0;
-      transform-origin: top left;
-      overflow: hidden;
-      z-index: 60;
-    }
-    [popover].code-hovercard:is(:popover-open, .\:popover-open, .is-open-fallback) {
-      display: block;
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-    @supports not selector(:popover-open) {
-      [popover].code-hovercard:not(.\:popover-open):not(.is-open-fallback) {
-        display: none;
-      }
-    }
-    @starting-style {
-      [popover].code-hovercard:popover-open {
-        opacity: 0;
-        transform: translateY(-6px) scale(0.97);
-      }
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      [popover].code-hovercard {
-        transition:
-          opacity 0.16s ease,
-          transform 0.16s ease,
-          display 0.16s ease,
-          overlay 0.16s ease;
-        transition-behavior: allow-discrete;
-      }
-    }
-    @supports (position-area: block-end) {
-      [popover].code-hovercard {
-        inset: auto;
-        margin: 8px 0 0 0;
-        position-area: block-end span-inline-end;
-        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-      }
+      box-shadow: 0 18px 42px -12px color-mix(in srgb, var(--foreground) 28%, transparent);
+      padding: 12px;
+      display: flex; flex-direction: column; gap: 8px;
+      pointer-events: none;
     }
 
-    .hc-head { padding: 10px 14px; border-bottom: 1px solid var(--card-border); background: var(--sidebar); display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-    .hc-head-info { min-width: 0; }
-    .hc-title { font-size: 12px; font-weight: 650; color: var(--foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .hc-file { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
-    .hc-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--card); }
-    .hc-summary { margin: 0; font-size: 12px; color: var(--muted-foreground); line-height: 1.5; }
-    .hc-code-box { border: 1px solid var(--card-border); border-radius: 8px; padding: 10px; background: var(--background); overflow-x: auto; }
+    /* CLI Table / Walkthrough Tab */
+    .wt-step-card {
+      background: var(--card); border: 1px solid var(--card-border); border-left: 3px solid var(--primary);
+      border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .wt-step-card.is-active { border-color: var(--chart-2); box-shadow: 0 0 0 2px color-mix(in srgb, var(--chart-2) 25%, transparent); }
+    .wt-step-card.is-dimmed { opacity: 0.34; }
 
-    .tok-kw { color: var(--chart-1); font-weight: 600; }
-    .tok-str { color: var(--chart-3); }
-    .tok-cm { color: var(--muted-foreground); font-style: italic; }
-    .tok-num { color: var(--chart-4); }
-
-    pre.code-block {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12px;
-      line-height: 1.5;
-      tab-size: 4;
-      margin: 0;
-      color: var(--code-foreground);
+    @media (max-width: 980px) {
+      .workspace-body { flex-direction: column; overflow: auto; }
+      .main-pane { min-height: 520px; }
+      .detail-aside { width: 100%; border-left: 0; border-top: 1px solid var(--border); max-height: 46vh; }
+      .detail-aside.is-collapsed { max-height: 0; border-top: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition-duration: 0.001ms !important; animation: none !important; }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-
-    <header class="card header-card">
-      <div class="header-top">
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="brand-row">
+        <div class="brand-badge" aria-hidden="true">Q</div>
         <div style="min-width:0;">
-          <div class="header-title-row">
-            <h1 class="header-title">
-              SGLang 量化模块代码架构 &amp; CLI 到算子端到端实战追踪
-            </h1>
-            <span class="meta-pill">sglang/main · 8f77620bfa</span>
-          </div>
-          <p class="header-sub">
-            每张节点卡片均已直接内嵌核心源码片段；悬停（Hover）或聚焦可看完整上下文与 Tensor 契约，点击可在右侧固定对照。
-          </p>
-        </div>
-
-        <div class="header-actions">
-          <div class="segmented" role="group" aria-label="主题切换">
-            <button type="button" class="theme-btn seg-btn is-active" data-theme-val="auto">自动</button>
-            <button type="button" class="theme-btn seg-btn" data-theme-val="light">浅色</button>
-            <button type="button" class="theme-btn seg-btn" data-theme-val="dark">深色</button>
-          </div>
-
-          <div role="tablist" aria-label="视图切换" class="segmented">
-            <button
-              id="tab-btn-cli"
-              type="button"
-              role="tab"
-              aria-selected="true"
-              aria-controls="panel-cli"
-              data-tab="cli"
-              class="tab-btn seg-btn is-active"
-            >
-              命令行实战追踪 (3 个样例)
-            </button>
-            <button
-              id="tab-btn-e2e"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              aria-controls="panel-e2e"
-              data-tab="e2e"
-              class="tab-btn seg-btn"
-            >
-              mxfp_w4a8 分层架构图
-            </button>
-            <button
-              id="tab-btn-map"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              aria-controls="panel-map"
-              data-tab="map"
-              class="tab-btn seg-btn"
-            >
-              全局模块代码地图
-            </button>
-          </div>
+          <h1 class="t-title">SGLang 量化子系统 2D 代码架构图 · 在线 / 离线 / Diffusion 全景拓扑</h1>
+          <p class="t-sub">5 层平面 × 并行柱面拓扑 · 动态有向数据流 · Hover 看源码 · 3 个真实 CLI 命令端到端单步路径回放（sglang/main · 8f77620bfa）</p>
         </div>
       </div>
 
-      <!-- Toolbar for Tab 1: CLI Scenarios -->
-      <div id="cli-controls" class="toolbar">
-        <div class="btn-group">
-          <span class="toolbar-label">选择实战命令:</span>
-          <button type="button" data-scenario="ex1" class="scenario-btn pill-btn is-active">样例 1 · serve 在线 mxfp_w4a8</button>
-          <button type="button" data-scenario="ex2" class="scenario-btn pill-btn">样例 2 · serve 离线 ModelSlim</button>
-          <button type="button" data-scenario="ex3" class="scenario-btn pill-btn">样例 3 · generate Diffusion mxfp4_npu</button>
-        </div>
-
-        <div class="btn-group">
-          <span class="toolbar-label">单步跟踪:</span>
-          <button type="button" data-cli-step="all" class="cli-step-btn pill-btn is-active">全部</button>
-          <button type="button" data-cli-step="1" class="cli-step-btn pill-btn">1</button>
-          <button type="button" data-cli-step="2" class="cli-step-btn pill-btn">2</button>
-          <button type="button" data-cli-step="3" class="cli-step-btn pill-btn">3</button>
-          <button type="button" data-cli-step="4" class="cli-step-btn pill-btn">4</button>
-          <button type="button" data-cli-step="5" class="cli-step-btn pill-btn">5</button>
-          <button type="button" data-cli-step="6" class="cli-step-btn pill-btn">6</button>
-          <div class="step-nav">
-            <button id="cli-prev" type="button" class="pill-btn">← 上一步</button>
-            <button id="cli-next" type="button" class="pill-btn">下一步 →</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Toolbar for Tab 2: Layered Architecture -->
-      <div id="e2e-controls" class="toolbar hidden">
-        <div class="btn-group">
-          <span class="toolbar-label">阶段演练:</span>
-          <button type="button" data-stage="all" class="stage-btn pill-btn is-active">全部总览</button>
-          <button type="button" data-stage="1" class="stage-btn pill-btn">1. 配置解析</button>
-          <button type="button" data-stage="2" class="stage-btn pill-btn">2. 构图分发</button>
-          <button type="button" data-stage="3" class="stage-btn pill-btn">3. 加载即量化</button>
-          <button type="button" data-stage="4" class="stage-btn pill-btn">4. 收尾校验</button>
-          <button type="button" data-stage="5" class="stage-btn pill-btn">5. 推理前向</button>
-          <div class="step-nav">
-            <button id="prev-step" type="button" class="pill-btn">← 上一步</button>
-            <button id="next-step" type="button" class="pill-btn">下一步 →</button>
-          </div>
-        </div>
-
-        <div class="btn-group">
-          <span class="toolbar-label">分支高亮:</span>
-          <button type="button" data-branch="all" class="branch-btn pill-btn is-active">全部路径</button>
-          <button type="button" data-branch="linear" class="branch-btn pill-btn">仅 Linear</button>
-          <button type="button" data-branch="moe" class="branch-btn pill-btn">仅 MoE</button>
-        </div>
+      <div class="header-controls">
+        <button id="theme-cycle-btn" type="button" class="btn-card">主题: 跟随系统</button>
+        <button id="toggle-aside-btn" type="button" class="btn-subtle" aria-expanded="true" aria-controls="detail-inspector">收起代码剖析</button>
       </div>
     </header>
 
-    <div class="layout-grid">
+    <!-- View Tabs & Scenario Playback Bar -->
+    <nav class="top-nav" aria-label="视图与命令行路径演练">
+      <div class="nav-row">
+        <div role="tablist" aria-label="视图切换" class="tablist">
+          <button type="button" role="tab" id="tab-canvas" aria-selected="true" aria-controls="panel-canvas" data-view="canvas" class="toolbar-btn is-active">🗺️ 2D 量化架构拓扑图</button>
+          <button type="button" role="tab" id="tab-list" aria-selected="false" aria-controls="panel-list" data-view="list" class="toolbar-btn">📋 命令行调用链对照表</button>
+        </div>
 
-      <main style="min-width:0;">
+        <div class="scenario-bar" role="group" aria-label="路径与实战命令选择">
+          <span class="t-sub" style="font-weight:600;">路径高亮 &amp; 演练:</span>
+          <button type="button" class="pill toolbar-btn" data-scenario="all" aria-pressed="true">全部拓扑</button>
+          <button type="button" class="pill toolbar-btn" data-scenario="ex1" aria-pressed="false">🟠 样例 1: serve mxfp_w4a8</button>
+          <button type="button" class="pill toolbar-btn" data-scenario="ex2" aria-pressed="false">🟣 样例 2: serve ModelSlim</button>
+          <button type="button" class="pill toolbar-btn" data-scenario="ex3" aria-pressed="false">🟢 样例 3: generate mxfp4_npu</button>
+        </div>
+      </div>
+    </nav>
 
-        <!-- TAB 1: CLI Concrete Execution Traces -->
-        <section id="panel-cli" role="tabpanel" aria-labelledby="tab-btn-cli" class="diagram-canvas diagram-col">
+    <!-- Live Scenario Banner & Stepper -->
+    <div id="live-cmd-banner" class="live-cmd-banner" hidden>
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; flex:1;">
+        <span id="live-cmd-title" class="pill pill-ctrl"></span>
+        <code id="live-cmd-code" class="live-cmd-code"></code>
+      </div>
+      <div id="live-stepper" style="display:flex; flex-wrap:wrap; align-items:center; gap:4px;"></div>
+    </div>
 
-          <div class="card term-card">
-            <div class="term-head">
-              <span class="banner-title" id="cli-scenario-name"></span>
-              <span id="cli-scenario-tag" class="progress-tag" style="color:var(--chart-2);"></span>
+    <!-- Workspace Body -->
+    <div class="workspace-body">
+      <main id="main-view-host" class="main-pane" tabindex="-1">
+
+        <!-- VIEW 1: 2D Spatial Architecture Canvas -->
+        <section id="panel-canvas" role="tabpanel" aria-labelledby="tab-canvas" class="panel-canvas">
+          <div class="floating-toolbar" aria-label="画布工具栏">
+            <div class="toolbar-group" role="group" aria-label="缩放控制">
+              <button type="button" id="zoom-out-btn" class="toolbar-btn" aria-label="缩小画布">− 缩小</button>
+              <button type="button" id="zoom-reset-btn" class="toolbar-btn mono" aria-label="重置缩放">100%</button>
+              <button type="button" id="zoom-in-btn" class="toolbar-btn" aria-label="放大画布">+ 放大</button>
+              <button type="button" id="zoom-fit-btn" class="toolbar-btn">⤢ 适配窗口</button>
             </div>
-            <div class="term-body">
-              <div class="term-code">
-                <pre id="cli-command-text" class="code-block"></pre>
+
+            <div class="toolbar-group" role="group" aria-label="连线与悬停">
+              <span class="t-sub" style="padding:0 4px;">连线:</span>
+              <button type="button" class="toolbar-btn" data-edge-mode="all" aria-pressed="true">全部连线</button>
+              <button type="button" class="toolbar-btn" data-edge-mode="focus" aria-pressed="false">仅看选中上下游</button>
+              <button type="button" class="toolbar-btn" data-edge-mode="none" aria-pressed="false">隐藏</button>
+              <span style="width:1px; height:16px; background:var(--border); margin:0 2px;"></span>
+              <button type="button" class="toolbar-btn" data-toggle-hover="1" aria-pressed="true">💬 Hover 看代码</button>
+            </div>
+          </div>
+
+          <div id="canvas-viewport" class="canvas-viewport">
+            <div id="canvas-stage" class="canvas-stage">
+              <div id="canvas-content" class="canvas-content">
+                <svg id="edges-svg" class="edges-layer" aria-hidden="true"></svg>
+                <div id="planes-root" class="planes-stack"></div>
               </div>
-              <p id="cli-scenario-desc" class="banner-desc"></p>
             </div>
           </div>
 
-          <div data-scenario-panel="ex1" class="diagram-col">
-            <div data-node-slot="ex1-s1"></div>
-            <div data-node-slot="ex1-s2"></div>
-            <div data-node-slot="ex1-s3"></div>
-            <div data-node-slot="ex1-s4"></div>
-            <div data-node-slot="ex1-s5"></div>
-            <div data-node-slot="ex1-s6"></div>
-          </div>
-
-          <div data-scenario-panel="ex2" class="diagram-col hidden">
-            <div data-node-slot="ex2-s1"></div>
-            <div data-node-slot="ex2-s2"></div>
-            <div data-node-slot="ex2-s3"></div>
-            <div data-node-slot="ex2-s4"></div>
-            <div data-node-slot="ex2-s5"></div>
-            <div data-node-slot="ex2-s6"></div>
-          </div>
-
-          <div data-scenario-panel="ex3" class="diagram-col hidden">
-            <div data-node-slot="ex3-s1"></div>
-            <div data-node-slot="ex3-s2"></div>
-            <div data-node-slot="ex3-s3"></div>
-            <div data-node-slot="ex3-s4"></div>
-            <div data-node-slot="ex3-s5"></div>
-            <div data-node-slot="ex3-s6"></div>
+          <div class="legend-bar" aria-label="架构图图例">
+            <strong>图例:</strong>
+            <span><span class="legend-swatch" style="background:var(--chart-1);"></span> 控制/配置流</span>
+            <span><span class="legend-swatch" style="background:var(--chart-2);"></span> 🟠 在线 mxfp_w4a8</span>
+            <span><span class="legend-swatch" style="background:var(--chart-3);"></span> 🟣 离线 ModelSlim</span>
+            <span><span class="legend-swatch" style="background:var(--chart-4);"></span> 🟢 Diffusion mxfp4_npu</span>
+            <span><span class="legend-swatch" style="background:var(--chart-5);"></span> 公共执行汇合</span>
+            <span><span class="legend-swatch" style="background:var(--chart-6);"></span> 未量化回退</span>
+            <span class="t-sub" style="margin-left:auto;">滚轮缩放 · 拖拽空白平移 · 双击适配 · Hover 看源码 · 点击看全量剖析</span>
           </div>
         </section>
 
-        <!-- TAB 2: Layered End-to-End Architecture Diagram -->
-        <section id="panel-e2e" role="tabpanel" aria-labelledby="tab-btn-e2e" class="diagram-canvas diagram-col hidden">
-          <div id="stage-banner" class="card banner">
-            <div style="min-width:0;">
-              <div id="stage-banner-title" class="banner-title"></div>
-              <div id="stage-banner-desc" class="banner-desc"></div>
-            </div>
-            <span id="stage-progress" class="progress-tag"></span>
-          </div>
-
-          <div data-stage-box="1" class="card stage-section stage-rail-1">
-            <div class="stage-head">
-              <div class="stage-head-left">
-                <span class="badge stage-badge-1">Stage 1</span>
-                <h2 class="stage-title">配置解析与注册（CLI → QuantizationConfig）</h2>
-              </div>
-              <span class="stage-meta">启动初始化期</span>
-            </div>
-            <div class="grid-2">
-              <div data-node-slot="n1-cli"></div>
-              <div data-node-slot="n2-registry"></div>
-            </div>
-          </div>
-
-          <div class="connector-row" aria-hidden="true">
-            <svg width="240" height="24" viewBox="0 0 240 24" style="overflow:visible;">
-              <line x1="120" y1="0" x2="120" y2="16" stroke="var(--border)" stroke-width="2" />
-              <polygon points="115,14 125,14 120,22" fill="var(--muted-foreground)" />
-              <text x="132" y="14" font-size="12" fill="var(--muted-foreground)">注入 Mxfp4W4A8Config</text>
-            </svg>
-          </div>
-
-          <div data-stage-box="2" class="card stage-section stage-rail-2">
-            <div class="stage-head">
-              <div class="stage-head-left">
-                <span class="badge stage-badge-2">Stage 2</span>
-                <h2 class="stage-title">模型构图与逐层分发（get_quant_method）</h2>
-              </div>
-              <span class="stage-meta">_initialize_model()</span>
-            </div>
-            <div class="grid-3">
-              <div class="col-span-2" data-node-slot="n3-dispatch"></div>
-              <div data-node-slot="n3-fallback"></div>
-            </div>
-            <div class="grid-2">
-              <div data-node-slot="n4-linear"></div>
-              <div data-node-slot="n4-moe"></div>
-            </div>
-          </div>
-
-          <div class="connector-row" aria-hidden="true">
-            <svg width="360" height="24" viewBox="0 0 360 24" style="overflow:visible;">
-              <line x1="90" y1="0" x2="90" y2="16" stroke="var(--chart-2)" stroke-width="2" />
-              <polygon points="85,14 95,14 90,22" fill="var(--chart-2)" />
-              <text x="100" y="14" font-size="12" fill="var(--muted-foreground)">Linear Track</text>
-              <line x1="250" y1="0" x2="250" y2="16" stroke="var(--chart-3)" stroke-width="2" />
-              <polygon points="245,14 255,14 250,22" fill="var(--chart-3)" />
-              <text x="260" y="14" font-size="12" fill="var(--muted-foreground)">MoE Track</text>
-            </svg>
-          </div>
-
-          <div data-stage-box="3" class="card stage-section stage-rail-3">
-            <div class="stage-head">
-              <div class="stage-head-left">
-                <span class="badge stage-badge-3">Stage 3</span>
-                <h2 class="stage-title">Meta 占位与“完成度触发”在线量化（create_weights → weight_loader）</h2>
-              </div>
-              <span class="stage-meta">避免整模型 BF16 常驻显存</span>
-            </div>
-            <div data-node-slot="n5-online-loader"></div>
-            <div class="grid-2">
-              <div data-node-slot="n6-linear-quant"></div>
-              <div data-node-slot="n6-moe-quant"></div>
-            </div>
-          </div>
-
-          <div class="connector-row" aria-hidden="true">
-            <svg width="260" height="24" viewBox="0 0 260 24" style="overflow:visible;">
-              <line x1="130" y1="0" x2="130" y2="16" stroke="var(--border)" stroke-width="2" />
-              <polygon points="125,14 135,14 130,22" fill="var(--muted-foreground)" />
-              <text x="142" y="14" font-size="12" fill="var(--muted-foreground)">所有分片加载完毕</text>
-            </svg>
-          </div>
-
-          <div data-stage-box="4" class="card stage-section stage-rail-4">
-            <div class="stage-head">
-              <div class="stage-head-left">
-                <span class="badge stage-badge-4">Stage 4</span>
-                <h2 class="stage-title">加载收尾校验（process_weights_after_loading）</h2>
-              </div>
-              <span class="stage-meta">loader.py 遍历全部模块</span>
-            </div>
-            <div data-node-slot="n7-postload"></div>
-          </div>
-
-          <div class="connector-row" aria-hidden="true">
-            <svg width="280" height="24" viewBox="0 0 280 24" style="overflow:visible;">
-              <line x1="140" y1="0" x2="140" y2="16" stroke="var(--chart-5)" stroke-width="2" />
-              <polygon points="135,14 145,14 140,22" fill="var(--chart-5)" />
-              <text x="152" y="14" font-size="12" fill="var(--muted-foreground)">推理请求进入 forward()</text>
-            </svg>
-          </div>
-
-          <div data-stage-box="5" class="card stage-section stage-rail-5">
-            <div class="stage-head">
-              <div class="stage-head-left">
-                <span class="badge stage-badge-5">Stage 5</span>
-                <h2 class="stage-title">推理期前向执行（apply：W4 权重 × 动态 A8 激活）</h2>
-              </div>
-              <span class="stage-meta">prefill / decode 热路径</span>
-            </div>
-            <div class="grid-3">
-              <div data-node-slot="n8-linear-apply"></div>
-              <div data-node-slot="n8-moe-gmm1"></div>
-              <div data-node-slot="n8-moe-gmm2"></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- TAB 3: Global Module Map -->
-        <section id="panel-map" role="tabpanel" aria-labelledby="tab-btn-map" class="diagram-canvas diagram-col hidden">
-          <div class="card banner">
-            <div>
-              <div class="banner-title">SGLang 量化三大核心目录与三种扩展范式</div>
-              <div class="banner-desc">
-                公共执行只消费 prepared tensors，在线量化与离线加载保留各自参数与生命周期。每张卡片已内嵌接口源码，Hover 可看详情。
-              </div>
-            </div>
-          </div>
-
-          <div class="grid-3">
-            <div class="card map-col stage-rail-1">
-              <div>
-                <div class="map-col-title" style="color:var(--chart-1);">srt/layers/quantization/</div>
-                <div class="map-col-sub">LLM 量化主模块（注册表 / 契约 / 格式）</div>
-              </div>
-              <div data-node-slot="m1-registry"></div>
-              <div data-node-slot="m1-base"></div>
-              <div data-node-slot="m1-schemes"></div>
-              <div data-node-slot="m1-kv"></div>
-            </div>
-
-            <div class="card map-col stage-rail-3">
-              <div>
-                <div class="map-col-title" style="color:var(--chart-3);">srt/hardware_backend/npu/quantization/</div>
-                <div class="map-col-sub">Ascend NPU 共享执行器 &amp; 在线加载</div>
-              </div>
-              <div data-node-slot="m2-linear"></div>
-              <div data-node-slot="m2-moe"></div>
-              <div data-node-slot="m2-loader"></div>
-              <div data-node-slot="m2-runner"></div>
-            </div>
-
-            <div class="card map-col stage-rail-5">
-              <div>
-                <div class="map-col-title" style="color:var(--chart-5);">multimodal_gen/runtime/layers/quantization/</div>
-                <div class="map-col-sub">Diffusion (DiT) 量化模块</div>
-              </div>
-              <div data-node-slot="m3-init"></div>
-              <div data-node-slot="m3-base"></div>
-              <div data-node-slot="m3-npu"></div>
-            </div>
-          </div>
-
-          <div class="card stage-section">
-            <h3 class="stage-title" style="font-size:13px;">三种架构范式对比</h3>
-            <div class="grid-3">
-              <div data-node-slot="p1-direct"></div>
-              <div data-node-slot="p2-scheme"></div>
-              <div data-node-slot="p3-diffusion"></div>
-            </div>
-          </div>
+        <!-- VIEW 2: Linear CLI Step-by-Step Comparison -->
+        <section id="panel-list" role="tabpanel" aria-labelledby="tab-list" class="scroll-panel" hidden>
+          <div id="list-root" style="display:flex; flex-direction:column; gap:12px;"></div>
         </section>
 
       </main>
 
-      <!-- RIGHT COLUMN: Sticky Code & Tensor Inspector -->
-      <aside class="card inspector-aside">
-        <div class="insp-head">
-          <div style="min-width:0;">
-            <div class="insp-head-title">节点详情 &amp; 源码检视器</div>
-            <div class="insp-head-sub">悬停预览 · 点击节点固定完整代码</div>
-          </div>
-          <span id="insp-badge" class="badge stage-badge-1">Step 1</span>
+      <!-- Right Sticky Code & Architecture Inspector -->
+      <aside id="detail-inspector" aria-label="代码与架构剖析面板" class="detail-aside">
+        <div class="aside-header">
+          <h2 class="t-title">节点源码 &amp; 契约剖析</h2>
+          <button type="button" id="close-aside-btn" class="btn-card" aria-label="隐藏剖析面板">隐藏</button>
         </div>
-
-        <div class="insp-body">
-          <div>
-            <h3 id="insp-title" class="insp-title"></h3>
-            <div id="insp-file" class="insp-file"></div>
-            <p id="insp-summary" class="insp-summary"></p>
-          </div>
-
-          <div class="contract-box">
-            <div class="contract-box-title">运行时值 / Tensor 契约</div>
-            <div id="insp-contracts" class="contract-chips"></div>
-          </div>
-
-          <div class="code-wrap">
-            <div class="code-wrap-head">
-              <span>Python 源码片段</span>
-              <span>sglang/main</span>
-            </div>
-            <div class="code-scroll">
-              <pre id="insp-code" class="code-block"></pre>
-            </div>
-          </div>
-
-          <div class="insp-flow-foot">
-            <span id="insp-flow-note"></span>
-          </div>
-        </div>
+        <div id="inspector-body" class="scroll-panel"></div>
       </aside>
     </div>
   </div>
+
+  <!-- Floating Hover Code Snippet Popover -->
+  <div id="canvas-hover-code" class="node-hover-code-popover" hidden role="tooltip"></div>
 
   <script>
     (function () {
       "use strict";
 
-      const SCENARIOS = {
-        ex1: {
-          name: "样例 1 · LLM `sglang serve`（在线量化 `mxfp_w4a8`）",
-          tag: "Config → Method 两层直连 + 完成度触发量化",
-          cmd: `# 1) 启动服务（原始 BF16 权重，CLI 显式指定在线 W4A8）
-sglang serve --model-path Qwen3.5-MoE-BF16 --quantization mxfp_w4a8 --tp 4
-
-# 2) 发送推理请求（触发 Stage 5 前向热路径）
-curl http://localhost:30000/v1/chat/completions -d '{"model":"default","messages":[{"role":"user","content":"hi"}]}'`,
-          desc: "从 CLI 参数解析开始，构图阶段给 Linear/MoE 绑定在线方法（视觉非 32 对齐层自动回退 BF16），加载时每层分片一凑齐立即量化为 FRACTAL_NZ FP4 并释放 BF16，推理时动态将激活量化为 MXFP8。",
-          defaultNode: "ex1-s1"
-        },
-        ex2: {
-          name: "样例 2 · LLM `sglang serve`（离线 ModelSlim 混合精度，无需传 `--quantization`）",
-          tag: "Config → Method → Scheme 三层解耦 + 自动探测 JSON",
-          cmd: `# 1) 启动服务（无需传 --quantization，自动读取目录内 quant_model_description.json）
-sglang serve --model-path Qwen3.5-MoE-ModelSlim-W4A8 --tp 4
-
-# 目录内关键文件：quant_model_description.json（记录每层的真实量化方式）
-# "model.layers.0.self_attn.qkv_proj.weight": "W8A8_MXFP8"
-# "model.layers.0.mlp.experts.0.gate_proj.weight": "W4A8_MXFP"
-# "lm_head.weight": "FLOAT"`,
-          desc: "不传 `--quantization` 时，ModelConfig 自动扫描 `quant_model_description.json` 并切换到 ModelSlimConfig；构图期为每一层挂上不同的 Scheme，但 MoE 底层与在线 W4A8 共享同一套 NPU GMM 内核。",
-          defaultNode: "ex2-s1"
-        },
-        ex3: {
-          name: "样例 3 · Diffusion `sglang generate`（在线 `mxfp4_npu` 双级量化）",
-          tag: "multimodal_gen 独立注册 + 双级 MXFP4 (L0/L1)",
-          cmd: `# 执行扩散文生视频/生图命令（CLI 自动识别为 Diffusion 模型）
-sglang generate \\
-  --model-path Wan2.2-T2V-Diffusers \\
-  --quantization mxfp4_npu \\
-  --prompt "a cat running"`,
-          desc: "`sglang generate` 检测到模型目录是 Diffusion 后路由到 `multimodal_gen`；TransformerLoader 解析 `mxfp4_npu` → `NPUMXFP4Config`，在加载后执行双级 MXFP4 量化，推理步循环中调用 `npu_dual_level_quant_matmul`。",
-          defaultNode: "ex3-s1"
-        }
-      };
-
-      const NODES = {
-        "ex1-s1": {
-          stage: "1", stepNum: "1", stageLabel: "Step 1 · CLI 路由", branch: "shared",
-          title: "sglang serve → _run_llm() → prepare_server_args()",
-          file: "python/sglang/cli/serve.py:99-108",
-          summary: "命令行入口识别为 LLM 模型后，调用 _run_llm() 解析参数并把 server_args.quantization = 'mxfp_w4a8' 传给 run_server()。",
-          contracts: ["argv: --quantization mxfp_w4a8", "server_args.quantization = 'mxfp_w4a8'", "tp_size = 4"],
-          flowNote: "下一步 → run_server() 启动 Scheduler / TpModelWorker → ModelRunner.load_model()",
-          previewLines: 6,
-          code: `def _run_llm(request: ServeRequest) -> None:
-    from sglang.launch_server import run_server
-    from sglang.srt.server_args import prepare_server_args
-
-    # request.argv = ["--model-path", "Qwen3.5-MoE-BF16", "--quantization", "mxfp_w4a8", "--tp", "4"]
+      const ARCH_PLANES = [
+        {
+          id: "plane-1",
+          code: "Plane 1",
+          title: "CLI 入口、自动探测与全局注册表",
+          subtitle: "cli/ · srt/configs/model_config.py · quantization/__init__.py",
+          accent: "var(--chart-1)",
+          colsClass: "cols-3",
+          nodes: [
+            {
+              id: "q-cli",
+              title: "CLI 入口 (serve / generate)",
+              file: "sglang/cli/serve.py:99-108 · cli/generate.py:12-46",
+              summary: "统一接收命令行参数：LLM 走 _run_llm() → prepare_server_args()；Diffusion 自动识别后路由至 multimodal_gen generate_cmd()。",
+              pill: "pill-ctrl",
+              miniCode: `server_args = prepare_server_args(argv)\nrun_server(server_args)  # or generate_cmd()`,
+              contracts: ["sglang serve --quantization mxfp_w4a8", "sglang generate --quantization mxfp4_npu"],
+              code: `# sglang/cli/serve.py:99-108 (LLM)
+def _run_llm(request: ServeRequest) -> None:
     server_args = prepare_server_args(list(request.argv))
-    run_server(server_args)`
-        },
-        "ex1-s2": {
-          stage: "2", stepNum: "2", stageLabel: "Step 2 · 校验与查表", branch: "shared",
-          title: "ModelConfig._verify_quantization() → get_quant_config()",
-          file: "srt/configs/model_config.py:2307-2394 · quantization/__init__.py:96 · weight_utils.py:437-541",
-          summary: "校验 'mxfp_w4a8' 合法且模型目录无冲突量化 JSON；ModelRunner.load_model() 查 QUANTIZATION_METHODS 表实例化 Mxfp4W4A8Config()。",
-          contracts: ["QUANTIZATION_METHODS['mxfp_w4a8'] -> Mxfp4W4A8Config", "get_config_filenames() == []", "act_dtypes = [bf16, fp16]"],
-          flowNote: "下一步 → loader._initialize_model(model_config, load_config, quant_config)",
-          previewLines: 7,
-          code: `# 1. model_config.py:2371
-self.quantization = self.quantization.lower()  # "mxfp_w4a8"
+    run_server(server_args)
 
-# 2. weight_utils.py:437, 508, 541 (from ModelRunner.load_model)
-quant_cls = get_quantization_config("mxfp_w4a8")   # -> Mxfp4W4A8Config
-if not quant_cls.get_config_filenames():         # [] -> 在线模式无配置文件
-    quant_config = quant_cls()                   # -> Mxfp4W4A8Config()`
-        },
-        "ex1-s3": {
-          stage: "3", stepNum: "3", stageLabel: "Step 3 · 逐层分发与回退", branch: "shared",
-          title: "构图回调：Linear / MoE / 视觉层各自拿到不同 QuantMethod",
-          file: "srt/layers/quantization/npu_mxfp4.py:76-129 · linear.py:271 · fused_moe_triton/layer.py:548,624",
-          summary: "模型初始化每构造一层就会调用 quant_config.get_quant_method(self, prefix)：常规 Linear 拿到 NPUMXFP4W4A8LinearMethod；MoE 绑定 AscendRunner；K 不被 32 整除的视觉层回退 BF16。",
-          contracts: ["qkv_proj -> NPUMXFP4W4A8LinearMethod", "mlp.experts -> NPUW4A8MXFP4OnlineMoEMethod", "visual.fc2 (K=4304) -> UnquantizedLinearMethod"],
-          flowNote: "下一步 → model.load_weights() 开始从 safetensors 分片写入权重",
-          previewLines: 8,
-          code: `def get_quant_method(self, layer, prefix: str):
-    if isinstance(layer, LinearBase):
-        if local_input_size(layer) % 32 != 0:      # 例: visual.blocks.0.mlp.fc2 (K=4304)
-            return UnquantizedLinearMethod()       # 安全回退 BF16
-        return NPUMXFP4W4A8LinearMethod(self)      # 例: model.layers.0.self_attn.qkv_proj
-    elif isinstance(layer, FusedMoE):
-        # 紧接着 create_moe_runner() 绑定 w13_kernel / w2_kernel = NPUW4A8MXFP4MoEMethod
-        return NPUW4A8MXFP4OnlineMoEMethod(self)   # 例: model.layers.0.mlp.experts`
-        },
-        "ex1-s4": {
-          stage: "4", stepNum: "4", stageLabel: "Step 4 · 加载完成即量化", branch: "shared",
-          title: "safetensors 写入分片 → 满额立即量化为 FP4 (FRACTAL_NZ) 并释放 BF16",
-          file: "online_weight_loader.py:54-108 · linear_method_npu.py:435-475 · moe_methods.py:259-295",
-          summary: "create_weights() 先在 meta 设备占位。当 safetensors 把 qkv_proj 的 Q/K/V 三个分片全拷入后，CopyNumelCounter 命中 target_numel，立刻调 npu_dynamic_mx_quant 转 FP4 并释放 BF16。",
-          contracts: ["BF16 [out, in] -> FP4 [in//2, out] FRACTAL_NZ", "weight_scale: E8M0 [in//64, out, 2]", "source.data = torch.empty(0)"],
-          flowNote: "下一步 → 所有 safetensors 文件读取完毕，进入加载收尾校验",
-          previewLines: 8,
-          code: `# online_weight_loader.py:85-107
-self.load_weight(source, loaded_weight, *args, **kwargs)
-self.loaded_numel += counter.copied_numel
-if self.loaded_numel == self.target_numel:
-    self.on_complete()   # 立即调 npu_dynamic_mx_quant(dst_type=float4_e2m1fn_x2)
-    # Linear: qw_nz = npu_format_cast(..., FRACTAL_NZ).transpose(-1, -2)
-    # MoE:    prepare_w4a8_mxfp_weight(weight, weight_scale)
-    source.data = torch.empty(0, device=source.device, dtype=source.dtype)  # 立刻释放 BF16`
-        },
-        "ex1-s5": {
-          stage: "5", stepNum: "5", stageLabel: "Step 5 · 加载收尾校验", branch: "shared",
-          title: "loader.py → finish_post_load() 校验无漏加载分片",
-          file: "srt/model_loader/loader.py:1145 · online_weight_loader.py:113-129",
-          summary: "load_weights() 结束后，loader 遍历全模型调用 process_weights_after_loading(module)，验证每一层状态均为 converted 且形状匹配 prepared_layout。",
-          contracts: ["state: converted -> ready_reload", "支持后续权重热重载"],
-          flowNote: "模型就绪，开始监听 HTTP 推理请求",
-          previewLines: 6,
-          code: `# loader.py:1145 -> online_weight_loader.py:113-129
-def finish_post_load(self) -> None:
-    if self.state not in ("converted", "ready_reload"):
-        raise RuntimeError(f"Online {self.weight_name} was not completely loaded...")
-    if (tuple(current.shape), current.dtype) != self.prepared_layout:
-        raise RuntimeError("reload must use the registered weight loader.")
-    self.state = "ready_reload"`
-        },
-        "ex1-s6": {
-          stage: "6", stepNum: "6", stageLabel: "Step 6 · 推理前向执行", branch: "shared",
-          title: "收到 /v1/chat/completions → ModelRunner.forward() → W4A8 算子",
-          file: "linear_method_npu.py:476-517 · ascend.py:251-326 · moe_methods.py:50-92,327-376",
-          summary: "权重在加载期已固定为 FP4；推理时仅对激活 x 做动态 MXFP8 量化。Linear 走 npu_quant_matmul；MoE 走 AscendRunnerCore 默认融合路径（GMM1+SwiGLU+Requant 一体化 → GMM2）。",
-          contracts: ["Linear: npu_dynamic_mx_quant(e4m3fn) -> npu_quant_matmul(x2_dtype=fp4)", "MoE GMM1: GroupedMatmulSwigluQuant", "MoE GMM2: npu_grouped_matmul"],
-          flowNote: "完成该层计算，输出 BF16/FP16 返回给残差连接与下一层",
-          previewLines: 9,
-          code: `# Linear (linear_method_npu.py:495-513)
-quantized_x, dynamic_scale = torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)
-out = torch.ops.npu.npu_quant_matmul(quantized_x, layer.weight, layer.weight_scale,
-    pertoken_scale=dynamic_scale, x2_dtype=fp4_dtype, group_sizes=[0, 0, 32], output_dtype=bf16)
-
-# MoE (ascend.py:276-325 -> moe_methods.py)
-hidden, scale = w13_kernel.apply_fused_gmm1_swiglu(quant_info, x, expert_tokens, ...) # 融合 SwiGLU+FP8重定量
-out = w2_kernel.apply(quant_info, hidden, expert_tokens, pertoken_scale=scale, ...)   # w4a8_mxfp_gmm`
-        },
-
-        "ex2-s1": {
-          stage: "1", stepNum: "1", stageLabel: "Step 1 · 无 flag 启动", branch: "shared",
-          title: "sglang serve --model-path Qwen3.5-MoE-ModelSlim-W4A8",
-          file: "python/sglang/cli/serve.py:99-108",
-          summary: "离线 ModelSlim 启动时无需传 `--quantization` 参数，server_args.quantization 初始为 None，直接进入模型配置自动探测流程。",
-          contracts: ["server_args.quantization = None", "自动检测模式"],
-          flowNote: "下一步 → ModelConfig._verify_quantization()",
-          previewLines: 5,
-          code: `def _run_llm(request: ServeRequest) -> None:
-    # 用户未传 --quantization，因此 server_args.quantization 为 None
-    server_args = prepare_server_args(list(request.argv))
-    run_server(server_args)`
-        },
-        "ex2-s2": {
-          stage: "2", stepNum: "2", stageLabel: "Step 2 · 自动探测描述文件", branch: "shared",
-          title: "ModelConfig._find_quant_modelslim_config() 读取 JSON",
-          file: "srt/configs/model_config.py:2129-2141, 2376-2394",
-          summary: "扫描模型目录下的 `quant_model_description.json`，找到后自动写入 `quant_cfg['quant_method'] = 'modelslim'` 并实例化 ModelSlimConfig。",
-          contracts: ["探测文件: quant_model_description.json", "自动识别为 modelslim"],
-          flowNote: "下一步 → ModelSlimConfig.from_config(quant_cfg) 解析逐层描述表",
-          previewLines: 7,
-          code: `def _find_quant_modelslim_config(self):
+# sglang/cli/generate.py:33-45 (Diffusion)
+if get_is_diffusion_model(model_path) or is_registered_native_pipeline(...):
+    generate_cmd(parsed_args, unknown_args)`
+            },
+            {
+              id: "q-model-cfg",
+              title: "ModelConfig 校验 & 描述自动探测",
+              file: "srt/configs/model_config.py:2129-2141, 2307-2394",
+              summary: "规范化 CLI 量化名；若用户未传 --quantization，扫描目录内 quant_model_description.json 自动注入 quant_method='modelslim'。",
+              pill: "pill-ctrl",
+              miniCode: `modelslim_cfg = self._find_quant_modelslim_config()\n# 注入 quant_cfg["quant_method"] = "modelslim"`,
+              contracts: ["_verify_quantization()", "quant_model_description.json 自动探测"],
+              code: `# srt/configs/model_config.py:2129-2141
+def _find_quant_modelslim_config(self):
     quant_config_file = Path(self.model_path, "quant_model_description.json")
     if quant_config_file.is_file():
-        with open(quant_config_file) as f:
-            quant_cfg = json.load(f)
-        # 描述文件本身不带 quant_method 字段，在此手动注入以支持无 flag 启动
+        quant_cfg = json.load(f)
         quant_cfg["quant_method"] = "modelslim"
     return quant_cfg`
+            },
+            {
+              id: "q-registry",
+              title: "SRT & Diffusion 量化注册表",
+              file: "srt/layers/quantization/__init__.py:67-199 · multimodal_gen/.../__init__.py:9-72",
+              summary: "维护全局 QUANTIZATION_METHODS 映射，并按平台（is_npu / is_cuda / is_mps）动态路由同名键（如 NPU 下 mxfp4 -> Mxfp4W4A4Config）。",
+              pill: "pill-ctrl",
+              miniCode: `"mxfp_w4a8": Mxfp4W4A8Config\n"modelslim": ModelSlimConfig\n"mxfp4_npu": NPUMXFP4Config`,
+              contracts: ["SRT: get_quantization_config()", "Diffusion: 独立注册表"],
+              code: `# srt/layers/quantization/__init__.py:93-121
+BASE_QUANTIZATION_METHODS = {
+    "modelslim": ModelSlimConfig,
+    "mxfp_w4a8": Mxfp4W4A8Config, ...
+}
+if is_npu():
+    BASE_QUANTIZATION_METHODS.update({"mxfp4": Mxfp4W4A4Config})`
+            }
+          ]
         },
-        "ex2-s3": {
-          stage: "3", stepNum: "3", stageLabel: "Step 3 · 逐层选择 Scheme", branch: "shared",
-          title: "ModelSlimConfig.get_quant_method() 按层挂载异构 Scheme",
-          file: "srt/layers/quantization/modelslim/modelslim.py:749-830",
-          summary: "同一模型内不同层可混合不同精度：qkv_proj 查表匹配 'W8A8_MXFP8' 挂上 ModelSlimMXFP8Scheme；MoE 专家匹配 'W4A8_MXFP' 挂上 ModelSlimW4A8MXFP4MoE；'FLOAT' 层回退未量化。",
-          contracts: ["qkv_proj -> ModelSlimMXFP8Scheme", "experts -> ModelSlimW4A8MXFP4MoE", "lm_head ('FLOAT') -> Unquantized"],
-          flowNote: "下一步 → ModelSlimLinearMethod / ModelSlimFusedMoEMethod.create_weights()",
-          previewLines: 8,
-          code: `def get_quant_method(self, layer: torch.nn.Module, prefix: str):
-    if isinstance(layer, LinearBase):
-        layer.scheme = self.get_linear_scheme(layer, prefix)  # 查 quant_description
-        if layer.scheme is None:
-            return UnquantizedLinearMethod()
-        return ModelSlimLinearMethod(self)
-    elif isinstance(layer, FusedMoE):
-        layer.w13_scheme, layer.w2_scheme = self.get_moe_scheme(layer, prefix)
-        layer.w13_kernel, layer.w2_kernel = layer.w13_scheme.kernel, layer.w2_scheme.kernel
-        return ModelSlimFusedMoEMethod(self)`
-        },
-        "ex2-s4": {
-          stage: "4", stepNum: "4", stageLabel: "Step 4 · 按离线 Packed 格式加载", branch: "shared",
-          title: "Scheme.create_weights() 直接分配 uint8 packed 权重",
-          file: "srt/layers/quantization/modelslim/modelslim.py:1051-1075",
-          summary: "ModelSlim 权重在磁盘上已是校准量化后的 packed 格式（FP4 为 uint8 [out, in//2] + weight_scale），直接按量化后形状分配参数并加载，不做二次打包。",
-          contracts: ["FP4 磁盘格式: uint8 [out, in//2]", "直接加载，无需 BF16 中转"],
-          flowNote: "下一步 → loader.py 调用 process_weights_after_loading()",
-          previewLines: 6,
-          code: `class ModelSlimLinearMethod(_NPULinearMethodBase):
-    def create_weights(self, layer, input_size_per_partition, output_partition_sizes, ...):
-        # 委托给各层专属 Scheme：如 W4A8_MXFP 直接创建 uint8 [out, in//2] 与 weight_scale
-        layer.scheme.create_weights(
-            layer=layer, input_size=input_size,
-            input_size_per_partition=input_size_per_partition,
-            output_partition_sizes=output_partition_sizes, ...)`
-        },
-        "ex2-s5": {
-          stage: "5", stepNum: "5", stageLabel: "Step 5 · 加载后布局变换", branch: "shared",
-          title: "process_weights_after_loading() 转为 FRACTAL_NZ + E8M0",
-          file: "modelslim/modelslim.py:1048-1049,1107-1109 · moe_utils.py:56-85",
-          summary: "加载完成后将磁盘存储格式转为 NPU 算子所需硬件布局：Linear 委托给 scheme.process_weights_after_loading；MoE 复用 prepare_w4a8_mxfp_weight()（与在线 W4A8 同一函数）。",
-          contracts: ["Linear: layer.scheme.process_weights_after_loading()", "MoE: prepare_w4a8_mxfp_weight()"],
-          flowNote: "至此在线与离线两路权重张量布局完全对齐",
-          previewLines: 7,
-          code: `# modelslim.py:1048 & 1107
-def process_weights_after_loading(self, layer) -> None:
-    layer.scheme.process_weights_after_loading(layer)  # MoE 则分别处理 w13_scheme / w2_scheme
-
-# moe_utils.py:56-85 (在线/离线共享)
-def prepare_w4a8_mxfp_weight(weight, weight_scale, *, npu_format=None):
-    weight = npu_format_cast(weight, customize_dtype=torch.float8_e4m3fn, input_dtype=fp4_dtype)
-    return weight.transpose(-1, -2), reshape_w4a8_mxfp_weight_scale_for_npu(weight_scale)`
-        },
-        "ex2-s6": {
-          stage: "6", stepNum: "6", stageLabel: "Step 6 · 共享 NPU 内核前向", branch: "shared",
-          title: "apply() 委托 Scheme / 复用 NPUW4A8MXFP4MoEMethod",
-          file: "modelslim/modelslim.py:1077-1093 · moe_methods.py:50-92,327-376",
-          summary: "前向阶段 ModelSlimLinearMethod.apply() 调 layer.scheme.apply_weights()；MoE 则通过 AscendRunnerCore 直接执行共享的 NPUW4A8MXFP4MoEMethod。",
-          contracts: ["Linear: scheme.apply_weights(layer, x, bias)", "MoE: GroupedMatmulSwigluQuant + w4a8_mxfp_gmm"],
-          flowNote: "“在线量化 / 离线加载各自管格式，公共执行只消费 prepared tensors”",
-          previewLines: 6,
-          code: `# modelslim.py:1077-1093
-def apply(self, layer, x: torch.Tensor, bias: Optional[torch.Tensor] = None):
-    scheme = layer.scheme
-    if scheme is None:
-        raise ValueError("A scheme must be defined for each layer")
-    return scheme.apply_weights(layer, x, bias=bias)`
-        },
-
-        "ex3-s1": {
-          stage: "1", stepNum: "1", stageLabel: "Step 1 · CLI 检测与路由", branch: "shared",
-          title: "sglang generate → get_is_diffusion_model() → generate_cmd()",
-          file: "python/sglang/cli/generate.py:12-46",
-          summary: "顶层 CLI `sglang generate` 读取 `--model-path` 判断是否为 Diffusion 模型（如包含 model_index.json），命中后将控制权交给 multimodal_gen 的 generate_cmd()。",
-          contracts: ["is_diffusion_model = True", "路由至 multimodal_gen CLI"],
-          flowNote: "下一步 → multimodal_gen/runtime/entrypoints/cli/generate.py:generate_cmd()",
-          previewLines: 7,
-          code: `# python/sglang/cli/generate.py:28-45
-model_path = get_model_path(extra_argv)
-is_diffusion_model = get_is_diffusion_model(model_path) or is_registered_native_pipeline(...)
-if is_diffusion_model:
-    from sglang.multimodal_gen.runtime.entrypoints.cli.generate import (
-        add_multimodal_gen_generate_args, generate_cmd,
-    )
-    parsed_args, unknown_args = parser.parse_known_args(extra_argv)
-    generate_cmd(parsed_args, unknown_args)`
-        },
-        "ex3-s2": {
-          stage: "2", stepNum: "2", stageLabel: "Step 2 · 构建生成器", branch: "shared",
-          title: "generate_cmd() → DiffGenerator.from_pretrained() → generator.generate()",
-          file: "multimodal_gen/runtime/entrypoints/cli/generate.py:85, 214-218",
-          summary: "解析 ServerArgs（携带 quantization='mxfp4_npu'）与 SamplingParams（携带 prompt='a cat running'），初始化 DiffGenerator 加载管线组件并执行采样生成。",
-          contracts: ["server_args.quantization = 'mxfp4_npu'", "prompt = 'a cat running'"],
-          flowNote: "下一步 → TransformerComponentLoader 加载 DiT 主干网络",
-          previewLines: 6,
-          code: `# multimodal_gen/runtime/entrypoints/cli/generate.py:214-218
-generator = DiffGenerator.from_pretrained(
-    model_path=server_args.model_path, server_args=server_args, local_mode=True
-)
-results = generator.generate(sampling_params_kwargs=sampling_params_kwargs)`
-        },
-        "ex3-s3": {
-          stage: "3", stepNum: "3", stageLabel: "Step 3 · TransformerLoader 解析", branch: "shared",
-          title: "resolve_transformer_quant_load_spec() → NPUMXFP4Config",
-          file: "transformer_loader.py:355-437 · multimodal_gen/.../quantization/__init__.py:52-68",
-          summary: "Diffusion 加载器从 multimodal_gen 独立注册表查找 'mxfp4_npu' 得到 NPUMXFP4Config，校验 FSDP 兼容性后把 quant_config 传入 DiT 构造函数。",
-          contracts: ["'mxfp4_npu': NPUMXFP4Config", "supports_fsdp 校验", "DiT 无 MoE 分支"],
-          flowNote: "下一步 → 构建 DiT Transformer 各层并调用 get_quant_method()",
-          previewLines: 7,
-          code: `# transformer_loader.py:355, 388, 433-437
-quant_spec = resolve_transformer_quant_load_spec(
-    hf_config=config, server_args=component_server_args, ...
-)
-if use_fsdp and not getattr(quant_spec.quant_config, "supports_fsdp", True):
-    raise ValueError(...)
-init_params = {"config": dit_config, "hf_config": config, "quant_config": quant_spec.runtime_quant_config}`
-        },
-        "ex3-s4": {
-          stage: "4", stepNum: "4", stageLabel: "Step 4 · 绑定方法与加载权重", branch: "linear",
-          title: "NPUMXFP4Config.get_quant_method() → NPUMXFP4DiffusionLinearMethod",
-          file: "multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:67-116",
-          summary: "为 DiT 内每个 LinearBase 绑定 NPUMXFP4DiffusionLinearMethod；create_weights() 创建原始 BF16/FP16 参数并从 checkpoint 加载浮点权重。",
-          contracts: ["LinearBase -> NPUMXFP4DiffusionLinearMethod", "初始 weight dtype: BF16/FP16"],
-          flowNote: "下一步 → 加载完执行 process_weights_after_loading()",
-          previewLines: 7,
-          code: `def get_quant_method(self, layer: torch.nn.Module, prefix: str):
-    if isinstance(layer, LinearBase):
-        return NPUMXFP4DiffusionLinearMethod(self)
-    return None
-
-def create_weights(self, layer, input_size_per_partition, output_partition_sizes, ...):
-    weight = ModelWeightParameter(
-        data=torch.empty(output_size_per_partition, input_size_per_partition, dtype=params_dtype),
-        input_dim=1, output_dim=0, weight_loader=weight_loader,
-    )`
-        },
-        "ex3-s5": {
-          stage: "5", stepNum: "5", stageLabel: "Step 5 · 双级 MXFP4 量化", branch: "linear",
-          title: "process_weights_after_loading() → npu_dynamic_dual_level_mx_quant()",
-          file: "multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:117-151",
-          summary: "若开启 dit_cpu_offload 先搬回 NPU；随后用 npu_dynamic_dual_level_mx_quant 一次产出 FP4 权重 + L0/L1 双级 scale，转 FRACTAL_NZ（格式 29）并转置 L0 scale（注意权重本身不转置）。",
-          contracts: ["qw: FRACTAL_NZ (format 29)", "weight_dual_scale (L0): [in/L0_blk, out]", "weight_scale (L1)"],
-          flowNote: "与 LLM 单级 MXFP4 契约完全不同，不混用",
-          previewLines: 8,
-          code: `if not weight_fp.is_npu:
-    weight_fp = weight_fp.to(f"npu:{torch.npu.current_device()}")
-qw, w_dual_scale, w_scale = torch_npu.npu_dynamic_dual_level_mx_quant(
-    weight_fp, smooth_scale=None
-)
-qw = torch_npu.npu_format_cast(qw.view(torch.int8), 29, customize_dtype=torch.int8)
-w_dual_scale = w_dual_scale.squeeze(-1).transpose(0, 1).contiguous()
-layer.weight, layer.weight_dual_scale, layer.weight_scale = Parameter(qw), Parameter(w_dual_scale), Parameter(w_scale)`
-        },
-        "ex3-s6": {
-          stage: "6", stepNum: "6", stageLabel: "Step 6 · 去噪步循环前向", branch: "linear",
-          title: "NPUMXFP4DiffusionLinearMethod.apply() → npu_dual_level_quant_matmul()",
-          file: "multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:153-192",
-          summary: "在每个去噪 step 的 DiT forward 中，对激活 x 动态做双级 MXFP4 量化得到 (qx, act_l0_scale, act_l1_scale)，再调 npu_dual_level_quant_matmul 计算 W4A4 结果并还原原维度。",
-          contracts: ["A4: npu_dynamic_dual_level_mx_quant(x_2d)", "Matmul: npu_dual_level_quant_matmul", "weight 不转置"],
-          flowNote: "所有去噪步完成后 VAE 解码输出图片/视频",
-          previewLines: 8,
-          code: `x_2d = x.reshape(-1, x.shape[-1])
-qx, act_l0_scale, act_l1_scale = torch_npu.npu_dynamic_dual_level_mx_quant(x_2d, smooth_scale=None)
-output = torch_npu.npu_dual_level_quant_matmul(
-    qx, layer.weight,
-    act_l0_scale, layer.weight_dual_scale,
-    act_l1_scale, layer.weight_scale,
-    bias=bias.to(torch.float32) if bias is not None else None,
-    output_dtype=original_dtype,
-)`
-        },
-
-        "n1-cli": {
-          stage: "1", stageLabel: "Stage 1 · 配置校验", branch: "shared",
-          title: "ModelConfig._verify_quantization()",
-          file: "python/sglang/srt/configs/model_config.py:2307-2395",
-          summary: "规范化 CLI 传入的 `--quantization mxfp_w4a8`，检测模型目录内是否存在 HF 或 ModelSlim 量化配置文件并阻止冲突配置。",
-          contracts: ["CLI: --quantization mxfp_w4a8", "quant_cfg: None (BF16/FP16 原始权重)"],
-          flowNote: "下一步 → loader._get_quantization_config()",
-          previewLines: 4,
-          code: `def _verify_quantization(self) -> None:
-    if self.quantization is not None:
-        self.quantization = self.quantization.lower()  # "mxfp_w4a8"
-    hf_config = self._parse_quant_hf_config()
-    modelslim_config = self._find_quant_modelslim_config()
-    quant_config = modelslim_config or hf_config`
-        },
-        "n2-registry": {
-          stage: "1", stageLabel: "Stage 1 · 注册表实例化", branch: "shared",
-          title: "_get_quantization_config() → Mxfp4W4A8Config",
-          file: "srt/layers/quantization/__init__.py:96 · weight_utils.py:437-541 · loader.py:186-292",
-          summary: "从 QUANTIZATION_METHODS 查找 `mxfp_w4a8` 得到 Mxfp4W4A8Config；因其 get_config_filenames() 返回 []，直接实例化并校验激活 dtype。",
-          contracts: ["act_dtypes: [bfloat16, float16]", "min_capability: 0 (NPU 跳过 CUDA cap)"],
-          flowNote: "下一步 → _initialize_model() 注入 model_class(..., quant_config=...)",
-          previewLines: 4,
-          code: `BASE_QUANTIZATION_METHODS = { ..., "mxfp_w4a8": Mxfp4W4A8Config }
-quant_cls = get_quantization_config(model_config.quantization)
-if not quant_cls.get_config_filenames():  # []
-    return quant_cls()  # -> Mxfp4W4A8Config()`
-        },
-        "n3-dispatch": {
-          stage: "2", stageLabel: "Stage 2 · 逐层分发", branch: "shared",
-          title: "Mxfp4W4A8Config.get_quant_method(layer, prefix)",
-          file: "srt/layers/quantization/npu_mxfp4.py:76-129 · linear.py:271 · fused_moe_triton/layer.py:548",
-          summary: "LinearBase.__init__ 与 FusedMoE.__init__ 在构图时回调本方法，按 layer 类型、ignored_layers 及 K 维度对齐检查绑定执行器。",
-          contracts: ["MXFP4_BLOCK_SIZE = 32", "对齐要求: local_k % 32 == 0"],
-          flowNote: "分流 → Linear / MoE / Unquantized 回退",
-          previewLines: 5,
-          code: `if isinstance(layer, LinearBase):
-    if local_input_size(layer) % 32 != 0: return UnquantizedLinearMethod()
-    return NPUMXFP4W4A8LinearMethod(self)
-elif isinstance(layer, FusedMoE):
-    return NPUW4A8MXFP4OnlineMoEMethod(self)`
-        },
-        "n3-fallback": {
-          stage: "2", stageLabel: "Stage 2 · 安全回退", branch: "shared", badgeType: "warn",
-          title: "UnquantizedLinearMethod / UnquantizedFusedMoEMethod",
-          file: "srt/layers/quantization/npu_mxfp4.py:83-99, 112-117",
-          summary: "当层命中 ignored_layers（如 lm_head / norm）或 local_input_size 不能被 32 整除（如视觉 fc2 K=4304）时，保留 BF16 原精度。",
-          contracts: ["回退精度: BF16 / FP16", "典型场景: Qwen3.5 视觉 fc2 (K=4304)"],
-          flowNote: "不进入在线 FP4 量化链路",
-          previewLines: 4,
-          code: `local_k = local_input_size(layer)
-if local_k % MXFP4_BLOCK_SIZE != 0:
-    logger.warning("mxfp_w4a8: skipping %s ...", prefix)
-    return UnquantizedLinearMethod()`
-        },
-        "n4-linear": {
-          stage: "2", stageLabel: "Stage 2 · Linear 绑定", branch: "linear",
-          title: "NPUMXFP4W4A8LinearMethod",
-          file: "srt/hardware_backend/npu/quantization/linear_method_npu.py:394",
-          summary: "绑定到 LinearBase.quant_method，负责为单个稠密线性层创建完成度加载器、执行在线 FP4 量化与前向 W4A8 matmul。",
-          contracts: ["基类: _NPULinearMethodBase", "适用层: QKV / O / GateUp / Down / Dense MLP"],
-          flowNote: "下一步 → LinearBase.create_weights()",
-          previewLines: 3,
-          code: `self.quant_method = quant_config.get_quant_method(self, prefix=prefix)
-class NPUMXFP4W4A8LinearMethod(_NPULinearMethodBase):
-    # Online FP4 weights during load + dynamic MXFP8 inputs at inference`
-        },
-        "n4-moe": {
-          stage: "2", stageLabel: "Stage 2 · MoE 绑定 & Runner", branch: "moe",
-          title: "NPUW4A8MXFP4OnlineMoEMethod + create_ascend_moe_runner()",
-          file: "srt/hardware_backend/npu/quantization/online_moe_methods.py:76-140 · moe_utils.py:14-28",
-          summary: "继承 UnquantizedFusedMoEMethod 复用标准分发/路由骨架，并在 create_moe_runner 中将 w13_kernel 与 w2_kernel 绑定为共享的 NPUW4A8MXFP4MoEMethod。",
-          contracts: ["Runner: MoeRunner(ASCEND)", "w13/w2_kernel: NPUW4A8MXFP4MoEMethod"],
-          flowNote: "下一步 → FusedMoE.create_weights()",
-          previewLines: 4,
-          code: `self.runner = create_ascend_moe_runner(
-    layer, moe_runner_config,
-    w13_kernel=NPUW4A8MXFP4MoEMethod(weight_prefix="w13"),
-    w2_kernel=NPUW4A8MXFP4MoEMethod(weight_prefix="w2"),
-)`
-        },
-        "n5-online-loader": {
-          stage: "3", stageLabel: "Stage 3 · 完成度追踪加载器", branch: "shared",
-          title: "_NPUOnlineWeightLoader（Meta 占位 → 分片完成即转换 → 释放 BF16）",
-          file: "srt/hardware_backend/npu/quantization/online_weight_loader.py:14-130",
-          summary: "先在 meta 设备占位零显存；loader 写入分片时懒物化单层 BF16 缓冲，用 CopyNumelCounter 计数；当 copied == target_numel 立刻触发 on_complete() 量化并释放 source.data。",
-          contracts: ["状态机: loading → converted → ready_reload", "峰值优化: 逐层即时释放 BF16"],
-          flowNote: "触发回调 → Linear _quantize_weights() / MoE process_weights_after_loading()",
-          previewLines: 5,
-          code: `if source.is_meta or reloading:
-    source = self._materialize_source()  # 仅此时分配单层 BF16
-with counter: self.load_weight(source, loaded_weight, *args, **kwargs)
-if self.loaded_numel == self.target_numel:
-    self.on_complete()                   # 满额立即量化，随后 source.data = torch.empty(0)`
-        },
-        "n6-linear-quant": {
-          stage: "3", stageLabel: "Stage 3 · Linear 在线量化", branch: "linear",
-          title: "NPUMXFP4W4A8LinearMethod._quantize_weights()",
-          file: "srt/hardware_backend/npu/quantization/linear_method_npu.py:435-475",
-          summary: "调用 npu_dynamic_mx_quant 将 BF16 [out, in] 量化为 packed FP4 与 E8M0 scale；权重经 npu_format_cast 转 FRACTAL_NZ 并转置为 [in//2, out]，scale 转置为 [in//64, out, 2]。",
-          contracts: ["weight: float4_e2m1fn_x2 FRACTAL_NZ [in//2, out]", "weight_scale: float8_e8m0fnu [in//64, out, 2]"],
-          flowNote: "对齐离线 W4A8 布局，共享 npu_quant_matmul 契约",
-          previewLines: 4,
-          code: `qw, w_scale = torch.ops.npu.npu_dynamic_mx_quant(weight_fp, dst_type=fp4_dtype, round_mode="rint", scale_alg=2, dst_type_max=7.25)
-qw_nz = npu_format_cast(qw.view(torch.uint8), NPUACLFormat.ACL_FORMAT_FRACTAL_NZ, customize_dtype=torch.float8_e4m3fn, input_dtype=fp4_dtype)
-layer.weight = Parameter(qw_nz.transpose(-1, -2), requires_grad=False)
-layer.weight_scale = Parameter(w_scale.transpose(-3, -2), requires_grad=False)`
-        },
-        "n6-moe-quant": {
-          stage: "3", stageLabel: "Stage 3 · MoE 在线量化", branch: "moe",
-          title: "NPUW4A8MXFP4MoEMethod.process_weights_after_loading() + prepare_w4a8_mxfp_weight()",
-          file: "srt/hardware_backend/npu/quantization/moe_methods.py:259-295 · moe_utils.py:56-85",
-          summary: "分别为 w13 / w2 执行 npu_dynamic_mx_quant，随后复用共享函数 prepare_w4a8_mxfp_weight 转成 FRACTAL_NZ 转置权重与 [E, K//64, N, 2] scale，并设置 dispatcher 通信格式。",
-          contracts: ["weight: FRACTAL_NZ [E, K//2, N]", "weight_scale: E8M0 [E, K//64, N, 2]", "dispatch: normal=bf16 / low_latency=mxfp8"],
-          flowNote: "prepare_w4a8_mxfp_weight() 与离线 ModelSlim 共用",
-          previewLines: 4,
-          code: `packed, block_scale = torch.ops.npu.npu_dynamic_mx_quant(source, dst_type=fp4_dtype, round_mode="rint", scale_alg=2, dst_type_max=7.25)
-weight.data, weight_scale.data = prepare_w4a8_mxfp_weight(weight.data, weight_scale.data)
-if weight_prefix == "w13" and hasattr(layer, "dispatcher"):
-    layer.dispatcher.set_quant_config(dict(self.DISPATCHER_QUANT_CONFIG))`
-        },
-        "n7-postload": {
-          stage: "4", stageLabel: "Stage 4 · 加载完成校验", branch: "shared",
-          title: "loader.py → finish_post_load()",
-          file: "srt/model_loader/loader.py:1145 · online_weight_loader.py:113-129",
-          summary: "全部 safetensors 读取完毕后，loader 遍历模型调用 process_weights_after_loading；在线 W4A8 在此校验所有参数均已完成转换并匹配 prepared_layout，置状态为 ready_reload。",
-          contracts: ["校验: state in ('converted', 'ready_reload')", "布局校验: tuple(shape), dtype == prepared_layout"],
-          flowNote: "加载完成，进入服务热路径",
-          previewLines: 4,
-          code: `def finish_post_load(self) -> None:
-    if self.state not in ("converted", "ready_reload"): raise RuntimeError(...)
-    if (tuple(current.shape), current.dtype) != self.prepared_layout: raise RuntimeError(...)
-    self.state = "ready_reload"`
-        },
-        "n8-linear-apply": {
-          stage: "5", stageLabel: "Stage 5 · Linear W4A8 前向", branch: "linear",
-          title: "NPUMXFP4W4A8LinearMethod.apply()",
-          file: "srt/hardware_backend/npu/quantization/linear_method_npu.py:476-517",
-          summary: "推理期将输入 x reshape 为 2D，通过 npu_dynamic_mx_quant 动态量化为 MXFP8 (float8_e4m3fn + E8M0 scale)，再调用 npu_quant_matmul(x2_dtype=fp4) 完成计算。",
-          contracts: ["A8: float8_e4m3fn + E8M0 [T, K//64, 2]", "W4: float4_e2m1fn_x2", "group_sizes=[0, 0, 32]"],
-          flowNote: "输出恢复 original_dtype (BF16/FP16)",
-          previewLines: 4,
-          code: `quantized_x, dynamic_scale = torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)
-output = torch.ops.npu.npu_quant_matmul(
-    quantized_x, layer.weight, layer.weight_scale,
-    pertoken_scale=dynamic_scale, x2_dtype=fp4_dtype, group_sizes=[0, 0, 32], output_dtype=original_dtype)`
-        },
-        "n8-moe-gmm1": {
-          stage: "5", stageLabel: "Stage 5 · MoE 融合 GMM1", branch: "moe",
-          title: "AscendRunnerCore.run() → apply_fused_gmm1_swiglu()",
-          file: "srt/layers/moe/moe_runner/ascend.py:251-282 · moe_methods.py:327-376",
-          summary: "默认融合路径（_uses_fused_gmm1=True）：对 BF16 dispatch 输入做动态 MXFP8 量化，随后一次 GroupedMatmulSwigluQuant 融合完成 GMM1 + SwiGLU + 输出 MXFP8 重定量。",
-          contracts: ["输入: BF16 或 MXFP8", "融合输出: (e4m3 hidden, e8m0 pertoken_scale)", "限制: swiglu_limit 存在时退回非融合"],
-          flowNote: "输出直接喂给 w2_kernel (GMM2)",
-          previewLines: 4,
-          code: `if pertoken_scale is None:
-    hidden_states, pertoken_scale = self.hidden_states_quantizer(hidden_states)
-return self.fused_matmul.forward(quant_info, "w13", hidden_states, expert_tokens.to(torch.int64),
-    weight_scale=[quant_info.w13_weight_scale], x_scale=pertoken_scale, quant_dtype=torch.float8_e4m3fn, weight_dtype=fp4_dtype)`
-        },
-        "n8-moe-gmm2": {
-          stage: "5", stageLabel: "Stage 5 · MoE GMM2", branch: "moe",
-          title: "w2_kernel.apply() → w4a8_mxfp_gmm()",
-          file: "srt/layers/moe/moe_runner/ascend.py:317-325 · moe_methods.py:50-92",
-          summary: "直接消费上一步输出的 (e4m3, e8m0) 作为 x 与 per_token_scale，执行 npu_grouped_matmul(x_dtype=e4m3fn, weight_dtype=fp4) 返回 BF16/FP16。",
-          contracts: ["split_item=2, group_type=0", "x_dtype=float8_e4m3fn", "weight_dtype=float4_e2m1fn_x2"],
-          flowNote: "返回 AscendRunnerOutput → Dispatcher Combine",
-          previewLines: 4,
-          code: `return torch.ops.npu.npu_grouped_matmul(
-    [x], [weight], antiquant_scale=[weight_scale],
-    per_token_scale=[_pair_pack_mxfp_act_scale(x_scale)],
-    split_item=2, group_type=0, x_dtype=torch.float8_e4m3fn, weight_dtype=fp4_dtype, output_dtype=output_dtype)[0]`
-        },
-
-        "m1-registry": {
-          stage: "1", stageLabel: "SRT 注册表", branch: "shared",
-          title: "__init__.py · 全局格式注册与平台路由",
-          file: "srt/layers/quantization/__init__.py:67-199",
-          summary: "维护 BASE_QUANTIZATION_METHODS，并根据 is_npu()/is_cuda()/is_cpu()/is_xpu()/is_mps() 覆盖同名条目（如 mxfp4 在 NPU 映射到 Mxfp4W4A4Config）。",
-          contracts: ["get_quantization_config(name)", "支持 out_of_tree 平台插件覆盖"],
-          flowNote: "SRT 唯一量化方法查找入口",
-          previewLines: 4,
-          code: `if is_npu():
-    BASE_QUANTIZATION_METHODS.update({
-        "gptq": GPTQAscendConfig,
-        "mxfp4": Mxfp4W4A4Config,  # NPU dense W4A4
-    })`
-        },
-        "m1-base": {
-          stage: "2", stageLabel: "SRT 抽象契约", branch: "shared",
-          title: "base_config.py & base_scheme.py",
-          file: "srt/layers/quantization/base_config.py:24-319 · base_scheme.py:11-82",
-          summary: "定义 QuantizationConfig、LinearMethodBase、FusedMoEMethodBase 四步生命周期，以及 BaseLinearScheme / BaseMoEScheme 二次分发抽象。",
-          contracts: ["create_weights", "process_weights_after_loading", "apply"],
-          flowNote: "所有 Linear / MoE 量化实现必须遵循此接口",
-          previewLines: 4,
-          code: `class QuantizeMethodBase(ABC):
+        {
+          id: "plane-2",
+          code: "Plane 2",
+          title: "抽象契约与逐层配置分发（三大架构范式并列）",
+          subtitle: "base_config.py · npu_mxfp4.py · modelslim.py · transformer_loader.py",
+          accent: "var(--chart-5)",
+          colsClass: "cols-4",
+          nodes: [
+            {
+              id: "q-base",
+              title: "统一生命周期契约 (Base)",
+              file: "srt/layers/quantization/base_config.py:24-319 · base_scheme.py:11-82",
+              summary: "所有 Linear / MoE / Diffusion 方法的共同祖先：规定 create_weights → process_weights_after_loading → apply 三大钩子。",
+              pill: "pill-shared",
+              miniCode: `class QuantizeMethodBase(ABC):\n  create_weights() / process_weights_after_loading() / apply()`,
+              contracts: ["QuantizationConfig", "LinearMethodBase", "FusedMoEMethodBase", "BaseLinearScheme"],
+              code: `class QuantizeMethodBase(ABC):
     def create_weights(self, layer, *weight_args, **extra_weight_attrs): ...
     @abstractmethod
     def apply(self, layer, *args, **kwargs) -> torch.Tensor: ...
     def process_weights_after_loading(self, layer: nn.Module) -> None: return`
+            },
+            {
+              id: "q-online-cfg",
+              title: "在线直连 Config (mxfp_w4a8)",
+              file: "srt/layers/quantization/npu_mxfp4.py:28-129",
+              summary: "Config → Method 两层直连。构图时对 Linear / MoE 返回在线执行器；若 local_k % 32 != 0（如视觉 fc2 K=4304）直接回退 BF16。",
+              pill: "pill-online",
+              miniCode: `if local_input_size(layer) % 32 != 0:\n  return UnquantizedLinearMethod()\nreturn NPUMXFP4W4A8LinearMethod(self)`,
+              contracts: ["get_config_filenames() == []", "MXFP4_BLOCK_SIZE = 32"],
+              code: `def get_quant_method(self, layer, prefix: str):
+    if isinstance(layer, LinearBase):
+        if local_input_size(layer) % 32 != 0:
+            return UnquantizedLinearMethod()
+        return NPUMXFP4W4A8LinearMethod(self)
+    elif isinstance(layer, FusedMoE):
+        return NPUW4A8MXFP4OnlineMoEMethod(self)`
+            },
+            {
+              id: "q-modelslim-cfg",
+              title: "离线 Scheme Config (ModelSlim)",
+              file: "srt/layers/quantization/modelslim/modelslim.py:749-835",
+              summary: "Config → Method → Scheme 三层解耦。按 quant_description 为每层独立绑定精度 Scheme（MXFP8 / W4A8_MXFP / FLOAT）。",
+              pill: "pill-offline",
+              miniCode: `layer.scheme = self.get_linear_scheme(layer, prefix)\nreturn ModelSlimLinearMethod(self)`,
+              contracts: ["支持逐层异构混合精度", "w13_scheme / w2_scheme"],
+              code: `def get_quant_method(self, layer, prefix: str):
+    if isinstance(layer, LinearBase):
+        layer.scheme = self.get_linear_scheme(layer, prefix)
+        return UnquantizedLinearMethod() if layer.scheme is None else ModelSlimLinearMethod(self)
+    elif isinstance(layer, FusedMoE):
+        layer.w13_scheme, layer.w2_scheme = self.get_moe_scheme(layer, prefix)
+        return ModelSlimFusedMoEMethod(self)`
+            },
+            {
+              id: "q-diff-cfg",
+              title: "Diffusion Config & Loader 解析",
+              file: "multimodal_gen/.../mxfp4_npu.py:44-73 · transformer_loader.py:355-437",
+              summary: "继承 SRT QuantizationConfig 并扩展 supports_fsdp 等 DiT 属性；TransformerLoader 校验后注入 DiT 构造函数（无 MoE 分支）。",
+              pill: "pill-diff",
+              miniCode: `quant_spec = resolve_transformer_quant_load_spec(...)\nreturn NPUMXFP4DiffusionLinearMethod(self)`,
+              contracts: ["supports_fsdp 校验", "DiT Linear & Attention 独立解析"],
+              code: `# transformer_loader.py:355, 433-437
+quant_spec = resolve_transformer_quant_load_spec(hf_config=config, server_args=component_server_args, ...)
+# mxfp4_npu.py:67-72
+def get_quant_method(self, layer, prefix: str):
+    return NPUMXFP4DiffusionLinearMethod(self) if isinstance(layer, LinearBase) else None`
+            }
+          ]
         },
-        "m1-schemes": {
-          stage: "3", stageLabel: "多 Scheme 离线框架", branch: "shared",
-          title: "modelslim/ · compressed_tensors/ · quark/ · awq/ · gptq/",
-          file: "srt/layers/quantization/modelslim/modelslim.py · schemes/",
-          summary: "当模型各层混合不同精度时（如 quant_model_description.json），Config 为每层挂上不同 Scheme，Method 将生命周期委托给 layer.scheme。",
-          contracts: ["ModelSlimConfig", "ModelSlimLinearMethod", "ModelSlimFusedMoEMethod"],
-          flowNote: "Offline 异构精度模型的主路径",
-          previewLines: 4,
-          code: `class ModelSlimLinearMethod(_NPULinearMethodBase):
-    def create_weights(self, layer, ...): layer.scheme.create_weights(...)
-    def process_weights_after_loading(self, layer): layer.scheme.process_weights_after_loading(layer)
-    def apply(self, layer, x, bias=None): return layer.scheme.apply_weights(layer, x, bias=bias)`
-        },
-        "m1-kv": {
-          stage: "4", stageLabel: "KV Cache 量化", branch: "shared",
-          title: "kv_cache.py · nvfp4_kv_cache.py · modelslim_kv_cache.py",
-          file: "srt/layers/quantization/kv_cache.py",
-          summary: "与权重 Linear/MoE 正交的 KV Cache 量化方法（FP8 / INT8 / NVFP4），由 ModelSlimConfig 或 FP8/ModelOpt 配置统一开启。",
-          contracts: ["BaseKVCacheMethod", "ModelSlimKVCacheMethod"],
-          flowNote: "作用于 Attention KV cache 读写",
-          previewLines: 2,
-          code: `if _is_npu and model_config.quantization == "modelslim":
-    quant_config.configure_kv_cache_quantization(requested_dtype)`
-        },
-        "m2-linear": {
-          stage: "3", stageLabel: "NPU Linear 执行", branch: "linear",
-          title: "linear_method_npu.py & linear_utils.py",
-          file: "srt/hardware_backend/npu/quantization/linear_method_npu.py",
-          summary: "集中实现 NPU Linear 量化前向：MXFP8、在线/离线 W4A8 MXFP4、W4A4 MXFP4、W8A8 INT8 等，统一经 torch.ops.npu.* 调用底层算子。",
-          contracts: ["_NPULinearMethodBase", "npu_quant_matmul", "ACL_FORMAT_FRACTAL_NZ"],
-          flowNote: "仅消费 prepared tensors，不掺杂模型特定分支",
-          previewLines: 2,
-          code: `class NPUMXFP4W4A8OfflineLinearMethod(_NPULinearMethodBase):
-    # 与在线 NPUMXFP4W4A8LinearMethod 共享同一套 FRACTAL_NZ + npu_quant_matmul 契约`
-        },
-        "m2-moe": {
-          stage: "3", stageLabel: "NPU MoE 共享 GMM", branch: "moe",
-          title: "moe_methods.py · moe_utils.py · fp4_moe_methods.py",
-          file: "srt/hardware_backend/npu/quantization/moe_methods.py",
-          summary: "提供可同时被在线 MoE 与离线 ModelSlim Scheme 复用的 per-GMM 内核（NPUMXFP8MoEMethod、NPUW4A8MXFP4MoEMethod、NPUW4A4MXFP4MoEMethod 等）。",
-          contracts: ["w4a8_mxfp_gmm", "prepare_w4a8_mxfp_weight", "GroupedMatmulSwigluQuant"],
-          flowNote: "在线/离线在 post-load 对齐到同一 prepared 格式",
-          previewLines: 4,
-          code: `def prepare_w4a8_mxfp_weight(weight, weight_scale, *, npu_format=None):
+        {
+          id: "plane-3",
+          code: "Plane 3",
+          title: "权重加载与准备层（「Preparation 分治」：各路格式在此对齐）",
+          subtitle: "online_weight_loader.py · modelslim/schemes/ · moe_utils.py · mxfp4_npu.py · unquant.py",
+          accent: "var(--chart-2)",
+          colsClass: "cols-4",
+          nodes: [
+            {
+              id: "q-online-loader",
+              title: "在线完成度流式加载器",
+              file: "srt/hardware_backend/npu/quantization/online_weight_loader.py:14-130",
+              summary: "Meta 占位零显存；分片拷入时懒分配单层 BF16，CopyNumelCounter 计满立即调用 npu_dynamic_mx_quant(fp4) + FRACTAL_NZ 并释放 BF16。",
+              pill: "pill-online",
+              miniCode: `if self.loaded_numel == self.target_numel:\n  self.on_complete()  # 转 FP4+NZ\n  source.data = torch.empty(0)`,
+              contracts: ["loading -> converted -> ready_reload", "W: FRACTAL_NZ [in//2, out]", "Scale: E8M0 [in//64, out, 2]"],
+              code: `if self.loaded_numel == self.target_numel:
+    self.on_complete()  # Linear: _quantize_weights | MoE: prepare_w4a8_mxfp_weight
+    if prepared is not source:
+        source.data = torch.empty(0, device=source.device, dtype=source.dtype)
+    self.state = "converted"`
+            },
+            {
+              id: "q-offline-loader",
+              title: "离线 Packed 加载 & 布局变换",
+              file: "modelslim.py:1048-1075 · moe_utils.py:56-85",
+              summary: "直接按磁盘 packed 格式（FP4 uint8 [out, in/2]）分配并加载，禁二次 pack；post-load 经 prepare_w4a8_mxfp_weight() 对齐至共享布局。",
+              pill: "pill-offline",
+              miniCode: `layer.scheme.create_weights(...)\nprepare_w4a8_mxfp_weight(w, scale)`,
+              contracts: ["Packed: uint8 [out, in/2]", "与在线路径共享 prepare_w4a8_mxfp_weight"],
+              code: `def prepare_w4a8_mxfp_weight(weight, weight_scale, *, npu_format=None):
     weight = npu_format_cast(weight, customize_dtype=torch.float8_e4m3fn, input_dtype=fp4_dtype)
-    if weight_scale.dtype == torch.float32: weight_scale = _decode_fp32_mxfp_scale(weight_scale)
+    if weight_scale.dtype == torch.float32:
+        weight_scale = _decode_fp32_mxfp_scale(weight_scale)
     return weight.transpose(-1, -2), reshape_w4a8_mxfp_weight_scale_for_npu(weight_scale)`
+            },
+            {
+              id: "q-diff-prep",
+              title: "Diffusion 加载后双级量化",
+              file: "multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:86-151",
+              summary: "先加载 BF16/FP16 权重；process_weights_after_loading() 搬回 NPU 后调用双级量化算子，转 format 29 并转置 L0 scale（权重本身不转置）。",
+              pill: "pill-diff",
+              miniCode: `qw, w_dual, w_s = torch_npu.npu_dynamic_dual_level_mx_quant(w)\nqw = npu_format_cast(qw.view(int8), 29)`,
+              contracts: ["qw: FRACTAL_NZ (format=29)", "weight_dual_scale (L0): [in/L0, out]"],
+              code: `qw, w_dual_scale, w_scale = torch_npu.npu_dynamic_dual_level_mx_quant(weight_fp, smooth_scale=None)
+qw = torch_npu.npu_format_cast(qw.view(torch.int8), 29, customize_dtype=torch.int8)
+w_dual_scale = w_dual_scale.squeeze(-1).transpose(0, 1).contiguous()`
+            },
+            {
+              id: "q-fallback",
+              title: "未量化安全回退旁路",
+              file: "srt/layers/quantization/unquant.py · npu_mxfp4.py:90-99",
+              summary: "不满足硬件 block 对齐（如视觉 K=4304 % 32 != 0）或 ModelSlim 标记为 FLOAT 的层，直接走原始 BF16/FP16 矩阵乘。",
+              pill: "pill-fallback",
+              miniCode: `# 视觉 K=4304 或 ModelSlim FLOAT\nreturn UnquantizedLinearMethod()`,
+              contracts: ["保留 BF16 / FP16 原精度", "无量化/布局转换开销"],
+              code: `if local_k % MXFP4_BLOCK_SIZE != 0:
+    logger.warning("mxfp_w4a8: skipping %s ...", prefix)
+    return UnquantizedLinearMethod()`
+            }
+          ]
         },
-        "m2-loader": {
-          stage: "3", stageLabel: "NPU 在线加载器", branch: "shared",
-          title: "online_moe_methods.py & online_weight_loader.py",
-          file: "srt/hardware_backend/npu/quantization/online_weight_loader.py",
-          summary: "解耦“何时量化”与“如何执行”：online_weight_loader 追踪 shard 写入完成度，满额立刻转成 prepared tensor 并清空 BF16 源内存。",
-          contracts: ["NPUOnlineDenseWeightLoader", "NPUOnlineMoEWeightLoader"],
-          flowNote: "降低在线量化启动期 HBM 峰值",
-          previewLines: 2,
-          code: `class NPUOnlineMoEWeightLoader:
-    # 分别为 w13_weight / w2_weight 建立 _NPUOnlineWeightLoader，谁先加载完谁先量化`
+        {
+          id: "plane-4",
+          code: "Plane 4",
+          title: "公共执行与编排层（「Shared Execution 汇合」：只消费 Prepared Tensors）",
+          subtitle: "linear_method_npu.py · moe_runner/ascend.py · moe_methods.py · composed_pipeline_base.py",
+          accent: "var(--chart-5)",
+          colsClass: "cols-3",
+          nodes: [
+            {
+              id: "q-npu-linear",
+              title: "NPU Linear 公共执行",
+              file: "linear_method_npu.py:476-517 · modelslim.py:1077-1093",
+              summary: "在线 W4A8 与离线 ModelSlim W4A8 在此汇合：对推理激活 x 做动态 MXFP8 量化，再喂入 npu_quant_matmul(x2_dtype=fp4)。",
+              pill: "pill-shared",
+              miniCode: `qx, ds = npu_dynamic_mx_quant(x_2d, dst_type=e4m3fn)\nout = npu_quant_matmul(qx, layer.weight, layer.weight_scale, ...)`,
+              contracts: ["A8: float8_e4m3fn + E8M0", "W4: float4_e2m1fn_x2", "group_sizes=[0, 0, 32]"],
+              code: `quantized_x, dynamic_scale = torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)
+output = torch.ops.npu.npu_quant_matmul(
+    quantized_x, layer.weight, layer.weight_scale,
+    scale_dtype=e8m0_dtype, pertoken_scale=dynamic_scale, pertoken_scale_dtype=e8m0_dtype,
+    bias=quant_bias, output_dtype=original_dtype, x2_dtype=fp4_dtype, group_sizes=[0, 0, 32],
+)`
+            },
+            {
+              id: "q-ascend-moe",
+              title: "AscendRunnerCore & 共享 MoE GMM",
+              file: "moe_runner/ascend.py:251-326 · moe_methods.py:50-92,327-376",
+              summary: "在线与离线 MoE 均绑定 NPUW4A8MXFP4MoEMethod：默认融合路径 apply_fused_gmm1_swiglu (GMM1+SwiGLU+Requant) → w4a8_mxfp_gmm (GMM2)。",
+              pill: "pill-shared",
+              miniCode: `hidden, scale = w13_kernel.apply_fused_gmm1_swiglu(...)\nout = w2_kernel.apply(..., pertoken_scale=scale)`,
+              contracts: ["normal dispatch=bf16 / low_latency=mxfp8", "融合 SwiGLU+FP8重定量"],
+              code: `if _uses_fused_gmm1(w13_kernel, self.config):
+    hidden_states, pertoken_scale = w13_kernel.apply_fused_gmm1_swiglu(
+        quant_info, x, expert_tokens, pertoken_scale=runner_input.hidden_states_scale, group_list_type=group_list_type
+    )
+hidden_states = self.config.layer.w2_kernel.apply(
+    quant_info, hidden_states, expert_tokens, pertoken_scale=pertoken_scale, output_dtype=original_dtype, weight_prefix="w2", group_list_type=group_list_type
+)`
+            },
+            {
+              id: "q-diff-apply",
+              title: "Diffusion 去噪步循环前向",
+              file: "composed_pipeline_base.py:1190-1225 · mxfp4_npu.py:153-192",
+              summary: "ComposedPipelineBase.forward() 驱动 DenoisingStage 多步循环；每步 DiT Linear 动态将激活双级量化后执行双级 W4A4 矩阵乘。",
+              pill: "pill-diff",
+              miniCode: `qx, l0, l1 = npu_dynamic_dual_level_mx_quant(x_2d)\nout = npu_dual_level_quant_matmul(qx, layer.weight, l0, ...)`,
+              contracts: ["每去噪步执行", "激活双级动态量化 (L0/L1)"],
+              code: `qx, act_l0_scale, act_l1_scale = torch_npu.npu_dynamic_dual_level_mx_quant(x_2d, smooth_scale=None)
+output = torch_npu.npu_dual_level_quant_matmul(
+    qx, layer.weight, act_l0_scale, layer.weight_dual_scale,
+    act_l1_scale, layer.weight_scale, output_dtype=original_dtype,
+)`
+            }
+          ]
         },
-        "m2-runner": {
-          stage: "5", stageLabel: "NPU MoE Runner", branch: "moe",
-          title: "AscendRunnerCore (ascend.py)",
-          file: "srt/layers/moe/moe_runner/ascend.py:138-326",
-          summary: "编排 NPU MoE 的三段式流水线：判断 _uses_fused_gmm1 决定走融合 gmm1+swiglu+requant，还是拆分为 w13_kernel.apply → activation → w2_kernel.apply。",
-          contracts: ["AscendRunnerInput", "AscendRunnerOutput", "_uses_fused_gmm1()"],
-          flowNote: "连接 dispatcher 与 quantization moe_methods",
-          previewLines: 4,
-          code: `if _uses_fused_gmm1(w13_kernel, self.config):
-    hidden_states, pertoken_scale = w13_kernel.apply_fused_gmm1_swiglu(...)
-else:
-    hidden_states = w13_kernel.apply(...)`
+        {
+          id: "plane-5",
+          code: "Plane 5",
+          title: "底层 Ascend NPU 算子契约层 (`torch.ops.npu.*` / `torch_npu`)",
+          subtitle: "CANN ACLNN · FRACTAL_NZ · E8M0 Block Scale · Single/Dual-Level Contracts",
+          accent: "var(--chart-1)",
+          colsClass: "cols-3",
+          nodes: [
+            {
+              id: "q-op-quant",
+              title: "动态量化 & FRACTAL_NZ 转换算子",
+              file: "torch.ops.npu.npu_dynamic_mx_quant · npu_format_cast",
+              summary: "完成权重离线/在线 FP4 打包、推理期激活 MXFP8/双级 MXFP4 动态量化，以及 ND ↔ FRACTAL_NZ 硬件格式重排。",
+              pill: "pill-ctrl",
+              miniCode: `npu_dynamic_mx_quant(x, dst_type=fp4/e4m3fn)\nnpu_format_cast(..., ACL_FORMAT_FRACTAL_NZ)`,
+              contracts: ["scale_alg=2, round_mode='rint'", "E8M0 block=32"],
+              code: `torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)
+torch.ops.npu.npu_dynamic_mx_quant(w, dst_type=fp4_dtype, round_mode="rint", scale_alg=2, dst_type_max=7.25)`
+            },
+            {
+              id: "q-op-matmul",
+              title: "稠密量化矩阵乘算子",
+              file: "npu_quant_matmul · npu_dual_level_quant_matmul",
+              summary: "消费 FRACTAL_NZ 权重与动态激活 scale：LLM 单级 W4A8 用 npu_quant_matmul；Diffusion 双级 W4A4 用 npu_dual_level_quant_matmul。",
+              pill: "pill-ctrl",
+              miniCode: `npu_quant_matmul(..., x2_dtype=fp4, group_sizes=[0,0,32])\nnpu_dual_level_quant_matmul(qx, w, l0, wl0, l1, wl1)`,
+              contracts: ["LLM: 单级 scale + 权重转置", "Diffusion: 双级 L0/L1 + 权重不转置"],
+              code: `torch.ops.npu.npu_quant_matmul(
+    quantized_x, layer.weight, layer.weight_scale,
+    scale_dtype=e8m0_dtype, pertoken_scale=dynamic_scale, pertoken_scale_dtype=e8m0_dtype,
+    x2_dtype=fp4_dtype, group_sizes=[0, 0, 32], output_dtype=original_dtype,
+)`
+            },
+            {
+              id: "q-op-gmm",
+              title: "MoE 分组矩阵乘与融合算子",
+              file: "GroupedMatmulSwigluQuant · npu_grouped_matmul",
+              summary: "NPU MoE 专属算子：GMM1 融合 matmul+SwiGLU+FP8 重定量（有 clamp 时退回分离激活），GMM2 执行 split_item=2, group_type=0 分组乘。",
+              pill: "pill-ctrl",
+              miniCode: `GroupedMatmulSwigluQuant(...)  # GMM1+SwiGLU+Requant\nnpu_grouped_matmul(..., split_item=2, group_type=0)`,
+              contracts: ["dequant_mode=2, quant_mode=2", "group_list_type 逐调用严格对齐"],
+              code: `torch.ops.npu.npu_grouped_matmul(
+    [x], [weight], antiquant_scale=[weight_scale],
+    per_token_scale=[_pair_pack_mxfp_act_scale(x_scale)],
+    split_item=2, group_type=0, group_list=group_list, group_list_type=group_list_type,
+    x_dtype=torch.float8_e4m3fn, weight_dtype=fp4_dtype, output_dtype=output_dtype,
+)[0]`
+            }
+          ]
+        }
+      ];
+
+      const ARCH_EDGES = [
+        /* Plane 1 -> Plane 1 & Plane 2 */
+        { from: "q-cli", to: "q-model-cfg", label: "传参 / 自动探测", kind: "ctrl", scenarios: ["ex1", "ex2"] },
+        { from: "q-model-cfg", to: "q-registry", label: "查表取 Config 类", kind: "ctrl", scenarios: ["ex1", "ex2"] },
+        { from: "q-cli", to: "q-diff-cfg", label: "Diffusion CLI 路由", kind: "diff", scenarios: ["ex3"] },
+        { from: "q-registry", to: "q-online-cfg", label: "mxfp_w4a8", kind: "online", scenarios: ["ex1"] },
+        { from: "q-registry", to: "q-modelslim-cfg", label: "modelslim", kind: "offline", scenarios: ["ex2"] },
+        { from: "q-registry", to: "q-diff-cfg", label: "mxfp4_npu", kind: "diff", scenarios: ["ex3"] },
+        { from: "q-base", to: "q-online-cfg", label: "继承契约", kind: "ctrl", scenarios: [] },
+        { from: "q-base", to: "q-modelslim-cfg", label: "继承 + Scheme", kind: "ctrl", scenarios: [] },
+        { from: "q-base", to: "q-diff-cfg", label: "DiT 扩展基类", kind: "ctrl", scenarios: [] },
+
+        /* Plane 2 -> Plane 3 */
+        { from: "q-online-cfg", to: "q-online-loader", label: "绑定在线方法", kind: "online", scenarios: ["ex1"] },
+        { from: "q-online-cfg", to: "q-fallback", label: "K%32!=0 回退", kind: "fallback", scenarios: ["ex1"] },
+        { from: "q-modelslim-cfg", to: "q-offline-loader", label: "挂 per-layer Scheme", kind: "offline", scenarios: ["ex2"] },
+        { from: "q-modelslim-cfg", to: "q-fallback", label: "FLOAT 层回退", kind: "fallback", scenarios: ["ex2"] },
+        { from: "q-diff-cfg", to: "q-diff-prep", label: "DiT Linear 绑定", kind: "diff", scenarios: ["ex3"] },
+
+        /* Plane 3 -> Plane 4 (Convergence into Shared Execution!) */
+        { from: "q-online-loader", to: "q-npu-linear", label: "Prepared NZ FP4", kind: "online", scenarios: ["ex1"] },
+        { from: "q-online-loader", to: "q-ascend-moe", label: "Prepared MoE FP4", kind: "online", scenarios: ["ex1"] },
+        { from: "q-offline-loader", to: "q-npu-linear", label: "共享 Linear 执行", kind: "offline", scenarios: ["ex2"] },
+        { from: "q-offline-loader", to: "q-ascend-moe", label: "共享 MoE GMM", kind: "offline", scenarios: ["ex2"] },
+        { from: "q-diff-prep", to: "q-diff-apply", label: "L0/L1 双级权重", kind: "diff", scenarios: ["ex3"] },
+
+        /* Plane 4 -> Plane 5 (NPU Ops) */
+        { from: "q-online-loader", to: "q-op-quant", label: "加载期量化+NZ", kind: "online", scenarios: ["ex1"] },
+        { from: "q-npu-linear", to: "q-op-quant", label: "动态 A8 量化", kind: "shared", scenarios: ["ex1", "ex2"] },
+        { from: "q-npu-linear", to: "q-op-matmul", label: "npu_quant_matmul", kind: "shared", scenarios: ["ex1", "ex2"] },
+        { from: "q-ascend-moe", to: "q-op-gmm", label: "Fused GMM1 + GMM2", kind: "shared", scenarios: ["ex1", "ex2"] },
+        { from: "q-diff-apply", to: "q-op-quant", label: "动态双级 A4", kind: "diff", scenarios: ["ex3"] },
+        { from: "q-diff-apply", to: "q-op-matmul", label: "dual_level_matmul", kind: "diff", scenarios: ["ex3"] }
+      ];
+
+      const CLI_SCENARIOS = {
+        ex1: {
+          title: "样例 1 · LLM `sglang serve` 在线量化 `mxfp_w4a8`",
+          cmd: "sglang serve --model-path Qwen3.5-MoE-BF16 --quantization mxfp_w4a8 --tp 4",
+          steps: [
+            {
+              num: 1, nodeId: "q-cli", label: "CLI 解析与启动服务",
+              file: "python/sglang/cli/serve.py:99-108",
+              chips: ["server_args.quantization = 'mxfp_w4a8'", "tp_size = 4"],
+              summary: "_run_llm() 解析命令行参数得到 ServerArgs，随后拉起 Scheduler / TpModelWorker / TokenizerManager 进程。",
+              code: `server_args = prepare_server_args(list(request.argv))\nrun_server(server_args)`
+            },
+            {
+              num: 2, nodeId: "q-model-cfg", label: "ModelConfig 校验配置",
+              file: "srt/configs/model_config.py:2371-2394",
+              chips: ["quant_cfg = None", "无冲突离线描述"],
+              summary: "_verify_quantization() 将量化名归一化为 'mxfp_w4a8'，并确认模型目录没有冲突的 HF/ModelSlim JSON。",
+              code: `self.quantization = self.quantization.lower()  # "mxfp_w4a8"\nhf_config = self._parse_quant_hf_config()\nmodelslim_config = self._find_quant_modelslim_config()`
+            },
+            {
+              num: 3, nodeId: "q-registry", label: "查表实例化 Config",
+              file: "srt/layers/quantization/__init__.py:96 · weight_utils.py:437-541",
+              chips: ["QUANTIZATION_METHODS['mxfp_w4a8']", "Mxfp4W4A8Config()"],
+              summary: "get_quant_config() 查表取到 Mxfp4W4A8Config；因 get_config_filenames() 返回 []，直接实例化。",
+              code: `quant_cls = get_quantization_config("mxfp_w4a8")  # Mxfp4W4A8Config\nif not quant_cls.get_config_filenames(): return quant_cls()`
+            },
+            {
+              num: 4, nodeId: "q-online-cfg", label: "构图逐层分发（含视觉回退）",
+              file: "srt/layers/quantization/npu_mxfp4.py:76-129",
+              chips: ["qkv -> LinearMethod", "experts -> OnlineMoEMethod", "visual.fc2(4304) -> BF16"],
+              summary: "LinearBase/FusedMoE 构图时回调 get_quant_method()；K 不被 32 整除的视觉层自动回退 BF16。",
+              code: `if local_input_size(layer) % 32 != 0: return UnquantizedLinearMethod()\nreturn NPUMXFP4W4A8LinearMethod(self)`
+            },
+            {
+              num: 5, nodeId: "q-online-loader", label: "Meta 占位 → 分片集齐即量化",
+              file: "srt/hardware_backend/npu/quantization/online_weight_loader.py:54-108",
+              chips: ["meta 零显存", "CopyNumelCounter", "立即释放 BF16"],
+              summary: "当单层分片全部拷入瞬间触发 on_complete()：npu_dynamic_mx_quant(fp4) + FRACTAL_NZ 转置，立即清空 BF16。",
+              code: `if self.loaded_numel == self.target_numel:\n    self.on_complete()\n    source.data = torch.empty(0, device=source.device, dtype=source.dtype)`
+            },
+            {
+              num: 6, nodeId: "q-npu-linear", label: "Linear 推理期 W4A8 前向",
+              file: "srt/hardware_backend/npu/quantization/linear_method_npu.py:476-517",
+              chips: ["动态 A8: e4m3fn", "npu_quant_matmul(x2=fp4)"],
+              summary: "收到请求后，Linear.apply() 动态量化输入激活为 MXFP8，再调 npu_quant_matmul 完成计算。",
+              code: `quantized_x, dynamic_scale = torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)\nout = torch.ops.npu.npu_quant_matmul(quantized_x, layer.weight, layer.weight_scale, ...)`
+            },
+            {
+              num: 7, nodeId: "q-ascend-moe", label: "MoE 融合 GMM1 + GMM2",
+              file: "moe_runner/ascend.py:272-325 · moe_methods.py:50-92,327-376",
+              chips: ["GroupedMatmulSwigluQuant", "w4a8_mxfp_gmm"],
+              summary: "AscendRunnerCore 先调融合 apply_fused_gmm1_swiglu（GMM1+SwiGLU+FP8重定量），再直连 w2_kernel.apply 执行 GMM2。",
+              code: `hidden, scale = w13_kernel.apply_fused_gmm1_swiglu(quant_info, x, expert_tokens, ...)\nout = w2_kernel.apply(quant_info, hidden, expert_tokens, pertoken_scale=scale, ...)`
+            }
+          ]
         },
-        "m3-init": {
-          stage: "1", stageLabel: "Diffusion 注册", branch: "shared",
-          title: "multimodal_gen/.../quantization/__init__.py",
-          file: "multimodal_gen/runtime/layers/quantization/__init__.py:9-72",
-          summary: "独立维护 Diffusion 支持的量化列表：fp8 / mxfp8 / mxfp4 / mxfp4_npu / modelslim / bitsandbytes / auto-round / convrot_int8 等。",
-          contracts: ["MXFP8Config", "NPUMXFP4Config", "ModelSlimConfig"],
-          flowNote: "DiT 架构无 MoE，Linear 与 Attention 独立选路",
-          previewLines: 3,
-          code: `QuantizationMethods = Literal[
-    "auto-round", "fp8", "modelopt", "modelopt_fp8", "modelopt_fp4",
-    "bitsandbytes", "modelslim", "mxfp8", "mxfp4", "mxfp4_npu", "convrot_int8"]`
+        ex2: {
+          title: "样例 2 · LLM `sglang serve` 离线 ModelSlim（免传 `--quantization`）",
+          cmd: "sglang serve --model-path Qwen3.5-MoE-ModelSlim-W4A8 --tp 4",
+          steps: [
+            {
+              num: 1, nodeId: "q-cli", label: "无量化 Flag 启动",
+              file: "python/sglang/cli/serve.py:99-108",
+              chips: ["server_args.quantization = None"],
+              summary: "不传 --quantization，server_args.quantization 保持 None，交由 ModelConfig 自动识别。",
+              code: `server_args = prepare_server_args(list(request.argv))  # quantization=None`
+            },
+            {
+              num: 2, nodeId: "q-model-cfg", label: "自动探测 quant_model_description.json",
+              file: "srt/configs/model_config.py:2129-2141",
+              chips: ["quant_method = 'modelslim'"],
+              summary: "_find_quant_modelslim_config() 读取目录内描述文件并注入 quant_method='modelslim'。",
+              code: `if quant_config_file.is_file():\n    quant_cfg = json.load(f)\n    quant_cfg["quant_method"] = "modelslim"`
+            },
+            {
+              num: 3, nodeId: "q-modelslim-cfg", label: "逐层挂载异构 Scheme",
+              file: "srt/layers/quantization/modelslim/modelslim.py:749-830",
+              chips: ["qkv -> MXFP8Scheme", "experts -> W4A8MXFP4MoE", "lm_head -> FLOAT"],
+              summary: "ModelSlimConfig.get_quant_method() 按层名查表绑定不同精度的 Scheme。",
+              code: `layer.scheme = self.get_linear_scheme(layer, prefix)\nreturn UnquantizedLinearMethod() if layer.scheme is None else ModelSlimLinearMethod(self)`
+            },
+            {
+              num: 4, nodeId: "q-offline-loader", label: "Packed 加载 & 对齐共享布局",
+              file: "modelslim.py:1048-1075 · moe_utils.py:56-85",
+              chips: ["uint8 [out, in/2]", "prepare_w4a8_mxfp_weight()"],
+              summary: "直接按磁盘 packed 格式加载权重，post-load 调用与在线路径共用的 prepare_w4a8_mxfp_weight() 转 FRACTAL_NZ。",
+              code: `def process_weights_after_loading(self, layer):\n    layer.scheme.process_weights_after_loading(layer)`
+            },
+            {
+              num: 5, nodeId: "q-ascend-moe", label: "与在线路径汇合执行共享 NPU 内核",
+              file: "moe_runner/ascend.py:272-325 · moe_methods.py:50-92",
+              chips: ["Shared Execution", "NPUW4A8MXFP4MoEMethod"],
+              summary: "推理前向阶段在线与离线完全合流，共同消费 prepared tensors 并执行同一套 NPU GMM 算子。",
+              code: `hidden, scale = w13_kernel.apply_fused_gmm1_swiglu(...)\nout = w2_kernel.apply(..., pertoken_scale=scale)`
+            }
+          ]
         },
-        "m3-base": {
-          stage: "2", stageLabel: "Diffusion 基类扩展", branch: "shared",
-          title: "configs/base_config.py (继承 SRT 基类)",
-          file: "multimodal_gen/runtime/layers/quantization/configs/base_config.py:18-57",
-          summary: "直接继承 SRT 的 QuantizationConfig 与 QuantizeMethodBase，补充 DiT 所需的 FSDP 支持、native QKV 布局、input partition 校验等属性。",
-          contracts: ["supports_fsdp: bool", "supports_input_partition()", "quantizes_embedding()"],
-          flowNote: "跨模态复用统一契约，避免重复造轮子",
-          previewLines: 4,
-          code: `class QuantizationConfig(SRTQuantizationConfig):
-    checkpoint_uses_native_qkv_layout: bool = False
-    supports_srt_linear_layers: bool = False
-    supports_fsdp: bool = True`
-        },
-        "m3-npu": {
-          stage: "3", stageLabel: "Diffusion NPU 路径", branch: "shared",
-          title: "mxfp8_online.py · mxfp4_npu.py · modelslim_mxfp*_scheme.py",
-          file: "multimodal_gen/runtime/layers/quantization/mxfp4_npu.py",
-          summary: "提供 DiT 的在线 MXFP8/MXFP4 与离线 ModelSlim MXFP8/MXFP4 Scheme；attention 量化在 layers/attention/ 独立解析。",
-          contracts: ["在线: --quantization mxfp8 / mxfp4_npu", "离线: ModelSlim description"],
-          flowNote: "参考 MindIE-SD 算子语义",
-          previewLines: 3,
-          code: `"mxfp4_npu": NPUMXFP4Config,
-"mxfp8": MXFP8Config,
-"modelslim": ModelSlimConfig,`
-        },
-        "p1-direct": {
-          stage: "2", stageLabel: "范式 1 · 两层直连", branch: "shared",
-          title: "Config → Method（单格式 / 在线量化）",
-          file: "例如 npu_mxfp4.py (Mxfp4W4A8Config) / fp8.py / w8a8_int8.py",
-          summary: "全局配置单一，Config.get_quant_method() 直接返回具体 LinearMethod / MoEMethod。适合全模型统一在线量化策略。",
-          contracts: ["结构紧凑", "支持 ignored_layers / shape 对齐回退"],
-          flowNote: "样例 1 的 mxfp_w4a8 即采用此范式",
-          previewLines: 3,
-          code: `Mxfp4W4A8Config.get_quant_method(layer, prefix)
-  ├── LinearBase -> NPUMXFP4W4A8LinearMethod
-  └── FusedMoE   -> NPUW4A8MXFP4OnlineMoEMethod`
-        },
-        "p2-scheme": {
-          stage: "3", stageLabel: "范式 2 · 三层 Scheme 解耦", branch: "shared",
-          title: "Config → Method → Scheme（混合精度离线）",
-          file: "modelslim/ · compressed_tensors/ · quark/ · awq/ · gptq/",
-          summary: "当 checkpoint 允许不同层采用不同位宽/量化方式时，get_quant_method 在 layer.scheme 上绑定具体 Scheme，Method 只做统一转发。",
-          contracts: ["支持逐层异构混合精度", "Scheme 专注权重格式与算子"],
-          flowNote: "样例 2 的 ModelSlim 即采用此范式",
-          previewLines: 3,
-          code: `ModelSlimConfig.get_quant_method(layer, prefix)
-  └── layer.scheme = ModelSlimMXFP4W4A8Scheme(...)
-  └── return ModelSlimLinearMethod(self)`
-        },
-        "p3-diffusion": {
-          stage: "5", stageLabel: "范式 3 · Diffusion 扩展", branch: "shared",
-          title: "继承 SRT 基类 + DiT 专属生命周期",
-          file: "multimodal_gen/runtime/layers/quantization/",
-          summary: "复用 SRT 的 QuantizationConfig / QuantizeMethodBase，但注册表与 Linear/Attention 解析独立管理，以适配 FSDP、步数精度与 DiT 模块命名。",
-          contracts: ["无 MoE 路径", "Linear 与 Attention 独立配置"],
-          flowNote: "样例 3 的 generate mxfp4_npu 即采用此范式",
-          previewLines: 3,
-          code: `from sglang.srt.layers.quantization.base_config import QuantizationConfig as SRTQuantizationConfig
-class QuantizationConfig(SRTQuantizationConfig):
-    supports_fsdp: bool = True`
+        ex3: {
+          title: "样例 3 · Diffusion `sglang generate` 在线 `mxfp4_npu` 双级量化",
+          cmd: 'sglang generate --model-path Wan2.2-T2V-Diffusers --quantization mxfp4_npu --prompt "a cat running"',
+          steps: [
+            {
+              num: 1, nodeId: "q-cli", label: "CLI 识别 Diffusion 并路由",
+              file: "python/sglang/cli/generate.py:28-45",
+              chips: ["get_is_diffusion_model() == True"],
+              summary: "sglang generate 检测到模型为 Diffusion 管线，路由到 multimodal_gen 的 generate_cmd()。",
+              code: `if get_is_diffusion_model(model_path):\n    generate_cmd(parsed_args, unknown_args)`
+            },
+            {
+              num: 2, nodeId: "q-diff-cfg", label: "TransformerLoader & NPUMXFP4Config",
+              file: "transformer_loader.py:355-437 · mxfp4_npu.py:67-72",
+              chips: ["'mxfp4_npu' -> NPUMXFP4Config", "supports_fsdp 校验"],
+              summary: "从 multimodal_gen 独立注册表取出 NPUMXFP4Config，校验 FSDP 兼容性后绑定 NPUMXFP4DiffusionLinearMethod。",
+              code: `quant_spec = resolve_transformer_quant_load_spec(...)\nreturn NPUMXFP4DiffusionLinearMethod(self)`
+            },
+            {
+              num: 3, nodeId: "q-diff-prep", label: "加载后双级 MXFP4 量化",
+              file: "multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:117-151",
+              chips: ["npu_dynamic_dual_level_mx_quant", "format=29", "L0/L1 双级 scale"],
+              summary: "加载 BF16 权重后调用双级量化算子产出 qw + L0/L1 scale，转 format 29 并转置 L0 scale（权重本身不转置）。",
+              code: `qw, w_dual_scale, w_scale = torch_npu.npu_dynamic_dual_level_mx_quant(weight_fp, smooth_scale=None)\nqw = torch_npu.npu_format_cast(qw.view(torch.int8), 29, customize_dtype=torch.int8)`
+            },
+            {
+              num: 4, nodeId: "q-diff-apply", label: "去噪步循环调用双级 Matmul",
+              file: "composed_pipeline_base.py:1190-1225 · mxfp4_npu.py:153-192",
+              chips: ["DenoisingStage 循环", "npu_dual_level_quant_matmul"],
+              summary: "每步去噪中 DiT Linear 对激活动态双级量化，再调 npu_dual_level_quant_matmul 计算输出。",
+              code: `qx, act_l0, act_l1 = torch_npu.npu_dynamic_dual_level_mx_quant(x_2d, smooth_scale=None)\nout = torch_npu.npu_dual_level_quant_matmul(qx, layer.weight, act_l0, layer.weight_dual_scale, act_l1, layer.weight_scale, ...)`
+            },
+            {
+              num: 5, nodeId: "q-op-matmul", label: "NPU 双级算子执行落盘",
+              file: "torch_npu.npu_dual_level_quant_matmul",
+              chips: ["6 参数输入 (qx, w, act_l0, w_l0, act_l1, w_l1)"],
+              summary: "与 LLM 单级 npu_quant_matmul 独立区分：双级契约消费 L0+L1 两级 scale 并保持权重不转置。",
+              code: `torch_npu.npu_dual_level_quant_matmul(qx, layer.weight, act_l0_scale, layer.weight_dual_scale, act_l1_scale, layer.weight_scale, output_dtype=original_dtype)`
+            }
+          ]
         }
       };
 
-      const STAGE_META = {
-        all: {
-          title: "全链路总览：从 CLI 参数 --quantization mxfp_w4a8 到 Ascend NPU W4A8 推理前向",
-          desc: "权重加载期按层完成度即时将 BF16 量化为 packed FP4 (FRACTAL_NZ + UE8M0)；推理期对 Activation 做动态 MXFP8 量化后走 npu_quant_matmul / GroupedMatmul。",
-          progress: "All · 5 Stages / 13 Nodes",
-          defaultNode: "n1-cli"
-        },
-        "1": {
-          title: "Stage 1：配置解析与注册（CLI → QuantizationConfig）",
-          desc: "ModelConfig 校验命令行参数并查 QUANTIZATION_METHODS 表；在线 mxfp_w4a8 无 JSON 配置文件，直接实例化 Mxfp4W4A8Config。",
-          progress: "Step 1 / 5",
-          defaultNode: "n1-cli"
-        },
-        "2": {
-          title: "Stage 2：模型构图与逐层分发（get_quant_method）",
-          desc: "LinearBase 与 FusedMoE 在初始化时回调 get_quant_method；对齐失败（如视觉 K=4304）安全回退 BF16，其余分别绑定 Linear 与 MoE 执行器。",
-          progress: "Step 2 / 5",
-          defaultNode: "n3-dispatch"
-        },
-        "3": {
-          title: "Stage 3：Meta 占位与“完成度触发”在线量化",
-          desc: "通过 _NPUOnlineWeightLoader 避免全模型 BF16 常驻显存：某层权重分片全部拷贝完成瞬间立即量化成 FRACTAL_NZ FP4 + E8M0 scale 并释放 BF16。",
-          progress: "Step 3 / 5",
-          defaultNode: "n5-online-loader"
-        },
-        "4": {
-          title: "Stage 4：加载收尾校验（process_weights_after_loading）",
-          desc: "模型加载完毕后，loader 遍历调用 finish_post_load() 断言所有层已完成转换且布局匹配 prepared_layout，并置状态为 ready_reload。",
-          progress: "Step 4 / 5",
-          defaultNode: "n7-postload"
-        },
-        "5": {
-          title: "Stage 5：推理期前向执行（W4 权重 × 动态 A8 激活）",
-          desc: "Linear 走 npu_dynamic_mx_quant + npu_quant_matmul；MoE 走 AscendRunnerCore 默认融合路径（GroupedMatmulSwigluQuant → w4a8_mxfp_gmm）。",
-          progress: "Step 5 / 5",
-          defaultNode: "n8-moe-gmm1"
+      const nodeMap = new Map();
+      for (const plane of ARCH_PLANES) {
+        for (const node of plane.nodes) {
+          nodeMap.set(node.id, { ...node, planeId: plane.id, planeTitle: plane.title, accent: plane.accent });
         }
+      }
+
+      const state = {
+        view: "canvas",
+        scenario: "all", // 'all' | 'ex1' | 'ex2' | 'ex3'
+        stepIndex: 0,    // 0 means all steps of scenario; 1..N means specific step
+        edgeMode: "all",
+        hoverCodeEnabled: true,
+        selectedNodeId: "q-online-cfg",
+        hoveredNodeId: null,
+        asideOpen: true,
+        zoom: 0.85,
+        panX: 24,
+        panY: 64,
+        themePref: "system"
       };
 
       function escapeHtml(str) {
-        return str
+        return String(str ?? "")
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;");
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
       }
 
-      function highlightPython(code) {
-        const tokenRe = /(#.*$)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b(def|class|return|if|elif|else|with|as|from|import|in|not|and|or|is|for|raise|True|False|None)\b|\b(\d+(?:\.\d+)?)\b/gm;
-        return code.split("\n").map((line) => {
+      function highlightCode(code) {
+        const tokenRe = /(#.*$)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b(def|async|await|class|return|if|elif|else|with|as|from|import|in|not|and|or|is|for|while|raise|True|False|None)\b|\b(\d+(?:\.\d+)?)\b/gm;
+        return String(code ?? "").split("\n").map((line) => {
           let out = "";
           let last = 0;
           tokenRe.lastIndex = 0;
@@ -1574,465 +1121,604 @@ class QuantizationConfig(SRTQuantizationConfig):
         }).join("\n");
       }
 
-      function stageBadgeClass(node) {
-        if (node.badgeType === "warn") return "stage-badge-warn";
-        return `stage-badge-${node.stage}`;
+      const planesRoot = document.getElementById("planes-root");
+      const edgesSvg = document.getElementById("edges-svg");
+      const canvasViewport = document.getElementById("canvas-viewport");
+      const canvasStage = document.getElementById("canvas-stage");
+      const canvasContent = document.getElementById("canvas-content");
+      const zoomResetBtn = document.getElementById("zoom-reset-btn");
+      const hoverCodeEl = document.getElementById("canvas-hover-code");
+
+      function getActiveScenarioObj() {
+        return state.scenario === "all" ? null : CLI_SCENARIOS[state.scenario];
       }
 
-      function branchBadgeHtml(branch) {
-        if (branch === "linear") return `<span class="branch-chip branch-linear">Linear</span>`;
-        if (branch === "moe") return `<span class="branch-chip branch-moe">MoE</span>`;
-        return `<span class="branch-chip branch-shared">Shared</span>`;
+      function getActiveStepObj() {
+        const sc = getActiveScenarioObj();
+        if (!sc || state.stepIndex <= 0) return null;
+        return sc.steps[state.stepIndex - 1] || null;
       }
 
-      function renderNodes() {
-        document.querySelectorAll("[data-node-slot]").forEach((slot) => {
-          const id = slot.getAttribute("data-node-slot");
-          const node = NODES[id];
-          if (!node) return;
+      function updateStageTransform() {
+        canvasStage.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${state.zoom})`;
+        zoomResetBtn.textContent = `${Math.round(state.zoom * 100)}%`;
+      }
 
-          const hcId = `hc-${id}`;
-          const badgeCls = stageBadgeClass(node);
-          const highlightedFull = highlightPython(node.code);
-          const previewCode = node.code.split("\n").slice(0, node.previewLines || 5).join("\n");
-          const highlightedPreview = highlightPython(previewCode);
-          const isCliStep = Boolean(node.stepNum);
+      function renderLiveBanner() {
+        const banner = document.getElementById("live-cmd-banner");
+        const sc = getActiveScenarioObj();
+        if (!sc) {
+          banner.hidden = true;
+          return;
+        }
+        banner.hidden = false;
+        document.getElementById("live-cmd-title").textContent = sc.title;
+        document.getElementById("live-cmd-code").textContent = sc.cmd;
 
-          slot.innerHTML = `
-            <button
-              type="button"
-              class="arch-node ${isCliStep ? `stage-rail-${node.stage}` : ""}"
-              data-node-id="${id}"
-              data-stage="${node.stage}"
-              data-step="${node.stepNum || ""}"
-              data-branch="${node.branch}"
-              interestfor="${hcId}"
-              popovertarget="${hcId}"
-              popovertargetaction="show"
-            >
-              <div class="node-top">
-                <div class="node-badges">
-                  <div class="node-title-wrap">
-                    <span class="badge ${badgeCls}">${escapeHtml(node.stageLabel)}</span>
-                    <span class="node-title">${escapeHtml(node.title)}</span>
-                  </div>
-                  ${branchBadgeHtml(node.branch)}
+        const stepper = document.getElementById("live-stepper");
+        const stepButtons = sc.steps.map((s) => {
+          const active = state.stepIndex === s.num;
+          return `<button type="button" class="pill toolbar-btn" data-step-num="${s.num}" aria-pressed="${active}">Step ${s.num}</button>`;
+        }).join("");
+        stepper.innerHTML = `
+          <button type="button" class="btn-card" data-step-nav="prev">← 上一步</button>
+          <button type="button" class="pill toolbar-btn" data-step-num="0" aria-pressed="${state.stepIndex === 0}">全路径</button>
+          ${stepButtons}
+          <button type="button" class="btn-card" data-step-nav="next">下一步 →</button>
+        `;
+      }
+
+      function renderCanvas() {
+        const sc = getActiveScenarioObj();
+        const scNodeSteps = new Map();
+        if (sc) {
+          sc.steps.forEach((s) => scNodeSteps.set(s.nodeId, s.num));
+        }
+        const activeStep = getActiveStepObj();
+
+        planesRoot.innerHTML = ARCH_PLANES.map((plane) => {
+          const nodesHtml = plane.nodes.map((node) => {
+            const isSelected = state.selectedNodeId === node.id;
+            const stepNum = scNodeSteps.get(node.id);
+            const inScenario = !sc || scNodeSteps.has(node.id);
+            const isStepActive = activeStep && activeStep.nodeId === node.id;
+            const isDimmed = sc && (!inScenario || (activeStep && !isStepActive));
+
+            const cls = [
+              "node-card",
+              isSelected ? "is-selected" : "",
+              isStepActive ? "is-step-active" : "",
+              isDimmed ? "is-dimmed" : ""
+            ].filter(Boolean).join(" ");
+
+            return `
+              <div class="${cls}" id="dom-node-${node.id}" data-node-card="${node.id}">
+                ${stepNum ? `<span class="step-badge-overlay">Step ${stepNum}</span>` : ""}
+                <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:6px;">
+                  <div class="node-title">${escapeHtml(node.title)}</div>
                 </div>
-                <p class="node-summary">${escapeHtml(node.summary)}</p>
-                <div class="contract-chips">
-                  ${node.contracts.slice(0, 3).map((c) => `<span class="contract-chip">${escapeHtml(c)}</span>`).join("")}
-                </div>
-                <div class="node-preview-box">
-                  <pre class="code-block">${highlightedPreview}</pre>
-                </div>
+                <div class="node-file">${escapeHtml(node.file.split(" · ")[0])}</div>
+                <p class="node-desc">${escapeHtml(node.summary)}</p>
+                <div class="node-mini-code">${highlightCode(node.miniCode)}</div>
               </div>
-              <div class="node-foot">
-                <span class="node-file-short">${escapeHtml(node.file.split(" · ")[0])}</span>
-                <span class="node-hover-hint">Hover 全量 / 点击固定 →</span>
-              </div>
-            </button>
-            <div id="${hcId}" popover="hint" class="code-hovercard">
-              <div class="hc-head">
-                <div class="hc-head-info">
-                  <div class="hc-title">${escapeHtml(node.title)}</div>
-                  <div class="hc-file">${escapeHtml(node.file)}</div>
+            `;
+          }).join("");
+
+          return `
+            <section class="plane-card" id="dom-plane-${plane.id}" style="border-top: 4px solid ${plane.accent};">
+              <div class="plane-head">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span class="plane-badge" style="background:${plane.accent};">${escapeHtml(plane.code)}</span>
+                  <h2 class="t-title">${escapeHtml(plane.title)}</h2>
                 </div>
-                <span class="badge ${badgeCls}" style="flex-shrink:0;">${escapeHtml(node.stageLabel)}</span>
+                <span class="t-sub mono">${escapeHtml(plane.subtitle)}</span>
               </div>
-              <div class="hc-body">
-                <p class="hc-summary">${escapeHtml(node.summary)}</p>
-                <div class="contract-chips">
-                  ${node.contracts.map((c) => `<span class="contract-chip">${escapeHtml(c)}</span>`).join("")}
-                </div>
-                <div class="hc-code-box">
-                  <pre class="code-block">${highlightedFull}</pre>
-                </div>
+              <div class="${plane.colsClass}">
+                ${nodesHtml}
               </div>
-            </div>
+            </section>
           `;
-        });
+        }).join("");
+
+        requestAnimationFrame(() => renderEdges());
       }
 
-      const ownedToggletips = new Map();
-
-      function getAccessibleName(el) {
-        const labelledBy = el.getAttribute("aria-labelledby");
-        if (labelledBy) {
-          return labelledBy
-            .split(/\s+/)
-            .map((id) => document.getElementById(id)?.textContent || "")
-            .join(" ")
-            .replace(/\s+/g, " ")
-            .trim();
-        }
-        return (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || "")
-          .replace(/\s+/g, " ")
-          .trim();
-      }
-
-      function wireHintAccessibility() {
-        document.querySelectorAll("[interestfor]").forEach((trigger) => {
-          const targetId = trigger.getAttribute("interestfor");
-          if (!targetId) return;
-          const hint = document.getElementById(targetId);
-          if (!hint || hint.getAttribute("popover") !== "hint") return;
-
-          const hintText = (hint.textContent || "").replace(/\s+/g, " ").trim();
-          const triggerName = getAccessibleName(trigger);
-          if (hintText && hintText === triggerName) return;
-
-          if (!hint.hasAttribute("role")) hint.setAttribute("role", "tooltip");
-
-          if (!triggerName && !trigger.hasAttribute("aria-labelledby")) {
-            trigger.setAttribute("aria-labelledby", targetId);
-          } else if (trigger.hasAttribute("popovertarget") || trigger.hasAttribute("commandfor")) {
-            if (!trigger.hasAttribute("aria-expanded")) {
-              let isOpen = false;
-              try { isOpen = hint.matches(":popover-open"); } catch (_) {}
-              trigger.setAttribute("aria-expanded", String(isOpen));
-              ownedToggletips.set(trigger, targetId);
-            }
-          } else if (!trigger.hasAttribute("aria-describedby")) {
-            trigger.setAttribute("aria-describedby", targetId);
-          }
-        });
-
-        document.addEventListener("toggle", (event) => {
-          const target = event.target;
-          if (!(target instanceof HTMLElement) || !target.id) return;
-          const isOpen = event.newState === "open";
-          ownedToggletips.forEach((id, trigger) => {
-            if (id === target.id) trigger.setAttribute("aria-expanded", String(isOpen));
-          });
-        }, true);
-      }
-
-      function setupHintPopoverFallback() {
-        const probe = document.createElement("div");
-        probe.popover = "hint";
-        if (probe.popover !== "hint") {
-          document.addEventListener("beforetoggle", (event) => {
-            const target = event.target;
-            if (!(target instanceof HTMLElement) || !target.id) return;
-            const isToggletip =
-              target.getAttribute("popover") === "hint" &&
-              document.querySelector(`[popovertarget="${CSS.escape(target.id)}"]`);
-            if (event.newState === "open" && isToggletip) target.popover = "auto";
-          }, true);
+      function edgeColor(kind) {
+        switch (kind) {
+          case "ctrl": return "var(--chart-1)";
+          case "online": return "var(--chart-2)";
+          case "offline": return "var(--chart-3)";
+          case "diff": return "var(--chart-4)";
+          case "shared": return "var(--chart-5)";
+          case "fallback": return "var(--chart-6)";
+          default: return "var(--primary)";
         }
       }
 
-      function setupInterestAndPositionFallbacks() {
-        const supportsInterest = "interestForElement" in HTMLButtonElement.prototype;
-        const supportsAnchorPos = CSS.supports && CSS.supports("position-area: block-end");
-        const supportsNativePopover = Object.hasOwn(HTMLElement.prototype, "popover");
+      function renderEdges() {
+        if (state.edgeMode === "none" || state.view !== "canvas") {
+          edgesSvg.innerHTML = "";
+          return;
+        }
+        const z = state.zoom || 1;
+        const rootRect = canvasContent.getBoundingClientRect();
+        const W = canvasContent.offsetWidth;
+        const H = canvasContent.offsetHeight;
+        edgesSvg.setAttribute("viewBox", `0 0 ${W} ${H}`);
 
-        function positionFallback(trigger, card) {
-          if (supportsAnchorPos) return;
-          const rect = trigger.getBoundingClientRect();
-          const vw = window.innerWidth;
-          const vh = window.innerHeight;
-          const cardWidth = Math.min(520, vw - 24);
-          card.style.position = "fixed";
-          card.style.margin = "0";
-          card.style.width = `${cardWidth}px`;
-          card.style.left = `${Math.max(12, Math.min(rect.left, vw - cardWidth - 12))}px`;
+        const kinds = ["ctrl", "online", "offline", "diff", "shared", "fallback"];
+        const markers = kinds.map((k) => {
+          const c = edgeColor(k);
+          return `<marker id="arrow-${k}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="${c}"></path></marker>`;
+        }).join("");
 
-          const cardRect = card.getBoundingClientRect();
-          const cardHeight = cardRect.height || 260;
-          const spaceBelow = vh - rect.bottom - 12;
-          const spaceAbove = rect.top - 12;
-          let top = rect.bottom + 8;
-          if (spaceBelow < cardHeight && spaceAbove > spaceBelow) {
-            top = Math.max(12, rect.top - cardHeight - 8);
+        const sc = getActiveScenarioObj();
+        const focusId = state.hoveredNodeId || (state.edgeMode === "focus" ? state.selectedNodeId : null);
+
+        /* Pre-group outgoing/incoming indices for neat port spreading */
+        const outGroups = new Map();
+        const inGroups = new Map();
+        ARCH_EDGES.forEach((e, idx) => {
+          if (!outGroups.has(e.from)) outGroups.set(e.from, []);
+          if (!inGroups.has(e.to)) inGroups.set(e.to, []);
+          outGroups.get(e.from).push(idx);
+          inGroups.get(e.to).push(idx);
+        });
+
+        const paths = [];
+        const labels = [];
+
+        ARCH_EDGES.forEach((e, idx) => {
+          const fromEl = document.getElementById(`dom-node-${e.from}`);
+          const toEl = document.getElementById(`dom-node-${e.to}`);
+          if (!fromEl || !toEl) return;
+
+          const r1 = fromEl.getBoundingClientRect();
+          const r2 = toEl.getBoundingClientRect();
+          const b1 = {
+            left: (r1.left - rootRect.left) / z,
+            top: (r1.top - rootRect.top) / z,
+            w: r1.width / z,
+            h: r1.height / z
+          };
+          const b2 = {
+            left: (r2.left - rootRect.left) / z,
+            top: (r2.top - rootRect.top) / z,
+            w: r2.width / z,
+            h: r2.height / z
+          };
+
+          const outList = outGroups.get(e.from) || [idx];
+          const inList = inGroups.get(e.to) || [idx];
+          const outPos = outList.indexOf(idx);
+          const inPos = inList.indexOf(idx);
+          const outFrac = (outPos + 1) / (outList.length + 1);
+          const inFrac = (inPos + 1) / (inList.length + 1);
+
+          let x1, y1, x2, y2, d;
+          const sameRow = Math.abs((b1.top + b1.h / 2) - (b2.top + b2.h / 2)) < 40;
+          if (sameRow) {
+            const leftToRight = b1.left < b2.left;
+            x1 = leftToRight ? b1.left + b1.w : b1.left;
+            x2 = leftToRight ? b2.left : b2.left + b2.w;
+            y1 = b1.top + b1.h * 0.5;
+            y2 = b2.top + b2.h * 0.5;
+            const cx = (x1 + x2) / 2;
+            d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx.toFixed(1)} ${y1.toFixed(1)}, ${cx.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
           } else {
-            top = Math.min(top, Math.max(12, vh - cardHeight - 12));
+            x1 = b1.left + b1.w * (0.2 + 0.6 * outFrac);
+            y1 = b1.top + b1.h;
+            x2 = b2.left + b2.w * (0.2 + 0.6 * inFrac);
+            y2 = b2.top;
+            const dy = Math.max(24, Math.abs(y2 - y1) * 0.48);
+            d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${(y1 + dy).toFixed(1)}, ${x2.toFixed(1)} ${(y2 - dy).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
           }
-          card.style.top = `${top}px`;
+
+          const matchesScenario = sc && e.scenarios.includes(sc.id || state.scenario);
+          const isFocusNeighbor = focusId && (e.from === focusId || e.to === focusId);
+
+          if (state.edgeMode === "focus" && !isFocusNeighbor && !matchesScenario) return;
+
+          let opacity = 0.45;
+          let width = 1.6;
+          let cls = "";
+          if (sc) {
+            opacity = matchesScenario ? 0.96 : 0.10;
+            width = matchesScenario ? 2.6 : 1.1;
+            if (matchesScenario) cls = "edge-flow-active";
+          } else if (focusId) {
+            opacity = isFocusNeighbor ? 0.96 : 0.10;
+            width = isFocusNeighbor ? 2.5 : 1.1;
+            if (isFocusNeighbor) cls = "edge-flow-active";
+          }
+
+          const c = edgeColor(e.kind);
+          const dash = e.kind === "fallback" && !cls ? `stroke-dasharray="4 4"` : "";
+          paths.push(`<path d="${d}" fill="none" stroke="${c}" stroke-width="${width}" stroke-opacity="${opacity}" ${dash} class="${cls}" marker-end="url(#arrow-${e.kind})" />`);
+
+          if ((sc && matchesScenario) || (focusId && isFocusNeighbor)) {
+            const lx = (x1 + x2) / 2;
+            const ly = (y1 + y2) / 2;
+            const tw = Math.max(46, e.label.length * 7.2 + 12);
+            labels.push(`
+              <g transform="translate(${lx.toFixed(1)}, ${ly.toFixed(1)})">
+                <rect x="${(-tw / 2).toFixed(1)}" y="-10" width="${tw.toFixed(1)}" height="20" rx="5" fill="var(--card)" stroke="${c}" stroke-width="1"></rect>
+                <text text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" fill="var(--foreground)">${escapeHtml(e.label)}</text>
+              </g>
+            `);
+          }
+        });
+
+        edgesSvg.innerHTML = `<defs>${markers}</defs><g>${paths.join("")}</g><g>${labels.join("")}</g>`;
+      }
+
+      function renderInspector() {
+        const body = document.getElementById("inspector-body");
+        const node = nodeMap.get(state.selectedNodeId);
+        if (!node) {
+          body.innerHTML = `<p class="t-sub">点击画布中任意模块节点，即可在此查看源码片段、Shape 契约与上下游调用。</p>`;
+          return;
         }
 
-        if (!supportsAnchorPos) {
-          document.addEventListener("toggle", (event) => {
-            const target = event.target;
-            if (!(target instanceof HTMLElement) || !target.classList.contains("code-hovercard")) return;
-            if (event.newState === "open") {
-              const trigger = document.querySelector(`[interestfor="${CSS.escape(target.id)}"]`);
-              if (trigger) positionFallback(trigger, target);
-            }
-          }, true);
+        const activeStep = getActiveStepObj();
+        const showStepBanner = activeStep && activeStep.nodeId === node.id;
+        const upstream = ARCH_EDGES.filter((e) => e.to === node.id);
+        const downstream = ARCH_EDGES.filter((e) => e.from === node.id);
+
+        const displayFile = showStepBanner ? activeStep.file : node.file;
+        const displaySummary = showStepBanner ? activeStep.summary : node.summary;
+        const displayContracts = showStepBanner ? activeStep.chips : node.contracts;
+        const displayCode = showStepBanner ? activeStep.code : node.code;
+
+        body.innerHTML = `
+          ${showStepBanner ? `
+            <div class="section-card" style="border-color:var(--chart-2); background:color-mix(in srgb, var(--chart-2) 8%, var(--card));">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <span class="pill pill-online">Step ${activeStep.num} · ${escapeHtml(activeStep.label)}</span>
+                <div style="display:flex; gap:4px;">
+                  <button type="button" class="btn-card" data-step-nav="prev">←</button>
+                  <button type="button" class="btn-card" data-step-nav="next">→</button>
+                </div>
+              </div>
+              <p style="margin:0; font-size:12px;">${escapeHtml(activeStep.summary)}</p>
+            </div>
+          ` : ""}
+
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <div class="t-sub">${escapeHtml(node.planeTitle)}</div>
+            <h3 style="margin:0; font-size:15px; font-weight:700;">${escapeHtml(node.title)}</h3>
+            <div><code class="code-chip" style="color:var(--link); display:block; word-break:break-all;">${escapeHtml(displayFile)}</code></div>
+          </div>
+
+          <div class="section-card">
+            <div style="font-size:12px; font-weight:700;">核心职责</div>
+            <p style="margin:0; font-size:12px; line-height:1.55;">${escapeHtml(displaySummary)}</p>
+          </div>
+
+          <div class="section-card">
+            <div style="font-size:12px; font-weight:700;">运行时值 / Tensor 契约</div>
+            <div style="display:flex; flex-wrap:wrap; gap:4px;">
+              ${displayContracts.map((c) => `<code class="code-chip">${escapeHtml(c)}</code>`).join("")}
+            </div>
+          </div>
+
+          <div class="code-snippet-box">
+            <div class="code-snippet-head">
+              <span>Python 源码片段</span>
+              <span>sglang/main</span>
+            </div>
+            <pre class="code-snippet-pre">${highlightCode(displayCode)}</pre>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:6px; padding-top:8px; border-top:1px solid var(--border);">
+            <div style="font-size:12px; font-weight:700;">上下游依赖连线</div>
+            ${upstream.map((e) => {
+              const src = nodeMap.get(e.from);
+              return src ? `<button type="button" class="btn-card" data-select-node="${src.id}" style="display:flex; justify-content:space-between; gap:8px; text-align:left;"><span>← ${escapeHtml(src.title)}</span><span class="t-sub">${escapeHtml(e.label)}</span></button>` : "";
+            }).join("")}
+            ${downstream.map((e) => {
+              const dst = nodeMap.get(e.to);
+              return dst ? `<button type="button" class="btn-card" data-select-node="${dst.id}" style="display:flex; justify-content:space-between; gap:8px; text-align:left;"><span>→ ${escapeHtml(dst.title)}</span><span class="t-sub">${escapeHtml(e.label)}</span></button>` : "";
+            }).join("")}
+          </div>
+        `;
+      }
+
+      function renderListView() {
+        const root = document.getElementById("list-root");
+        const sc = getActiveScenarioObj() || CLI_SCENARIOS.ex1;
+        root.innerHTML = `
+          <div class="section-card" style="background:var(--card);">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+              <strong>${escapeHtml(sc.title)}</strong>
+              <span class="t-sub">点击顶部「样例 1 / 2 / 3」可切换对比，点击卡片可跳回 2D 拓扑定位</span>
+            </div>
+            <div class="code-snippet-box"><pre class="code-snippet-pre">${highlightCode(sc.cmd)}</pre></div>
+          </div>
+          ${sc.steps.map((step) => {
+            const isActive = state.stepIndex === step.num;
+            const isDimmed = state.stepIndex > 0 && !isActive;
+            return `
+              <article class="wt-step-card ${isActive ? "is-active" : ""} ${isDimmed ? "is-dimmed" : ""}">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+                  <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                    <span class="pill pill-ctrl">Step ${step.num} · ${escapeHtml(step.label)}</span>
+                    <code class="code-chip" style="color:var(--link);">${escapeHtml(step.file)}</code>
+                  </div>
+                  <button type="button" class="btn-card" data-locate-step="${step.num}" data-locate-node="${step.nodeId}">📍 在 2D 架构图定位</button>
+                </div>
+                <p style="margin:0; font-size:12px;">${escapeHtml(step.summary)}</p>
+                <div style="display:flex; flex-wrap:wrap; gap:4px;">
+                  ${step.chips.map((c) => `<code class="code-chip">${escapeHtml(c)}</code>`).join("")}
+                </div>
+                <div class="code-snippet-box"><pre class="code-snippet-pre">${highlightCode(step.code)}</pre></div>
+              </article>
+            `;
+          }).join("")}
+        `;
+      }
+
+      function fitCanvasToViewport() {
+        const vpW = canvasViewport.clientWidth;
+        const vpH = canvasViewport.clientHeight;
+        const contentW = canvasContent.offsetWidth;
+        const contentH = canvasContent.offsetHeight;
+        if (!vpW || !vpH || !contentW || !contentH) return;
+        const scaleX = (vpW - 36) / contentW;
+        const scaleY = (vpH - 96) / contentH;
+        state.zoom = Math.max(0.45, Math.min(1.15, Math.min(scaleX, scaleY)));
+        state.panX = Math.max(16, (vpW - contentW * state.zoom) / 2);
+        state.panY = 56;
+        updateStageTransform();
+        requestAnimationFrame(() => renderEdges());
+      }
+
+      function focusNodeOnCanvas(nodeId) {
+        const el = document.getElementById(`dom-node-${nodeId}`);
+        if (!el) return;
+        const vpW = canvasViewport.clientWidth;
+        const vpH = canvasViewport.clientHeight;
+        const rootRect = canvasContent.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const z = state.zoom || 1;
+        const cx = (elRect.left - rootRect.left + elRect.width / 2) / z;
+        const cy = (elRect.top - rootRect.top + elRect.height / 2) / z;
+        state.zoom = Math.max(state.zoom, 0.88);
+        state.panX = vpW / 2 - cx * state.zoom;
+        state.panY = vpH / 2 - cy * state.zoom;
+        updateStageTransform();
+        requestAnimationFrame(() => renderEdges());
+      }
+
+      function hideHoverCode() {
+        hoverCodeEl.hidden = true;
+      }
+
+      function showHoverCode(nodeId, anchorEl) {
+        if (!state.hoverCodeEnabled) return;
+        const node = nodeMap.get(nodeId);
+        if (!node || !anchorEl) return;
+        hoverCodeEl.innerHTML = `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <strong style="font-size:12px;">${escapeHtml(node.title)}</strong>
+            <span class="pill pill-ctrl">源码预览</span>
+          </div>
+          <div style="font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--link); word-break:break-all;">${escapeHtml(node.file)}</div>
+          <p style="margin:0; font-size:12px; color:var(--muted-foreground);">${escapeHtml(node.summary)}</p>
+          <div class="code-snippet-box"><pre class="code-snippet-pre">${highlightCode(node.code)}</pre></div>
+        `;
+        hoverCodeEl.hidden = false;
+
+        const rect = anchorEl.getBoundingClientRect();
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const popW = Math.min(500, vw - 24);
+        const popH = hoverCodeEl.getBoundingClientRect().height || 260;
+
+        let left = rect.right + 12;
+        if (left + popW > vw - 12) left = Math.max(12, rect.left - popW - 12);
+        const top = Math.max(12, Math.min(rect.top, vh - popH - 12));
+        hoverCodeEl.style.left = `${left}px`;
+        hoverCodeEl.style.top = `${top}px`;
+      }
+
+      function setScenario(scId) {
+        state.scenario = scId;
+        state.stepIndex = scId === "all" ? 0 : 1;
+        document.querySelectorAll("[data-scenario]").forEach((b) => {
+          b.setAttribute("aria-pressed", String(b.dataset.scenario === scId));
+        });
+        if (scId !== "all") {
+          const step = getActiveStepObj();
+          if (step) state.selectedNodeId = step.nodeId;
+        }
+        renderLiveBanner();
+        renderCanvas();
+        renderInspector();
+        if (state.view === "list") renderListView();
+      }
+
+      function setStep(num) {
+        const sc = getActiveScenarioObj();
+        if (!sc) return;
+        state.stepIndex = num;
+        const step = getActiveStepObj();
+        if (step) {
+          state.selectedNodeId = step.nodeId;
+        }
+        renderLiveBanner();
+        renderCanvas();
+        renderInspector();
+        if (state.view === "list") renderListView();
+        if (step && state.view === "canvas") {
+          requestAnimationFrame(() => focusNodeOnCanvas(step.nodeId));
+        }
+      }
+
+      function switchView(viewName) {
+        state.view = viewName;
+        hideHoverCode();
+        document.querySelectorAll('[role="tab"]').forEach((t) => {
+          const active = t.dataset.view === viewName;
+          t.setAttribute("aria-selected", String(active));
+        });
+        document.getElementById("panel-canvas").hidden = viewName !== "canvas";
+        document.getElementById("panel-list").hidden = viewName !== "list";
+        if (viewName === "canvas") requestAnimationFrame(() => renderEdges());
+        if (viewName === "list") renderListView();
+      }
+
+      function toggleAside(force) {
+        state.asideOpen = typeof force === "boolean" ? force : !state.asideOpen;
+        const aside = document.getElementById("detail-inspector");
+        const btn = document.getElementById("toggle-aside-btn");
+        aside.classList.toggle("is-collapsed", !state.asideOpen);
+        btn.setAttribute("aria-expanded", String(state.asideOpen));
+        btn.textContent = state.asideOpen ? "收起代码剖析" : "打开代码剖析";
+        setTimeout(() => renderEdges(), 200);
+      }
+
+      document.addEventListener("click", (e) => {
+        const btn = e.target.closest("button");
+        if (!btn) {
+          const card = e.target.closest("[data-node-card]");
+          if (card) {
+            state.selectedNodeId = card.dataset.nodeCard;
+            if (!state.asideOpen) toggleAside(true);
+            renderCanvas();
+            renderInspector();
+          }
+          return;
         }
 
-        if (!supportsInterest) {
-          let activeCard = null;
-          let activeTrigger = null;
-          let openTimer = null;
-          let closeTimer = null;
-
-          function closeCard(card, trigger) {
-            if (!card) return;
-            try {
-              if (supportsNativePopover && card.matches(":popover-open")) card.hidePopover();
-              else card.classList.remove("is-open-fallback", ":popover-open");
-            } catch (_) {
-              card.classList.remove("is-open-fallback", ":popover-open");
-            }
-            if (trigger) {
-              trigger.classList.remove("interest-source");
-              if (ownedToggletips.has(trigger)) trigger.setAttribute("aria-expanded", "false");
-            }
-            if (activeCard === card) {
-              activeCard = null;
-              activeTrigger = null;
-            }
-          }
-
-          function openCard(trigger, card) {
-            if (activeCard && activeCard !== card) closeCard(activeCard, activeTrigger);
-            try {
-              if (supportsNativePopover && !card.matches(":popover-open")) card.showPopover({ source: trigger });
-              else if (!supportsNativePopover) card.classList.add("is-open-fallback", ":popover-open");
-            } catch (_) {
-              try {
-                if (supportsNativePopover && !card.matches(":popover-open")) card.showPopover();
-                else card.classList.add("is-open-fallback", ":popover-open");
-              } catch (__) {
-                card.classList.add("is-open-fallback", ":popover-open");
-              }
-            }
-            positionFallback(trigger, card);
-            trigger.classList.add("interest-source");
-            if (ownedToggletips.has(trigger)) trigger.setAttribute("aria-expanded", "true");
-            activeCard = card;
-            activeTrigger = trigger;
-          }
-
-          document.querySelectorAll("[interestfor]").forEach((trigger) => {
-            const cardId = trigger.getAttribute("interestfor");
-            const card = cardId ? document.getElementById(cardId) : null;
-            if (!card) return;
-
-            const scheduleOpen = () => {
-              clearTimeout(closeTimer);
-              clearTimeout(openTimer);
-              openTimer = setTimeout(() => openCard(trigger, card), activeCard ? 25 : 150);
-            };
-            const scheduleClose = () => {
-              clearTimeout(openTimer);
-              clearTimeout(closeTimer);
-              closeTimer = setTimeout(() => closeCard(card, trigger), 160);
-            };
-
-            trigger.addEventListener("mouseenter", scheduleOpen);
-            trigger.addEventListener("mouseleave", scheduleClose);
-            trigger.addEventListener("focusin", () => { clearTimeout(closeTimer); openCard(trigger, card); });
-            trigger.addEventListener("focusout", scheduleClose);
-            card.addEventListener("mouseenter", () => clearTimeout(closeTimer));
-            card.addEventListener("mouseleave", scheduleClose);
-          });
-
-          document.addEventListener("keydown", (e) => {
-            if (e.key === "Escape" && activeCard) closeCard(activeCard, activeTrigger);
-          });
+        if (btn.dataset.view) { switchView(btn.dataset.view); return; }
+        if (btn.dataset.scenario) { setScenario(btn.dataset.scenario); return; }
+        if (btn.dataset.stepNum !== undefined) { setStep(Number(btn.dataset.stepNum)); return; }
+        if (btn.dataset.stepNav) {
+          const sc = getActiveScenarioObj();
+          if (!sc) return;
+          const total = sc.steps.length;
+          const next = btn.dataset.stepNav === "next"
+            ? (state.stepIndex >= total ? 0 : state.stepIndex + 1)
+            : (state.stepIndex <= 0 ? total : state.stepIndex - 1);
+          setStep(next);
+          return;
         }
-      }
-
-      let currentTab = "cli";
-      let currentScenario = "ex1";
-      let currentCliStep = "all";
-      let currentStage = "all";
-      let currentBranch = "all";
-      let selectedNodeId = "ex1-s1";
-
-      function selectNode(nodeId) {
-        const node = NODES[nodeId];
-        if (!node) return;
-        selectedNodeId = nodeId;
-
-        document.querySelectorAll(".arch-node").forEach((el) => {
-          el.classList.toggle("is-selected", el.getAttribute("data-node-id") === nodeId);
-        });
-
-        const badge = document.getElementById("insp-badge");
-        badge.className = `badge ${stageBadgeClass(node)}`;
-        badge.textContent = node.stageLabel;
-
-        document.getElementById("insp-title").textContent = node.title;
-        document.getElementById("insp-file").textContent = node.file;
-        document.getElementById("insp-summary").textContent = node.summary;
-        document.getElementById("insp-flow-note").textContent = node.flowNote;
-        document.getElementById("insp-contracts").innerHTML = node.contracts
-          .map((c) => `<span class="contract-chip">${escapeHtml(c)}</span>`)
-          .join("");
-        document.getElementById("insp-code").innerHTML = highlightPython(node.code);
-      }
-
-      function applyCliState() {
-        const sc = SCENARIOS[currentScenario] || SCENARIOS.ex1;
-        document.getElementById("cli-scenario-name").textContent = sc.name;
-        document.getElementById("cli-scenario-tag").textContent = sc.tag;
-        document.getElementById("cli-command-text").innerHTML = highlightPython(sc.cmd);
-        document.getElementById("cli-scenario-desc").textContent = sc.desc;
-
-        document.querySelectorAll(".scenario-btn").forEach((btn) => {
-          btn.classList.toggle("is-active", btn.getAttribute("data-scenario") === currentScenario);
-        });
-
-        document.querySelectorAll(".cli-step-btn").forEach((btn) => {
-          btn.classList.toggle("is-active", btn.getAttribute("data-cli-step") === currentCliStep);
-        });
-
-        document.querySelectorAll("[data-scenario-panel]").forEach((panel) => {
-          const isTarget = panel.getAttribute("data-scenario-panel") === currentScenario;
-          panel.classList.toggle("hidden", !isTarget);
-          if (isTarget) {
-            panel.querySelectorAll(".arch-node").forEach((card) => {
-              const s = card.getAttribute("data-step");
-              const match = currentCliStep === "all" || s === currentCliStep;
-              card.classList.toggle("is-dimmed", !match);
-            });
-          }
-        });
-      }
-
-      function applyFilters() {
-        const meta = STAGE_META[currentStage] || STAGE_META.all;
-        document.getElementById("stage-banner-title").textContent = meta.title;
-        document.getElementById("stage-banner-desc").textContent = meta.desc;
-        document.getElementById("stage-progress").textContent = meta.progress;
-
-        document.querySelectorAll(".stage-btn").forEach((btn) => {
-          btn.classList.toggle("is-active", btn.getAttribute("data-stage") === currentStage);
-        });
-
-        document.querySelectorAll(".branch-btn").forEach((btn) => {
-          btn.classList.toggle("is-active", btn.getAttribute("data-branch") === currentBranch);
-        });
-
-        document.querySelectorAll("[data-stage-box]").forEach((box) => {
-          const s = box.getAttribute("data-stage-box");
-          const matchStage = currentStage === "all" || s === currentStage;
-          box.classList.toggle("is-dimmed", !matchStage);
-          box.classList.toggle("stage-active", currentStage !== "all" && s === currentStage);
-        });
-
-        document.querySelectorAll("#panel-e2e .arch-node").forEach((nodeEl) => {
-          const b = nodeEl.getAttribute("data-branch");
-          const s = nodeEl.getAttribute("data-stage");
-          const matchBranch = currentBranch === "all" || b === "shared" || b === currentBranch;
-          const matchStage = currentStage === "all" || s === currentStage;
-          nodeEl.classList.toggle("is-dimmed", !(matchBranch && matchStage));
-        });
-      }
-
-      function setupInteractions() {
-        document.addEventListener("click", (e) => {
-          const nodeBtn = e.target.closest(".arch-node");
-          if (nodeBtn) selectNode(nodeBtn.getAttribute("data-node-id"));
-        });
-
-        document.querySelectorAll(".theme-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const val = btn.getAttribute("data-theme-val") || "auto";
-            document.documentElement.setAttribute("data-theme", val);
-            document.querySelectorAll(".theme-btn").forEach((b) => {
-              b.classList.toggle("is-active", b === btn);
-            });
-          });
-        });
-
-        document.querySelectorAll(".scenario-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            currentScenario = btn.getAttribute("data-scenario");
-            currentCliStep = "all";
-            applyCliState();
-            selectNode(SCENARIOS[currentScenario].defaultNode);
-          });
-        });
-
-        const cliOrder = ["all", "1", "2", "3", "4", "5", "6"];
-        function setCliStep(step) {
-          currentCliStep = step;
-          applyCliState();
-          const targetId = step === "all" ? `${currentScenario}-s1` : `${currentScenario}-s${step}`;
-          selectNode(targetId);
-          if (step !== "all") {
-            const el = document.querySelector(`[data-node-id="${targetId}"]`);
-            if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-          }
+        if (btn.dataset.edgeMode) {
+          state.edgeMode = btn.dataset.edgeMode;
+          document.querySelectorAll("[data-edge-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+          renderEdges();
+          return;
         }
-        document.querySelectorAll(".cli-step-btn").forEach((btn) => {
-          btn.addEventListener("click", () => setCliStep(btn.getAttribute("data-cli-step")));
-        });
-        document.getElementById("cli-prev").addEventListener("click", () => {
-          const idx = cliOrder.indexOf(currentCliStep);
-          setCliStep(cliOrder[idx <= 0 ? cliOrder.length - 1 : idx - 1]);
-        });
-        document.getElementById("cli-next").addEventListener("click", () => {
-          const idx = cliOrder.indexOf(currentCliStep);
-          setCliStep(cliOrder[(idx + 1) % cliOrder.length]);
-        });
+        if (btn.dataset.toggleHover) {
+          state.hoverCodeEnabled = !state.hoverCodeEnabled;
+          btn.setAttribute("aria-pressed", String(state.hoverCodeEnabled));
+          if (!state.hoverCodeEnabled) hideHoverCode();
+          return;
+        }
+        if (btn.dataset.selectNode) {
+          state.selectedNodeId = btn.dataset.selectNode;
+          if (!state.asideOpen) toggleAside(true);
+          renderCanvas();
+          renderInspector();
+          return;
+        }
+        if (btn.dataset.locateNode) {
+          if (btn.dataset.locateStep) state.stepIndex = Number(btn.dataset.locateStep);
+          state.selectedNodeId = btn.dataset.locateNode;
+          switchView("canvas");
+          renderLiveBanner();
+          renderCanvas();
+          renderInspector();
+          requestAnimationFrame(() => focusNodeOnCanvas(btn.dataset.locateNode));
+          return;
+        }
+      });
 
-        document.querySelectorAll(".stage-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            currentStage = btn.getAttribute("data-stage");
-            applyFilters();
-            const meta = STAGE_META[currentStage];
-            if (meta?.defaultNode) selectNode(meta.defaultNode);
-            const targetBox = document.querySelector(`[data-stage-box="${currentStage}"]`);
-            if (targetBox && currentStage !== "all") targetBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
-          });
-        });
+      planesRoot.addEventListener("mouseover", (e) => {
+        const card = e.target.closest("[data-node-card]");
+        if (card) {
+          const id = card.dataset.nodeCard;
+          if (state.hoveredNodeId !== id) {
+            state.hoveredNodeId = id;
+            renderEdges();
+          }
+          showHoverCode(id, card);
+        } else if (state.hoveredNodeId) {
+          state.hoveredNodeId = null;
+          hideHoverCode();
+          renderEdges();
+        }
+      });
+      planesRoot.addEventListener("mouseleave", () => {
+        state.hoveredNodeId = null;
+        hideHoverCode();
+        renderEdges();
+      });
 
-        const stageOrder = ["all", "1", "2", "3", "4", "5"];
-        document.getElementById("prev-step").addEventListener("click", () => {
-          const idx = stageOrder.indexOf(currentStage);
-          currentStage = stageOrder[idx <= 0 ? stageOrder.length - 1 : idx - 1];
-          applyFilters();
-          selectNode(STAGE_META[currentStage].defaultNode);
-        });
-        document.getElementById("next-step").addEventListener("click", () => {
-          const idx = stageOrder.indexOf(currentStage);
-          currentStage = stageOrder[(idx + 1) % stageOrder.length];
-          applyFilters();
-          selectNode(STAGE_META[currentStage].defaultNode);
-        });
+      let isPanning = false, panStartX = 0, panStartY = 0, startPanX = 0, startPanY = 0;
+      canvasViewport.addEventListener("mousedown", (e) => {
+        if (e.button !== 0 && e.button !== 1) return;
+        if (e.button === 0 && e.target.closest("button, [data-node-card], .floating-toolbar, .legend-bar")) return;
+        hideHoverCode();
+        isPanning = true;
+        panStartX = e.clientX; panStartY = e.clientY;
+        startPanX = state.panX; startPanY = state.panY;
+        canvasViewport.classList.add("is-panning");
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!isPanning) return;
+        state.panX = startPanX + (e.clientX - panStartX);
+        state.panY = startPanY + (e.clientY - panStartY);
+        updateStageTransform();
+      });
+      window.addEventListener("mouseup", () => {
+        if (!isPanning) return;
+        isPanning = false;
+        canvasViewport.classList.remove("is-panning");
+      });
+      canvasViewport.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        hideHoverCode();
+        const rect = canvasViewport.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const nextZoom = Math.max(0.42, Math.min(2.2, state.zoom * (e.deltaY < 0 ? 1.1 : 0.91)));
+        state.panX = cx - (cx - state.panX) * (nextZoom / state.zoom);
+        state.panY = cy - (cy - state.panY) * (nextZoom / state.zoom);
+        state.zoom = nextZoom;
+        updateStageTransform();
+      }, { passive: false });
+      canvasViewport.addEventListener("dblclick", (e) => {
+        if (e.target.closest("[data-node-card], button")) return;
+        fitCanvasToViewport();
+      });
 
-        document.querySelectorAll(".branch-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            currentBranch = btn.getAttribute("data-branch");
-            applyFilters();
-          });
-        });
+      document.getElementById("zoom-in-btn").addEventListener("click", () => { state.zoom = Math.min(2.2, state.zoom * 1.15); updateStageTransform(); });
+      document.getElementById("zoom-out-btn").addEventListener("click", () => { state.zoom = Math.max(0.42, state.zoom / 1.15); updateStageTransform(); });
+      zoomResetBtn.addEventListener("click", () => { state.zoom = 1; state.panX = 24; state.panY = 64; updateStageTransform(); });
+      document.getElementById("zoom-fit-btn").addEventListener("click", fitCanvasToViewport);
+      document.getElementById("toggle-aside-btn").addEventListener("click", () => toggleAside());
+      document.getElementById("close-aside-btn").addEventListener("click", () => toggleAside(false));
 
-        document.querySelectorAll(".tab-btn").forEach((tabBtn) => {
-          tabBtn.addEventListener("click", () => {
-            currentTab = tabBtn.getAttribute("data-tab");
-            document.querySelectorAll(".tab-btn").forEach((b) => {
-              const active = b === tabBtn;
-              b.setAttribute("aria-selected", String(active));
-              b.classList.toggle("is-active", active);
-            });
-            document.getElementById("panel-cli").classList.toggle("hidden", currentTab !== "cli");
-            document.getElementById("panel-e2e").classList.toggle("hidden", currentTab !== "e2e");
-            document.getElementById("panel-map").classList.toggle("hidden", currentTab !== "map");
-            document.getElementById("cli-controls").classList.toggle("hidden", currentTab !== "cli");
-            document.getElementById("e2e-controls").classList.toggle("hidden", currentTab !== "e2e");
+      const themeBtn = document.getElementById("theme-cycle-btn");
+      const themeLabels = { system: "主题: 跟随系统", dark: "主题: 深色", light: "主题: 浅色" };
+      themeBtn.addEventListener("click", () => {
+        const order = ["system", "dark", "light"];
+        state.themePref = order[(order.indexOf(state.themePref) + 1) % order.length];
+        if (state.themePref === "system") document.documentElement.removeAttribute("data-theme");
+        else document.documentElement.setAttribute("data-theme", state.themePref);
+        themeBtn.textContent = themeLabels[state.themePref];
+        renderEdges();
+      });
 
-            if (currentTab === "cli") selectNode(`${currentScenario}-s${currentCliStep === "all" ? "1" : currentCliStep}`);
-            else if (currentTab === "e2e") selectNode(STAGE_META[currentStage].defaultNode);
-            else selectNode("m1-registry");
-          });
-        });
-      }
+      window.addEventListener("keydown", (e) => { if (e.key === "Escape") hideHoverCode(); });
+      new ResizeObserver(() => { if (state.view === "canvas") requestAnimationFrame(() => renderEdges()); }).observe(canvasContent);
 
-      renderNodes();
-      wireHintAccessibility();
-      setupHintPopoverFallback();
-      setupInterestAndPositionFallbacks();
-      setupInteractions();
-      applyCliState();
-      applyFilters();
-      selectNode(selectedNodeId);
+      renderLiveBanner();
+      renderCanvas();
+      renderInspector();
+      requestAnimationFrame(() => fitCanvasToViewport());
     })();
   </script>
 </body>
