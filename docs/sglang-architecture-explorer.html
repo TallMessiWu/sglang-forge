@@ -34,6 +34,8 @@
       --c4-l: #7c3aed;
       --c5-l: #059669;
       --c6-l: #475569;
+      --scrollbar-thumb-l: #475569;
+      --scrollbar-track-l: #e2e8f0;
 
       /* Dark theme base tokens */
       --bg-d: #0b1120;
@@ -60,6 +62,8 @@
       --c4-d: #a78bfa;
       --c5-d: #34d399;
       --c6-d: #94a3b8;
+      --scrollbar-thumb-d: #94a3b8;
+      --scrollbar-track-d: #1e293b;
 
       --background: var(--bg-l);
       --content: var(--content-l);
@@ -85,6 +89,8 @@
       --chart-4: var(--c4-l);
       --chart-5: var(--c5-l);
       --chart-6: var(--c6-l);
+      --scrollbar-thumb: var(--scrollbar-thumb-l);
+      --scrollbar-track: var(--scrollbar-track-l);
 
       @media (prefers-color-scheme: dark) {
         --background: var(--bg-d);
@@ -111,6 +117,8 @@
         --chart-4: var(--c4-d);
         --chart-5: var(--c5-d);
         --chart-6: var(--c6-d);
+        --scrollbar-thumb: var(--scrollbar-thumb-d);
+        --scrollbar-track: var(--scrollbar-track-d);
       }
 
       @supports (color: light-dark(white, black)) {
@@ -138,34 +146,90 @@
         --chart-4: light-dark(var(--c4-l), var(--c4-d));
         --chart-5: light-dark(var(--c5-l), var(--c5-d));
         --chart-6: light-dark(var(--c6-l), var(--c6-d));
+        --scrollbar-thumb: light-dark(var(--scrollbar-thumb-l), var(--scrollbar-thumb-d));
+        --scrollbar-track: light-dark(var(--scrollbar-track-l), var(--scrollbar-track-d));
       }
 
-      --color-scrollbar-track: var(--background);
-      --color-scrollbar-thumb: var(--border);
-      scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     }
 
     html[data-theme="light"] {
       color-scheme: light;
+      --background: var(--bg-l);
+      --content: var(--content-l);
+      --card: var(--card-l);
+      --sidebar: var(--sidebar-l);
+      --border: var(--border-l);
+      --card-border: var(--card-border-l);
+      --foreground: var(--fg-l);
+      --muted-foreground: var(--muted-l);
+      --code-foreground: var(--code-l);
+      --primary: var(--primary-l);
+      --primary-foreground: var(--primary-fg-l);
+      --secondary: var(--secondary-l);
+      --secondary-foreground: var(--secondary-fg-l);
+      --accent: var(--accent-l);
+      --link: var(--link-l);
+      --success: var(--success-l);
+      --warning: var(--warning-l);
+      --error: var(--error-l);
+      --chart-1: var(--c1-l);
+      --chart-2: var(--c2-l);
+      --chart-3: var(--c3-l);
+      --chart-4: var(--c4-l);
+      --chart-5: var(--c5-l);
+      --chart-6: var(--c6-l);
+      --scrollbar-thumb: var(--scrollbar-thumb-l);
+      --scrollbar-track: var(--scrollbar-track-l);
     }
 
     html[data-theme="dark"] {
       color-scheme: dark;
+      --background: var(--bg-d);
+      --content: var(--content-d);
+      --card: var(--card-d);
+      --sidebar: var(--sidebar-d);
+      --border: var(--border-d);
+      --card-border: var(--card-border-d);
+      --foreground: var(--fg-d);
+      --muted-foreground: var(--muted-d);
+      --code-foreground: var(--code-d);
+      --primary: var(--primary-d);
+      --primary-foreground: var(--primary-fg-d);
+      --secondary: var(--secondary-d);
+      --secondary-foreground: var(--secondary-fg-d);
+      --accent: var(--accent-d);
+      --link: var(--link-d);
+      --success: var(--success-d);
+      --warning: var(--warning-d);
+      --error: var(--error-d);
+      --chart-1: var(--c1-d);
+      --chart-2: var(--c2-d);
+      --chart-3: var(--c3-d);
+      --chart-4: var(--c4-d);
+      --chart-5: var(--c5-d);
+      --chart-6: var(--c6-d);
+      --scrollbar-thumb: var(--scrollbar-thumb-d);
+      --scrollbar-track: var(--scrollbar-track-d);
     }
 
     @supports not (scrollbar-color: auto) {
-      * {
+      .scroll-panel,
+      .code-snippet-pre {
         scrollbar-width: auto;
       }
-      ::-webkit-scrollbar {
+      .scroll-panel::-webkit-scrollbar,
+      .code-snippet-pre::-webkit-scrollbar {
         width: 10px;
         height: 10px;
       }
-      ::-webkit-scrollbar-track {
-        background: var(--color-scrollbar-track);
+      .scroll-panel::-webkit-scrollbar-track,
+      .code-snippet-pre::-webkit-scrollbar-track {
+        background: var(--scrollbar-track);
       }
-      ::-webkit-scrollbar-thumb {
-        background: var(--color-scrollbar-thumb);
+      .scroll-panel::-webkit-scrollbar-thumb,
+      .code-snippet-pre::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
         border-radius: 999px;
       }
     }
@@ -223,13 +287,19 @@
     .main-pane { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; background: var(--content); }
     .panel-canvas { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
 
-    .detail-aside { width: 380px; max-width: 44vw; flex: 0 0 auto; border-left: 1px solid var(--border); background: var(--sidebar); display: flex; flex-direction: column; min-height: 0; overflow: hidden; transition: width 180ms ease; }
-    .detail-aside.is-collapsed { width: 0; border-left-width: 0; }
-    .aside-header { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--card); }
+    .detail-aside { position: relative; width: 460px; max-width: 68vw; flex: 0 0 auto; border-left: 1px solid var(--border); background: var(--sidebar); display: flex; flex-direction: column; min-height: 0; overflow: hidden; transition: width 180ms ease; }
+    .detail-aside.is-wide { width: min(680px, 60vw); }
+    .detail-aside.is-resizing { transition: none; }
+    .detail-aside.is-collapsed { width: 0 !important; border-left-width: 0; }
+    .aside-resizer { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 25; }
+    .aside-resizer:hover, .detail-aside.is-resizing .aside-resizer { background: color-mix(in srgb, var(--primary) 45%, transparent); }
+    .aside-header { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--card); flex-shrink: 0; }
 
     @media (max-width: 960px) {
-      .detail-aside { position: absolute; right: 0; top: 0; bottom: 0; z-index: 30; width: min(92vw, 380px); max-width: 92vw; box-shadow: -8px 0 24px color-mix(in srgb, var(--foreground) 12%, transparent); }
-      .detail-aside.is-collapsed { width: 0; pointer-events: none; }
+      .detail-aside { position: absolute; right: 0; top: 0; bottom: 0; z-index: 30; width: min(92vw, 460px); max-width: 92vw; box-shadow: -8px 0 24px color-mix(in srgb, var(--foreground) 12%, transparent); }
+      .detail-aside.is-wide { width: min(92vw, 460px); }
+      .detail-aside.is-collapsed { width: 0 !important; pointer-events: none; }
+      .aside-resizer { display: none; }
     }
 
     .canvas-viewport { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; background-image: radial-gradient(color-mix(in srgb, var(--border) 65%, transparent) 1px, transparent 1px); background-size: 22px 22px; }
@@ -263,7 +333,14 @@
 
     .l4-anchors { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 3px; }
     .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; color: var(--code-foreground); background: color-mix(in srgb, var(--secondary) 70%, transparent); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
-    .scroll-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+    .scroll-panel {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+      padding: 16px 20px; display: flex; flex-direction: column; gap: 16px;
+    }
+    .scroll-panel > * { flex-shrink: 0; }
 
     .floating-toolbar { position: absolute; left: 14px; right: 14px; top: 12px; z-index: 15; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
     .toolbar-group { pointer-events: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 10px; background: color-mix(in srgb, var(--card) 92%, transparent); border: 1px solid var(--border); box-shadow: 0 4px 16px color-mix(in srgb, var(--foreground) 10%, transparent); backdrop-filter: blur(8px); }
@@ -283,7 +360,7 @@
     .edge-label-bg { fill: var(--card); stroke: var(--border); stroke-width: 0.8; opacity: 0.94; }
     .edge-label-text { fill: var(--foreground); font-size: 12px; }
 
-    .section-card { border-radius: 12px; border: 1px solid var(--border); background: var(--card); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .section-card { flex-shrink: 0; border-radius: 12px; border: 1px solid var(--border); background: var(--card); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
     .steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
     .step-btn { text-align: left; padding: 12px; border-radius: 8px; border: 1px solid var(--card-border); background: var(--background); color: var(--foreground); display: flex; flex-direction: column; gap: 6px; }
     .step-btn:hover { border-color: var(--primary); }
@@ -303,6 +380,7 @@
 
     /* Code snippets, CLI walkthrough & hover code popover */
     .code-snippet-box {
+      flex-shrink: 0;
       border: 1px solid var(--card-border);
       border-radius: 8px;
       overflow: hidden;
@@ -323,12 +401,20 @@
     .code-snippet-pre {
       margin: 0;
       padding: 10px;
-      overflow-x: auto;
+      overflow: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 12px;
       line-height: 1.5;
       tab-size: 4;
       color: var(--code-foreground);
+    }
+    .code-snippet-pre.is-wrapped,
+    .node-hover-code-popover .code-snippet-pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     .tok-kw { color: var(--chart-1); font-weight: 600; }
     .tok-str { color: var(--chart-3); }
@@ -405,7 +491,7 @@
         <div class="brand-badge" aria-hidden="true">SG</div>
         <div>
           <h1 class="t-title">SGLang 全景代码架构图 · 跨硬件与 RFC 深度导航</h1>
-          <p class="t-sub">覆盖 Router / CLI / SRT / Diffusion <code class="code-chip">multimodal_gen</code> / NPU · SM120 · Apple M5 后端 / <code class="code-chip">sgl-kernel</code> &amp; <code class="code-chip">sgl-kernel-npu</code> · v2.2</p>
+          <p class="t-sub">覆盖 Router / CLI / SRT / Diffusion <code class="code-chip">multimodal_gen</code> / NPU · SM120 · Apple M5 后端 / <code class="code-chip">sgl-kernel</code> &amp; <code class="code-chip">sgl-kernel-npu</code> · v2.3</p>
         </div>
       </div>
 
@@ -556,9 +642,13 @@
       </main>
 
       <aside id="detail-inspector" aria-label="模块深度剖析面板" class="detail-aside">
+        <div id="aside-resizer" class="aside-resizer" title="拖动左边缘调整宽度" aria-hidden="true"></div>
         <div class="aside-header">
           <h2 class="t-title">模块源码剖析</h2>
-          <button type="button" id="close-aside-btn" class="btn-card" aria-label="隐藏剖析面板">隐藏</button>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <button type="button" id="toggle-wide-aside-btn" class="btn-card" aria-pressed="false" title="切换右侧栏宽度">⇔ 加宽</button>
+            <button type="button" id="close-aside-btn" class="btn-card" aria-label="隐藏剖析面板">隐藏</button>
+          </div>
         </div>
         <div id="inspector-body" class="scroll-panel"></div>
       </aside>
@@ -1818,6 +1908,8 @@ output = torch_npu.npu_dual_level_quant_matmul(
       collapsedSubsystems: new Set(),
       expandedL4Nodes: new Set(),
       asideOpen: true,
+      asideWide: false,
+      codeWrap: true,
       hwFilter: 'all',
       statusFilter: 'all',
       walkthroughId: 'wt-serve-online',
@@ -2666,9 +2758,12 @@ output = torch_npu.npu_dual_level_quant_matmul(
           <div class="code-snippet-box">
             <div class="code-snippet-head">
               <span>${escapeHtml(codeView.badge)}</span>
-              <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(codeView.file)}</span>
+              <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                <button type="button" class="btn-card" style="padding: 2px 7px; flex-shrink: 0;" data-toggle-code-wrap="1" aria-pressed="${state.codeWrap}">${state.codeWrap ? '自动换行: 开' : '横向滚动'}</button>
+                <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(codeView.file)}</span>
+              </div>
             </div>
-            <pre class="code-snippet-pre">${highlightCode(codeView.code)}</pre>
+            <pre class="code-snippet-pre ${state.codeWrap ? 'is-wrapped' : ''}">${highlightCode(codeView.code)}</pre>
           </div>
         ` : ''}
 
@@ -2798,6 +2893,7 @@ output = torch_npu.npu_dual_level_quant_matmul(
       state.asideOpen = typeof forceOpen === 'boolean' ? forceOpen : !state.asideOpen;
       const aside = document.getElementById('detail-inspector');
       const btn = document.getElementById('toggle-aside-btn');
+      if (!state.asideOpen) aside.style.width = '';
       aside.classList.toggle('is-collapsed', !state.asideOpen);
       btn.setAttribute('aria-expanded', String(state.asideOpen));
       btn.textContent = state.asideOpen ? '收起剖析面板' : '打开剖析面板';
@@ -2899,6 +2995,11 @@ output = torch_npu.npu_dual_level_quant_matmul(
         state.hoverCodeEnabled = !state.hoverCodeEnabled;
         target.setAttribute('aria-pressed', String(state.hoverCodeEnabled));
         if (!state.hoverCodeEnabled) hideHoverCodePopover();
+        return;
+      }
+      if (target.dataset.toggleCodeWrap) {
+        state.codeWrap = !state.codeWrap;
+        renderInspector();
         return;
       }
       if (target.dataset.wtId) {
@@ -3144,6 +3245,40 @@ output = torch_npu.npu_dual_level_quant_matmul(
 
     document.getElementById('toggle-aside-btn').addEventListener('click', () => toggleAside());
     document.getElementById('close-aside-btn').addEventListener('click', () => toggleAside(false));
+
+    const detailAside = document.getElementById('detail-inspector');
+    const toggleWideAsideBtn = document.getElementById('toggle-wide-aside-btn');
+    toggleWideAsideBtn.addEventListener('click', () => {
+      state.asideWide = !state.asideWide;
+      detailAside.style.width = '';
+      detailAside.classList.toggle('is-wide', state.asideWide);
+      toggleWideAsideBtn.setAttribute('aria-pressed', String(state.asideWide));
+      toggleWideAsideBtn.textContent = state.asideWide ? '⇔ 恢复' : '⇔ 加宽';
+      setTimeout(() => renderEdges(), 200);
+    });
+
+    const asideResizer = document.getElementById('aside-resizer');
+    let isResizingAside = false;
+    asideResizer.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !state.asideOpen) return;
+      e.preventDefault();
+      isResizingAside = true;
+      detailAside.classList.add('is-resizing');
+      document.body.style.cursor = 'col-resize';
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isResizingAside) return;
+      const maxW = Math.min(920, Math.floor(window.innerWidth * 0.72));
+      const nextW = Math.max(340, Math.min(maxW, window.innerWidth - e.clientX));
+      detailAside.style.width = `${nextW}px`;
+    });
+    window.addEventListener('mouseup', () => {
+      if (!isResizingAside) return;
+      isResizingAside = false;
+      detailAside.classList.remove('is-resizing');
+      document.body.style.cursor = '';
+      renderEdges();
+    });
 
     // Manual theme toggle (light-dark() + fallback support)
     const themeBtn = document.getElementById('theme-cycle-btn');
