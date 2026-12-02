@@ -212,16 +212,19 @@
     }
 
     .scroll-panel::-webkit-scrollbar,
-    .code-snippet-pre::-webkit-scrollbar {
+    .code-snippet-pre::-webkit-scrollbar,
+    .live-cmd-code::-webkit-scrollbar {
       width: 10px;
       height: 10px;
     }
     .scroll-panel::-webkit-scrollbar-track,
-    .code-snippet-pre::-webkit-scrollbar-track {
+    .code-snippet-pre::-webkit-scrollbar-track,
+    .live-cmd-code::-webkit-scrollbar-track {
       background: var(--scrollbar-track);
     }
     .scroll-panel::-webkit-scrollbar-thumb,
-    .code-snippet-pre::-webkit-scrollbar-thumb {
+    .code-snippet-pre::-webkit-scrollbar-thumb,
+    .live-cmd-code::-webkit-scrollbar-thumb {
       background: var(--scrollbar-thumb);
       border-radius: 999px;
       border: 2px solid var(--scrollbar-track);
@@ -232,7 +235,8 @@
     }
     @supports not selector(::-webkit-scrollbar) {
       .scroll-panel,
-      .code-snippet-pre {
+      .code-snippet-pre,
+      .live-cmd-code {
         scrollbar-width: auto;
         scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
       }
@@ -307,7 +311,7 @@
     .canvas-viewport { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; background-image: radial-gradient(color-mix(in srgb, var(--border) 65%, transparent) 1px, transparent 1px); background-size: 22px 22px; }
     .canvas-viewport.is-panning { cursor: grabbing; }
     .canvas-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-    .canvas-content { position: relative; width: 2080px; padding: 44px 44px 80px 44px; display: flex; flex-direction: column; gap: 24px; }
+    .canvas-content { position: relative; width: 2080px; padding: 84px 44px 88px 44px; display: flex; flex-direction: column; gap: 24px; }
     .edges-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; overflow: visible; }
     .planes-grid { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 24px; }
     .twin-pillars { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
@@ -320,11 +324,34 @@
     .nodes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); column-gap: 10px; row-gap: 16px; margin-top: 14px; }
     .node-card.is-span-full { grid-column: 1 / -1; }
 
-    .node-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 8px; padding: 9px 10px; text-align: left; display: flex; flex-direction: column; gap: 6px; transition: opacity 150ms ease, border-color 150ms ease, box-shadow 150ms ease; }
+    .node-card { position: relative; background: var(--card); border: 1px solid var(--card-border); border-radius: 8px; padding: 9px 10px; text-align: left; display: flex; flex-direction: column; gap: 6px; transition: opacity 150ms ease, border-color 150ms ease, box-shadow 150ms ease; }
     .node-card:hover { border-color: var(--primary); box-shadow: 0 3px 12px color-mix(in srgb, var(--primary) 16%, transparent); }
     .node-card.is-selected { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent); }
+    .node-card.is-step-active { border-color: var(--chart-3); background: color-mix(in srgb, var(--chart-3) 9%, var(--card)); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--chart-3) 38%, transparent); }
     .node-card.is-dimmed, .subsystem-card.is-dimmed { opacity: 0.25; }
     .node-card.is-highlighted { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+    .step-badge-overlay {
+      position: absolute; top: -9px; right: 10px; font-size: 12px; font-weight: 700;
+      padding: 1px 8px; border-radius: 999px; background: var(--primary); color: var(--primary-foreground);
+      box-shadow: 0 2px 8px color-mix(in srgb, var(--foreground) 20%, transparent);
+    }
+    .live-cmd-banner {
+      flex-shrink: 0; background: var(--card); border-bottom: 1px solid var(--border);
+      padding: 7px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .live-cmd-code {
+      font-size: 12px; padding: 3px 8px; border-radius: 6px; background: var(--background);
+      border: 1px solid var(--card-border); color: var(--code-foreground); overflow-x: auto; max-width: 100%; white-space: nowrap;
+    }
+    .call-chain-strip {
+      font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      padding: 6px 8px; border-radius: 6px; background: var(--sidebar); border: 1px solid var(--card-border);
+      color: var(--chart-1); word-break: break-word; line-height: 1.45;
+    }
+    @keyframes edgeFlow { to { stroke-dashoffset: -24; } }
+    @media (prefers-reduced-motion: no-preference) {
+      .edge-flow-active { stroke-dasharray: 8 4; animation: edgeFlow 0.9s linear infinite; }
+    }
 
     .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; line-height: 1.4; border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground); white-space: nowrap; }
     .pill-owner { border-color: color-mix(in srgb, var(--warning) 60%, var(--border)); background: color-mix(in srgb, var(--warning) 16%, var(--card)); color: var(--foreground); font-weight: 600; }
@@ -442,7 +469,7 @@
     .node-hover-code-popover {
       position: fixed;
       z-index: 80;
-      width: min(500px, calc(100vw - 24px));
+      width: min(600px, calc(100vw - 24px));
       max-height: calc(100vh - 24px);
       overflow-y: auto;
       border-radius: 10px;
@@ -471,7 +498,7 @@
         <div class="brand-badge" aria-hidden="true">SG</div>
         <div>
           <h1 class="t-title">SGLang 全景代码架构图 · 跨硬件与 RFC 深度导航</h1>
-          <p class="t-sub">覆盖 Router / CLI / SRT / Diffusion <code class="code-chip">multimodal_gen</code> / NPU · SM120 · Apple M5 后端 / <code class="code-chip">sgl-kernel</code> &amp; <code class="code-chip">sgl-kernel-npu</code> · v2.5</p>
+          <p class="t-sub">覆盖 Router / CLI / SRT / Diffusion <code class="code-chip">multimodal_gen</code> / NPU · SM120 · Apple M5 后端 / <code class="code-chip">sgl-kernel</code> &amp; <code class="code-chip">sgl-kernel-npu</code> · v2.6</p>
         </div>
       </div>
 
@@ -509,7 +536,23 @@
         <button type="button" class="pill toolbar-btn" data-lens="rfc3" aria-pressed="false">🎯 RFC-03 Apple M5</button>
         <button type="button" class="pill toolbar-btn" data-lens="rfc4" aria-pressed="false">🎯 RFC-04 Ascend 闭环</button>
       </div>
+
+      <div class="lens-group" role="group" aria-label="命令行实战路径回放">
+        <span class="t-sub" style="font-weight: 600;">命令行端到端回放:</span>
+        <button type="button" class="pill toolbar-btn" data-scenario="all" aria-pressed="true">全部全景</button>
+        <button type="button" class="pill toolbar-btn" data-scenario="wt-serve-online" aria-pressed="false">🟠 样例 1: serve mxfp_w4a8</button>
+        <button type="button" class="pill toolbar-btn" data-scenario="wt-serve-modelslim" aria-pressed="false">🟣 样例 2: serve ModelSlim</button>
+        <button type="button" class="pill toolbar-btn" data-scenario="wt-generate-diffusion" aria-pressed="false">🟢 样例 3: generate mxfp4_npu</button>
+      </div>
     </nav>
+
+    <div id="live-cmd-banner" class="live-cmd-banner" hidden>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
+        <strong id="live-cmd-title" style="font-size:12px;"></strong>
+        <code id="live-cmd-code" class="live-cmd-code mono"></code>
+      </div>
+      <div id="live-stepper" style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;"></div>
+    </div>
 
     <div class="workspace-body">
       <main id="main-view-host" class="main-pane" tabindex="-1">
@@ -1502,111 +1545,360 @@
     ];
 
     const NODE_CODE_SNIPPETS = {
-      'n-cli-serve': {
-        file: 'python/sglang/cli/serve.py:99-108 · cli/generate.py:28-45',
-        code: `def _run_llm(request: ServeRequest) -> None:
-    server_args = prepare_server_args(list(request.argv))
-    run_server(server_args)  # -> sglang.launch_server.run_server
-
-# sglang/cli/generate.py:33-45 (Diffusion 路由)
-if get_is_diffusion_model(model_path) or is_registered_native_pipeline(...):
-    generate_cmd(parsed_args, unknown_args)`
+      'n-router-core': {
+        file: 'sgl-router/ARCHITECTURE.md · sgl-router/src/ · sgl-kv-indexer/',
+        callChain: 'HTTP Request -> bucket_policy (max_kv_usage) -> load_aware / cache_aware(sgl-kv-indexer) -> route_to_srt_workers()',
+        code: `// sgl-router (Rust) 接入调度管线 (sgl-router/ARCHITECTURE.md)
+pub async fn route_request(req: GenerateRequest, workers: &[Worker]) -> Result<Response, RouterError> {
+    validate_bucket_config(&req)?;                     // 长度分桶校验 (不满足返回 400)
+    let eligible = filter_by_slo(workers);             // 准入控制 (max_kv_usage / max_waiting_requests)
+    let target = select_worker(eligible, &req);        // load_aware(power_of_two) / cache_aware(sgl-kv-indexer) / session_aware
+    forward_to_engine_or_pd_pair(target, req).await    // ──▶ 转发至 SRT Unified 引擎或 Prefill+Decode 双引擎
+}`
       },
       'n-http-entrypoints': {
-        file: 'srt/entrypoints/http_server.py:953-985',
-        code: `@app.api_route("/generate", methods=["POST", "PUT"])
+        file: 'python/sglang/srt/entrypoints/http_server.py:953-985',
+        callChain: 'FastAPI /generate -> generate_request() -> serve_generate_request() -> tokenizer_manager.generate_request()',
+        code: `# python/sglang/srt/entrypoints/http_server.py:953-985
+@app.api_route("/generate", methods=["POST", "PUT"])
 async def generate_request(obj: GenerateReqInput, request: Request):
     contract_error = generate_contract_error(await request.json())
-    return await serve_generate_request(obj, request)
-# -> async for out in _global_state.tokenizer_manager.generate_request(obj, request)`
+    return await serve_generate_request(obj, request)  # ──▶ 调 serve_generate_request()
+
+async def serve_generate_request(obj: GenerateReqInput, request: Request):
+    # 流式或非流式调用 TokenizerManager.generate_request() -> 返回 HTTP/SSE 响应
+    async for out in _global_state.tokenizer_manager.generate_request(obj, request):
+        yield out`
+      },
+      'n-cli-serve': {
+        file: 'python/sglang/cli/serve.py:99-120 · cli/generate.py:12-46 · launch_server.py:17',
+        callChain: 'serve -> _run_llm() -> run_server() | generate() -> get_is_diffusion_model() -> multimodal_gen.generate_cmd()',
+        code: `# 1) python/sglang/cli/serve.py:99-108 (LLM 入口)
+def _run_llm(request: ServeRequest) -> None:
+    server_args = prepare_server_args(list(request.argv))
+    run_server(server_args)  # -> launch_server.py:17 launch_server() -> spawn Scheduler -> TpModelWorker
+
+# 2) python/sglang/cli/generate.py:12-45 (Diffusion 路由)
+def generate(args, extra_argv):
+    if get_is_diffusion_model(model_path) or is_registered_native_pipeline(...):
+        generate_cmd(parsed_args, unknown_args)  # -> multimodal_gen/runtime/entrypoints/cli/generate.py`
       },
       'n-tokenizer-mgr': {
-        file: 'srt/managers/tokenizer_manager.py:1148-1161',
-        code: `if obj.is_single:
-    tokenized_obj = await self._tokenize_one_request(obj)
-    await self._send_with_disconnect_monitor(
-        self._send_one_request(tokenized_obj), obj, request
-    )  # 经 ZMQ 投递至 Scheduler 子进程`
+        file: 'python/sglang/srt/managers/tokenizer_manager.py:1099,1306,2171',
+        callChain: 'TokenizerManager.generate_request() -> _tokenize_one_request() -> _send_one_request() -> (ZMQ IPC -> Scheduler)',
+        code: `# python/sglang/srt/managers/tokenizer_manager.py:1099, 1306, 2171
+class TokenizerManager:
+    async def generate_request(self, obj: GenerateReqInput, request: Optional[Request] = None):
+        if obj.is_single:
+            tokenized_obj = await self._tokenize_one_request(obj)     # 分词 + 多模态预处理
+            await self._send_with_disconnect_monitor(
+                self._send_one_request(tokenized_obj), obj, request   # 经 ZMQ PUSH 发送到 Scheduler 子进程
+            )`
+      },
+      'n-detokenizer': {
+        file: 'python/sglang/srt/managers/detokenizer_manager.py:80,164,406',
+        callChain: 'ModelRunner.sample() -> Scheduler -> (ZMQ) -> DetokenizerManager.event_loop() -> handle_batch_token_id_out() -> TokenizerManager',
+        code: `# python/sglang/srt/managers/detokenizer_manager.py:80, 164, 406
+class DetokenizerManager(MultiHttpWorkerDetokenizerMixin):
+    def event_loop(self):
+        while True:
+            recv_reqs = self.recv_requests()  # 接收来自 Scheduler 的 BatchTokenIDOutput
+            for recv_obj in recv_reqs:
+                out = self.handle_batch_token_id_out(recv_obj)  # 增量解码 token_id -> text，回传 TokenizerManager SSE`
       },
       'n-scheduler': {
-        file: 'srt/managers/scheduler.py:2274-2342',
-        code: `while True:
-    self.ingest_requests()  # 从 ZMQ 接收请求进入 waiting_queue
-    plan = self.get_next_batch_to_run(running_batch=self.running_batch, last_batch=self.last_batch)
-    batch = plan.batch_to_run
-    if batch:
-        batch_result = self.run_batch(batch)  # Overlap 调度下发至 TpModelWorker
-        self.result_queue.append((batch.copy(), batch_result))`
+        file: 'python/sglang/srt/managers/scheduler.py:2274,4442,5519',
+        callChain: 'Scheduler.event_loop_overlap() -> get_next_batch_to_run(RadixCache) -> run_batch() -> TpModelWorker -> ModelRunner.forward()',
+        code: `# python/sglang/srt/managers/scheduler.py:2274, 4442, 5519
+class Scheduler:
+    def event_loop_overlap(self):
+        while True:
+            self.process_input_requests(recv_reqs)            # 接收来自 TokenizerManager 的请求进入 waiting_queue
+            batch = self.get_next_batch_to_run()              # 调 RadixCache.match_prefix() + 组批 ScheduleBatch
+            if batch:
+                result = self.run_batch(batch)                # Overlap 下发 TpModelWorker.forward_batch_generation() -> ModelRunner`
       },
       'n-radix-cache': {
-        file: 'srt/mem_cache/radix_cache.py:369',
-        code: `def match_prefix(self, params: MatchPrefixParams) -> MatchResult:
-    # 在 RadixTree 中匹配最长公共前缀 token，直接复用已分配的 KV Pool 页`
+        file: 'python/sglang/srt/mem_cache/radix_cache.py:369',
+        callChain: 'Scheduler.get_next_batch_to_run() -> RadixCache.match_prefix() -> insert() / evict() -> KV Pool pages',
+        code: `# python/sglang/srt/mem_cache/radix_cache.py:369
+class RadixCache(BasePrefixCache):
+    def match_prefix(self, params: MatchPrefixParams) -> MatchResult:
+        # 在 RadixTree 中匹配最长公共前缀 token_ids，直接返回可复用的 KV Pool 页索引
+        value, last_node = self._match_prefix_helper(self.root_node, key)
+        return MatchResult(device_indices=value, last_device_node=last_node, ...)`
+      },
+      'n-kv-mamba-pools': {
+        file: 'python/sglang/srt/mem_cache/memory_pool.py:442,2102',
+        callChain: 'ModelRunner.alloc_memory_pool() -> TokenToKVPool.set_kv_buffer() / MambaCachePool -> AttentionBackend',
+        code: `# python/sglang/srt/mem_cache/memory_pool.py:442, 2102
+class ReqToTokenPool:
+    def alloc(self, reqs: list[Req]) -> Optional[List[int]]:
+        # 为新请求分配 slot，供 ForwardBatch 查找 KV/Mamba 池偏移
+
+class TokenToKVPool:
+    def set_kv_buffer(self, layer, loc: torch.Tensor, cache_k: torch.Tensor, cache_v: torch.Tensor):
+        # 写入页式 KV 缓存 (支持 FP8/MXFP8/Int8 量化 KV 与 Mamba/GDN 状态池)`
       },
       'n-model-runner': {
-        file: 'srt/model_executor/model_runner.py:1437, 1984-1997',
-        code: `def load_model(self):
-    self.load_config = build_load_config(server_args=self.server_args, ...)
-    # 调用 loader.get_model(...) -> _get_quantization_config() + load_weights()
+        file: 'srt/managers/tp_worker.py:329-330,478-513 · srt/model_executor/model_runner.py:555,822,1437,1984',
+        callChain: 'TpModelWorker.__init__() -> _init_model_config() & _init_model_runner() -> ModelRunner.load_model() | forward()',
+        code: `# 1) srt/managers/tp_worker.py:329-330, 478-500
+class TpModelWorker(BaseTpWorker):
+    def __init__(self, ...):
+        self._init_model_config()   # ModelConfig.from_server_args() -> _verify_quantization()
+        self._init_model_runner()   # ModelRunner() -> initialize()(822) -> load_model() -> DefaultModelLoader.load_model()
 
-def forward(self, forward_batch: ForwardBatch, ...):
-    self.forward_pass_id += 1
-    self._reset_new_request_rows()  # Decode 阶段在 NPU/CUDA Graph 内执行`
+# 2) srt/model_executor/model_runner.py:1984, 2043, 2170
+class ModelRunner:
+    def forward(self, forward_batch: ForwardBatch, ...):
+        output = self._forward_raw(forward_batch, pp_proxy_tensors)  # 经 Graph/Eager Runner 驱动 self.model.forward()`
       },
       'n-srt-loader': {
-        file: 'srt/model_loader/loader.py:186,1145 · online_weight_loader.py:54-108',
-        code: `# 1. loader.py:204 -> weight_utils.get_quant_config() 实例化 QuantizationConfig
-# 2. online_weight_loader.py:85-107 (完成度触发在线量化)
-self.load_weight(source, loaded_weight, *args, **kwargs)
-self.loaded_numel += counter.copied_numel
-if self.loaded_numel == self.target_numel:
-    self.on_complete()  # 集齐即量化，随后 source.data = torch.empty(0) 释放 BF16`
+        file: 'srt/model_loader/loader.py:1067-1145 · online_weight_loader.py:54-129',
+        callChain: 'DefaultModelLoader.load_model() -> _initialize_model() -> load_weights_and_postprocess() -> load_weights_only() -> _NPUOnlineWeightLoader._load() -> postprocess_weights()',
+        code: `# 1) srt/model_loader/loader.py:1067-1086
+class DefaultModelLoader(BaseModelLoader):
+    def load_model(self, *, model_config, device_config):
+        quant_config = _get_quantization_config(model_config, self.load_config)
+        model = _initialize_model(model_config, self.load_config, quant_config)  # 构图期调各层 create_weights(meta)
+        self.load_weights_and_postprocess(model, self._get_all_weights(...), target_device)
+
+    @staticmethod
+    def load_weights_and_postprocess(model, weights, target_device):
+        DefaultModelLoader.load_weights_only(model, weights, target_device)   # -> model.load_weights() -> _NPUOnlineWeightLoader._load()
+        DefaultModelLoader.postprocess_weights(model, target_device)          # -> process_weights_after_loading() (#43739 / post_load)
+
+# 2) srt/hardware_backend/npu/quantization/online_weight_loader.py:85-108
+class _NPUOnlineWeightLoader:
+    def _load(self, loaded_weight, shard_keys, *args, **kwargs):
+        if self.loaded_numel == self.target_numel:
+            self.on_complete()   # 单层逻辑权重集齐瞬间触发量化，随后 source.data = torch.empty(0) 释放 BF16`
+      },
+      'n-srt-spec-disagg': {
+        file: 'srt/speculative/eagle_worker_v2.py:188,1581 · srt/disaggregation/',
+        callChain: 'Scheduler -> EAGLEWorkerV2.forward_batch_generation() -> EagleDraftWorker(draft) -> target verify(KV rollback)',
+        code: `# srt/speculative/eagle_worker_v2.py:188, 1581
+class EAGLEWorkerV2(BaseSpecWorker):
+    def verify(self, batch: ScheduleBatch, ...):
+        # 调 target ModelRunner 验证 draft tokens，保留命中树分支并同步 KV/GDN SSM state (#40419)
+
+class EagleDraftWorker(EagleDraftWorkerBase):
+    def forward_batch_generation(self, model_worker_batch: ModelWorkerBatch):
+        # 使用 draft ModelRunner 自回归提出多步候选 token，并支持 P/D 分离联动`
       },
       'n-srt-quant': {
-        file: 'srt/layers/quantization/__init__.py:96 · npu_mxfp4.py:76-129 · modelslim.py:749-791',
-        code: `BASE_QUANTIZATION_METHODS = { ..., "mxfp_w4a8": Mxfp4W4A8Config }
-# npu_mxfp4.py:76
-if isinstance(layer, LinearBase):
-    if local_input_size(layer) % 32 != 0: return UnquantizedLinearMethod()
-    return NPUMXFP4W4A8LinearMethod(self)
-elif isinstance(layer, FusedMoE):
-    return NPUW4A8MXFP4OnlineMoEMethod(self)`
+        file: 'srt/layers/quantization/__init__.py:96 · npu_mxfp4.py:76-129 · modelslim.py:771-791',
+        callChain: 'weight_utils.get_quant_config() -> BASE_QUANTIZATION_METHODS -> get_quant_method(layer, prefix) -> create_weights()',
+        code: `# 1) srt/layers/quantization/npu_mxfp4.py:76-129 (在线 mxfp_w4a8 分发)
+class Mxfp4W4A8Config(QuantizationConfig):
+    def get_quant_method(self, layer, prefix: str):
+        if isinstance(layer, LinearBase):
+            if local_input_size(layer) % 32 != 0:   # 例: visual.fc2 (K=4304)
+                return UnquantizedLinearMethod()    # 回退 BF16
+            return NPUMXFP4W4A8LinearMethod(self)
+        elif isinstance(layer, FusedMoE):
+            return NPUW4A8MXFP4OnlineMoEMethod(self)
+
+# 2) srt/layers/quantization/modelslim/modelslim.py:771-791 (离线异构 Scheme 挂载)
+class ModelSlimConfig(QuantizationConfig):
+    def get_quant_method(self, layer, prefix: str):
+        layer.scheme = self.get_linear_scheme(layer, prefix)
+        return UnquantizedLinearMethod() if layer.scheme is None else ModelSlimLinearMethod(self)`
       },
       'n-srt-moe': {
-        file: 'srt/layers/moe/fused_moe_triton/layer.py:548,624 · moe_runner/ascend.py:272-325',
-        code: `# layer.py:624 -> create_moe_runner() 绑定 w13_kernel / w2_kernel
-if _uses_fused_gmm1(w13_kernel, self.config):
-    hidden_states, pertoken_scale = w13_kernel.apply_fused_gmm1_swiglu(...)
-hidden_states = self.config.layer.w2_kernel.apply(..., pertoken_scale=pertoken_scale)`
-      },
-      'n-npu-quant': {
-        file: 'srt/hardware_backend/npu/quantization/linear_method_npu.py:495-513 · moe_methods.py:50-92',
-        code: `# Linear W4A8 前向：动态量化激活为 MXFP8 + FRACTAL_NZ FP4 权重矩阵乘
-quantized_x, dynamic_scale = torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)
-out = torch.ops.npu.npu_quant_matmul(quantized_x, layer.weight, layer.weight_scale,
-    pertoken_scale=dynamic_scale, x2_dtype=fp4_dtype, group_sizes=[0, 0, 32], output_dtype=original_dtype)`
+        file: 'srt/layers/moe/fused_moe_triton/layer.py:548,608,624,1707,1836 · moe_runner/ascend.py:251-326',
+        callChain: 'FusedMoE.__init__() -> create_weights() & create_moe_runner() | FusedMoE.forward() -> run_moe_core() -> AscendRunnerCore.run()',
+        code: `# 1) 构图阶段: srt/layers/moe/fused_moe_triton/layer.py:548, 608, 624
+class FusedMoE(torch.nn.Module):
+    def __init__(self, ..., quant_config=None, prefix=""):
+        self.quant_method = quant_config.get_quant_method(self, prefix)
+        self.quant_method.create_weights(layer=self, ...)
+        self.quant_method.create_moe_runner(self, self.moe_runner_config)  # 绑定 Ascend / Triton Runner
+
+# 2) 前向阶段: layer.py:1707, 1836 -> moe_runner/ascend.py:272-326
+    def run_moe_core(self, dispatch_output: DispatchOutput) -> CombineInput:
+        return self.quant_method.apply(layer=self, dispatch_output=dispatch_output)  # -> AscendRunnerCore.run()`
       },
       'n-diff-pipeline': {
-        file: 'multimodal_gen/.../cli/generate.py:214-218 · composed_pipeline_base.py:1190-1225',
-        code: `generator = DiffGenerator.from_pretrained(model_path=..., server_args=server_args, local_mode=True)
-results = generator.generate(sampling_params_kwargs=sampling_params_kwargs)
-# -> ComposedPipelineBase.forward():
-return self.executor.execute_with_profiling(self.stages, batch, server_args)`
+        file: 'multimodal_gen/runtime/entrypoints/cli/generate.py:214-218 · composed_pipeline_base.py:1190-1225',
+        callChain: 'generate_cmd() -> DiffGenerator.from_pretrained() -> generator.generate() -> ComposedPipelineBase.forward() -> executor.execute_with_profiling()',
+        code: `# 1) multimodal_gen/runtime/entrypoints/cli/generate.py:214-218
+def generate_cmd(args, unknown_args):
+    generator = DiffGenerator.from_pretrained(model_path=server_args.model_path, server_args=server_args, local_mode=True)
+    results = generator.generate(sampling_params_kwargs=sampling_params_kwargs)  # ──▶ 调 ComposedPipelineBase.forward()
+
+# 2) multimodal_gen/runtime/pipelines_core/composed_pipeline_base.py:1190-1225
+class ComposedPipelineBase:
+    def forward(self, batch: Req, server_args: ServerArgs) -> OutputBatch:
+        self._install_component_residency_manager(server_args)
+        return self.executor.execute_with_profiling(self.stages, batch, server_args)  # TextEnc -> LatentPrep -> Denoising -> VAE`
       },
-      'n-diff-loader': {
-        file: 'multimodal_gen/runtime/loader/component_loaders/transformer_loader.py:355-437',
-        code: `quant_spec = resolve_transformer_quant_load_spec(hf_config=config, server_args=component_server_args, ...)
-if use_fsdp and not getattr(quant_spec.quant_config, "supports_fsdp", True):
-    raise ValueError(...)
-init_params = {"config": dit_config, "hf_config": config, "quant_config": quant_spec.runtime_quant_config}`
+      'n-diff-attn': {
+        file: 'multimodal_gen/runtime/layers/attention/selector.py:260',
+        callChain: 'DiT Attention.__init__() -> get_attn_backend() -> AscendFA (#45550) / SM120 FP8_FA / Sage / SDPA fallback',
+        code: `# multimodal_gen/runtime/layers/attention/selector.py:260
+def get_attn_backend(head_size: int, dtype: torch.dtype, ..., quant_algo: str | None = None):
+    # 根据当前平台与量化策略自动选型 Attention Backend:
+    #   Ascend MXFP8 -> ascend_fa (#45550: Using MXFP8 quantized Ascend Flash Attention.)
+    #   NVIDIA SM120 (R2.2) -> FP8_FA / SageAttention，超限自动回退 SDPA`
+      },
+      'n-diff-cache-bcg-sp': {
+        file: 'multimodal_gen/runtime/cache/teacache.py:55,307 · breakable_cuda_graph/ · distributed/sp_shard_utils.py',
+        callChain: 'DenoisingStage.forward() -> TeaCacheMixin.should_skip_forward_for_cached_states() -> BreakableGraph / Ulysses-SP',
+        code: `# multimodal_gen/runtime/cache/teacache.py:55, 307
+class TeaCacheMixin:
+    def should_skip_forward_for_cached_states(self, **kwargs: dict[str, Any]) -> bool:
+        # 比较相邻去噪步时间步嵌入差值；满足阈值时跳过 transformer() 复用残差缓存
+        # R2.3/R4.3: 协同 Step-Precision 感知残差基线；R2.4/R4.1: Breakable CUDA/NPU Graph；R4.2: SP 8-bit 通信量化`
       },
       'n-diff-quant': {
-        file: 'multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:136-186',
-        code: `# 加载后双级量化 + FRACTAL_NZ (format=29)
-qw, w_dual_scale, w_scale = torch_npu.npu_dynamic_dual_level_mx_quant(weight_fp, smooth_scale=None)
-# 推理前向：激活双级量化 -> 双级矩阵乘
-qx, act_l0_scale, act_l1_scale = torch_npu.npu_dynamic_dual_level_mx_quant(x_2d, smooth_scale=None)
-out = torch_npu.npu_dual_level_quant_matmul(qx, layer.weight, act_l0_scale, layer.weight_dual_scale, act_l1_scale, layer.weight_scale, ...)`
+        file: 'multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:67-192',
+        callChain: 'NPUMXFP4Config.get_quant_method() -> NPUMXFP4DiffusionLinearMethod.{create_weights -> process_weights_after_loading -> apply}',
+        code: `# multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:67-72, 117-190
+class NPUMXFP4Config(QuantizationConfig):
+    def get_quant_method(self, layer, prefix: str):
+        return NPUMXFP4DiffusionLinearMethod(self) if isinstance(layer, LinearBase) else None
+
+class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
+    def process_weights_after_loading(self, layer):
+        qw, w_dual_scale, w_scale = torch_npu.npu_dynamic_dual_level_mx_quant(weight_fp, smooth_scale=None)
+        qw = torch_npu.npu_format_cast(qw.view(torch.int8), 29, customize_dtype=torch.int8)  # 权重 FRACTAL_NZ
+    def apply(self, layer, x, bias=None):
+        qx, act_l0, act_l1 = torch_npu.npu_dynamic_dual_level_mx_quant(x_2d, smooth_scale=None)
+        return torch_npu.npu_dual_level_quant_matmul(qx, layer.weight, act_l0, layer.weight_dual_scale, act_l1, layer.weight_scale, ...)`
+      },
+      'n-diff-loader': {
+        file: 'transformer_loader.py:355-437,583 · component_loader.py:740-755 · fsdp_load.py:261,326,493',
+        callChain: 'TransformerLoader.load() -> resolve_transformer_quant_load_spec() -> load_state_dict_model() -> maybe_load_fsdp_model() -> process_model_weights_after_loading()',
+        code: `# 1) multimodal_gen/runtime/loader/component_loaders/transformer_loader.py:355, 433-437, 583
+class TransformerLoader(OnlineQuantizationComponentLoader):
+    def load(self, ...):
+        quant_spec = resolve_transformer_quant_load_spec(hf_config=config, server_args=component_server_args, ...)
+        init_params = {"config": dit_config, "hf_config": config, "quant_config": quant_spec.runtime_quant_config}
+        model = self.load_state_dict_model(model_cls=model_cls, init_params=init_params, ...)  # ──▶ 调 fsdp_load.py
+
+# 2) multimodal_gen/runtime/loader/fsdp_load.py:261, 326, 493
+def maybe_load_fsdp_model(model_cls, init_params, ...):
+    model = initialize_model(model_cls, init_params, default_torch_dtype, torch.device("meta"))
+    # ... 加载 safetensors 权重后调第 493 行:
+    process_model_weights_after_loading(model, None if use_fsdp else weight_load_plan.layerwise_postprocess_device)`
+      },
+      'n-npu-quant': {
+        file: 'srt/hardware_backend/npu/quantization/{linear_method_npu.py:476-517,moe_methods.py:297-376}',
+        callChain: 'NPUMXFP4W4A8LinearMethod.apply() -> npu_quant_matmul | AscendRunnerCore.run() -> apply_fused_gmm1_swiglu() & w2_kernel.apply()',
+        code: `# 1) Linear W4A8 公共前向: linear_method_npu.py:476-517 (在线与 ModelSlim 共用)
+class NPUMXFP4W4A8LinearMethod(_NPULinearMethodBase):
+    def apply(self, layer, x: torch.Tensor, bias=None):
+        x_2d = x.reshape(-1, x.shape[-1])
+        quantized_x, dynamic_scale = torch.ops.npu.npu_dynamic_mx_quant(x_2d, dst_type=torch.float8_e4m3fn)
+        return torch.ops.npu.npu_quant_matmul(
+            quantized_x, layer.weight, layer.weight_scale,
+            pertoken_scale=dynamic_scale, x2_dtype=fp4_dtype, group_sizes=[0, 0, 32], output_dtype=original_dtype,
+        ).reshape(list(input_shape[:-1]) + [-1])
+
+# 2) MoE W4A8 共享算子: moe_methods.py:297-376
+class NPUW4A8MXFP4MoEMethod(_NPUMoEMethodBase):
+    def apply_fused_gmm1_swiglu(self, quant_info, x, expert_tokens, ...):
+        # 调 GroupedMatmulSwigluQuant -> 输出 (e4m3fn, e8m0) 供 w2_kernel.apply() -> w4a8_mxfp_gmm`
+      },
+      'n-npu-moe-attn-graph': {
+        file: 'srt/hardware_backend/npu/attention/ascend_backend.py:345,2380,3956,4300',
+        callChain: 'ModelRunner.forward() -> Attention.forward() -> AscendAttnBackend.{forward_extend | forward_decode | forward_decode_graph}',
+        code: `# srt/hardware_backend/npu/attention/ascend_backend.py:345, 2380, 3956, 4300
+class AscendAttnBackend(AttentionBackend):
+    def forward_extend(self, q, k, v, layer, forward_batch, ...):
+        # Prefill 阶段走 FIA (#43740 / ASCEND_USE_FIA=1) 或 ATB 注意力核
+    def forward_decode(self, q, k, v, layer, forward_batch, ...):
+        # Eager / Graph Replay Decode 注意力前向，并与 NPU Graph / Profiler (#47856) 协同`
+      },
+      'n-mlx-backend': {
+        file: 'srt/hardware_backend/mlx/tp_worker.py:68,133',
+        callChain: 'Scheduler.init_tp_model_worker(use_mlx) -> MlxTpModelWorker.forward_batch_generation() -> MLX Model',
+        code: `# srt/hardware_backend/mlx/tp_worker.py:68, 133
+class MlxTpModelWorker(TpModelWorker):
+    def forward_batch_generation(self, model_worker_batch: ModelWorkerBatch):
+        # Apple Silicon 统一内存原生 MLX 推理入口 (R3.4 Paged Attn / R3.5 量化 KV 落点)
+        return self._mlx_model_runner.forward(model_worker_batch)`
+      },
+      'n-gpu-backend': {
+        file: 'srt/platforms/cuda.py:47 · sglang/srt/layers/quantization/',
+        callChain: 'DefaultModelLoader._get_quantization_config() -> CudaPlatform.get_device_capability() -> SM90/SM120 Kernel',
+        code: `# srt/platforms/cuda.py:47
+class CudaPlatform(Platform):
+    def get_device_capability(self, device_id: int = 0) -> DeviceCapability:
+        major, minor = torch.cuda.get_device_capability(device_id)
+        return DeviceCapability(major=major, minor=minor)  # SM90(H20 FP8/W8A8) / SM120(5080 NVFP4/MXFP4)`
+      },
+      'n-platform-contract': {
+        file: 'srt/platforms/interface.py:54,81 · multimodal_gen/runtime/platforms/mps.py:21',
+        callChain: 'SRTPlatform / PlatformCapabilities -> MpsPlatform (Apple M5 working set) & is_npu() import guard',
+        code: `# 1) srt/platforms/interface.py:54, 81
+class PlatformCapabilities(msgspec.Struct, frozen=True, kw_only=True):
+    # 声明各硬件端能力契约；NPU 顶层导入须用 sglang.srt.utils.is_npu() 保护
+
+# 2) multimodal_gen/runtime/platforms/mps.py:21 (R3.1)
+class MpsPlatform(Platform):
+    def get_device_memory(self, device_id: int = 0) -> int:
+        # 使用 torch.mps.current_allocated_memory() 与推荐工作集上限统计真实显存`
+      },
+      'n-npu-csrc-ops': {
+        file: 'sgl-kernel-npu/csrc/{chunk_gated_delta_rule,cache_location_assign,activation}',
+        callChain: 'SGLang Python -> torch.ops.npu / sgl_kernel_npu -> C++ Torch Adapter -> AscendC Kernel',
+        code: `// sgl-kernel-npu/csrc/ (AscendC / Catlass 原生 C++ 算子)
+// 1. chunk_gated_delta_rule (#808 / #1111): GDN SSM BF16 (HV, V, K) state 递推
+// 2. cache_location_assign (#824): 按真实 tensor stride 写入 cache_loc，避免 batch*16 越界
+// 3. situ_mxfp8_quant / GroupedMatmulSwigluQuant: 融合量化与 MoE 分组乘`
+      },
+      'n-npu-target-provider': {
+        file: 'sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21,60',
+        callChain: 'bash build.sh -a kernels 910|950 -> stage_target_providers() -> target_providers/{Ascend910,Ascend950}',
+        code: `# sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21, 60 (G4 / #638)
+def stage_target_providers(root: Path, target: str) -> None:
+    modules = collect_provider_modules(root, target)  # 按 Ascend910 / Ascend950 构建期选入对应 provider
+    # 将 target_providers/<target>/ 打包进 wheel，SGLang 仅调稳定 API，零运行时代际分支 (RFC #35709)`
+      },
+      'n-kernel-metal': {
+        file: 'python/sglang/kernels/aot/csrc/metal/rope_pool_fused.metal',
+        callChain: 'sglang.kernels -> Metal AOT compile -> rope_pool_fused.cpp -> Apple M5 GPU CommandBuffer',
+        code: `// python/sglang/kernels/aot/csrc/metal/rope_pool_fused.metal (R3.3 / R3.4 演进锚点)
+kernel void rope_pool_fused(
+    device const half* qkv, device half* k_cache, uint tid [[thread_position_in_grid]]) {
+    // 融合 RoPE 与 KV Pool 写入；R3.3 将在此扩展 RMSNorm / AdaLN Metal Shader
+}`
+      },
+      'n-kernel-ops': {
+        file: 'python/sglang/kernels/ops/__init__.py · ops/diffusion/__init__.py:990-1000',
+        callChain: 'sglang.kernels.ops imports _GROUPS (register_kernel metadata) -> PEP 562 __getattr__(name) -> import_module(owner)',
+        code: `# 1) python/sglang/kernels/ops/__init__.py:15-40 (RFC #29630 统一 Ops 门面)
+for _group in _GROUPS:  # "gemm", "moe", "quantization", "diffusion", ...
+    import_module(f"{__name__}.{_group}")  # 仅注册 KernelSpec 元数据，不提前 import 重后端
+
+# 2) python/sglang/kernels/ops/diffusion/__init__.py:990-1000 (PEP 562 按需惰性分发)
+def __getattr__(name: str):
+    module = _EXPORTS.get(name)
+    owner = module if module.startswith("sglang.") else f"{__name__}.{module}"
+    value = getattr(import_module(owner), name)  # 首次访问才触发具体 Triton/CuTe-DSL/FlyDSL 导入
+    globals()[name] = value
+    return value`
+      },
+      'n-ref-ascend': {
+        file: 'vllm-ascend/ · MindIE-SD/ · msmodelslim/',
+        callChain: 'vllm-ascend(SRT NPU 语义) & MindIE-SD(Diffusion 参考) & msmodelslim(quant_model_description.json)',
+        code: `# 仓内 Ascend 参考子模块契约源 (AGENTS.md 约定):
+def verify_ascend_contracts():
+    # 1) msmodelslim/: 真实权重为 uint8 [out, in/2] + quant_model_description.json
+    # 2) vllm-ascend/: 对齐 LLM SRT MXFP8 / MXFP4 NPU API 契约 (torch.ops.npu.*)
+    # 3) MindIE-SD/: Diffusion multimodal_gen 双级 W4A4 与 SP/Cache 优化参考`
+      },
+      'n-vendor-gpu-apple': {
+        file: 'External Runtimes: NVIDIA CUDA / ModelOpt · Apple Metal / MLX',
+        callChain: 'SRT / multimodal_gen -> Platform/Backend Adapter -> Vendor SDK (CANN / CUDA-ModelOpt / MLX-Metal)',
+        code: `# 底层厂商运行时边界 (只经由 Hardware Backend / Platform 适配层调用):
+def dispatch_vendor_runtime(platform: str):
+    # Ascend NPU: torch.ops.npu.* / torch_npu (FRACTAL_NZ + E8M0 block=32)
+    # NVIDIA SM90/SM120: ModelOpt / Cutlass / FlashInfer / FA
+    # Apple M5: MLX / Metal AOT shaders (Unified Memory)`
       }
     };
 
@@ -1625,6 +1917,7 @@ curl http://localhost:30000/generate -d '{"text":"你好 SGLang","sampling_param
           {
             num: '1', phase: 'CLI 启动与拉起 Worker 进程', nodeId: 'n-cli-serve',
             file: 'python/sglang/cli/serve.py:99-108 · launch_server.py:17 · http_server.py:3270 · scheduler.py:1102-1117 · tp_worker.py:329-330',
+            callChain: '_run_llm() -> run_server() -> launch_server() -> Scheduler.init_tp_model_worker() -> TpModelWorker.__init__() -> _init_model_config() & _init_model_runner()',
             chips: ['server_args.quantization = "mxfp_w4a8"', 'tp_size = 4'],
             summary: '命令行入口 _run_llm() 解析 ServerArgs 后经 run_server() -> launch_server() 拉起 Scheduler 进程；Scheduler.init_tp_model_worker() 创建 TpModelWorker 并顺序执行 _init_model_config() 与 _init_model_runner()。',
             code: `# 1) python/sglang/cli/serve.py:99-108
@@ -1649,6 +1942,7 @@ class TpModelWorker(BaseTpWorker):
           {
             num: '2', phase: '配置校验 & 注册表实例化', nodeId: 'n-srt-quant',
             file: 'tp_worker.py:478-500 · model_config.py:1054,2370-2389 · model_runner.py:555,822,1483 · loader.py:1068-1075,203-206 · weight_utils.py:437-541',
+            callChain: 'TpModelWorker._init_model_config() -> ModelConfig._verify_quantization() -> (返回) -> _init_model_runner() -> ModelRunner.load_model() -> DefaultModelLoader.load_model() -> _get_quantization_config()',
             chips: ['QUANTIZATION_METHODS["mxfp_w4a8"]', 'Mxfp4W4A8Config()'],
             summary: 'TpModelWorker._init_model_config() 构造 ModelConfig 并校验 "mxfp_w4a8" 无冲突配置；返回 TpModelWorker.__init__() 后执行 _init_model_runner() -> ModelRunner.load_model() -> DefaultModelLoader.load_model() 查注册表实例化 Mxfp4W4A8Config()。',
             code: `# 1) 承接 Step 1 的 _init_model_config() (tp_worker.py:478-481 -> model_config.py:1054, 2370-2389)
@@ -1674,6 +1968,7 @@ class DefaultModelLoader(BaseModelLoader):
           {
             num: '3', phase: '构图逐层分发与回退', nodeId: 'n-srt-quant',
             file: 'loader.py:311-338 · linear.py:271,468,489 · fused_moe_triton/layer.py:548,608,624 · npu_mxfp4.py:76-129',
+            callChain: '_initialize_model() -> ColumnParallelLinear/FusedMoE.__init__() -> Mxfp4W4A8Config.get_quant_method() -> (返回层 __init__) -> create_weights() & create_moe_runner()',
             chips: ['qkv_proj -> NPUMXFP4W4A8LinearMethod', 'experts -> NPUW4A8MXFP4OnlineMoEMethod', 'visual.fc2 (K=4304) -> BF16'],
             summary: '_initialize_model() 构造模型时，各层 LinearBase / FusedMoE 在 __init__ 中回调 Mxfp4W4A8Config.get_quant_method()；拿回 QuantMethod 后立刻在同一 __init__ 中调用 create_weights() 与 create_moe_runner()。',
             code: `# 1) 承接 Step 2 的 _initialize_model() -> 各层 __init__ (linear.py:468, 271, 489 · fused_moe_triton/layer.py:548, 608, 624)
@@ -1702,6 +1997,7 @@ class Mxfp4W4A8Config(QuantizationConfig):
           {
             num: '4', phase: 'Meta 占位 → 返回外层 Loader 即时量化 → postprocess 校验', nodeId: 'n-srt-loader',
             file: 'linear_method_npu.py:400-433 · loader.py:1071-1145 · qwen3_moe.py:1215-1217 · online_weight_loader.py:54-129',
+            callChain: 'create_weights(meta) -> (返回 DefaultModelLoader.load_model) -> load_weights_and_postprocess() -> load_weights_only() -> _NPUOnlineWeightLoader._load() -> (返回) -> postprocess_weights() -> finish_post_load()',
             chips: ['meta 零显存占位', 'DefaultModelLoader 总控', 'CopyNumelCounter 计数即量化并释放 BF16'],
             summary: 'create_weights() 在 _initialize_model() 内挂载自定义 weight_loader 并用 meta 占位；构图完成返回 DefaultModelLoader.load_model() 后，由 load_weights_and_postprocess() 依次调 load_weights_only()（集齐即量化转 FRACTAL_NZ 并释放 BF16）与 postprocess_weights()（finish_post_load 校验）。',
             code: `# 1) 承接 Step 3 的 create_weights()，处于 _initialize_model() 构图期 (linear_method_npu.py:400-430)
@@ -1733,6 +2029,7 @@ class _NPUOnlineWeightLoader:
           {
             num: '5', phase: 'HTTP 入口 & 分词投递', nodeId: 'n-http-entrypoints',
             file: 'srt/entrypoints/http_server.py:953-985 · managers/tokenizer_manager.py:1099,1306,2171',
+            callChain: 'FastAPI /generate -> generate_request() -> serve_generate_request() -> TokenizerManager.generate_request() -> _tokenize_one_request() -> _send_one_request()',
             chips: ['POST /generate', 'AsyncIO 分词', 'ZMQ IPC -> Scheduler'],
             summary: '模型加载就绪后，curl 请求进入 FastAPI generate_request() -> serve_generate_request()，交给 TokenizerManager.generate_request() 经 _tokenize_one_request() 完成分词，再由 _send_one_request() 通过 ZMQ 发给 Scheduler 子进程。',
             code: `# 1) srt/entrypoints/http_server.py:953-985
@@ -1748,6 +2045,7 @@ class TokenizerManager:
           {
             num: '6', phase: 'Scheduler 调度 & 前缀复用', nodeId: 'n-scheduler',
             file: 'srt/managers/scheduler.py:2274,4442,5519 · mem_cache/radix_cache.py:369 · model_runner.py:1984',
+            callChain: 'Scheduler.event_loop_overlap() -> get_next_batch_to_run(RadixCache) -> run_batch() -> TpModelWorker -> ModelRunner.forward() -> _forward_raw()',
             chips: ['RadixCache.match_prefix()', 'event_loop_overlap', 'run_batch()'],
             summary: 'Scheduler 在独立进程 event_loop_overlap() 中接收请求，调 get_next_batch_to_run() 配合 RadixCache 匹配前缀缓存，再通过 run_batch() 将批输入下发给 TpModelWorker / ModelRunner.forward() 进入前向推理。',
             code: `# 1) srt/managers/scheduler.py:2274, 4442, 5519
@@ -1766,6 +2064,7 @@ class ModelRunner:
           {
             num: '7', phase: 'NPU W4A8 算子热路径', nodeId: 'n-npu-quant',
             file: 'linear.py:376-381 · linear_method_npu.py:476-517 · fused_moe_triton/layer.py:1707,1836 · online_moe_methods.py:135 · ascend.py:251-326',
+            callChain: 'model.forward() -> Linear.forward() -> NPUMXFP4W4A8LinearMethod.apply() | FusedMoE.forward() -> run_moe_core() -> AscendRunnerCore.run() -> GMM1+GMM2',
             chips: ['Linear: npu_quant_matmul(x2=fp4)', 'MoE GMM1: GroupedMatmulSwigluQuant', 'MoE GMM2: w4a8_mxfp_gmm'],
             summary: 'model.forward() 内：Linear.forward() 调 NPUMXFP4W4A8LinearMethod.apply() 做动态 A8 量化与 npu_quant_matmul；FusedMoE.forward() 经 run_moe_core() -> AscendRunnerCore.run() 运行融合 GMM1+SwiGLU+Requant 与 GMM2。',
             code: `# 1) Linear 前向: linear.py:376 -> linear_method_npu.py:476-517
@@ -1803,6 +2102,7 @@ sglang serve --model-path Qwen3.5-MoE-ModelSlim-W4A8 --tp 4
           {
             num: '1', phase: '无量化 Flag 启动', nodeId: 'n-cli-serve',
             file: 'python/sglang/cli/serve.py:99-108 · launch_server.py:17 · scheduler.py:1117 · tp_worker.py:329-330',
+            callChain: '_run_llm() -> run_server() -> Scheduler.init_tp_model_worker() -> TpModelWorker.__init__() -> _init_model_config() & _init_model_runner()',
             chips: ['server_args.quantization = None'],
             summary: 'CLI 未传 --quantization，经 _run_llm() -> run_server() -> Scheduler.init_tp_model_worker() 进入 TpModelWorker.__init__()，先执行 _init_model_config() 再执行 _init_model_runner()。',
             code: `# 1) python/sglang/cli/serve.py:99-108 -> launch_server.py:17 -> scheduler.py:1117
@@ -1819,6 +2119,7 @@ class TpModelWorker(BaseTpWorker):
           {
             num: '2', phase: '自动探测描述文件并构图', nodeId: 'n-srt-quant',
             file: 'model_config.py:1054,2129-2141,2376-2394 · loader.py:1068-1075',
+            callChain: '_init_model_config() -> ModelConfig._verify_quantization() -> _find_quant_modelslim_config() -> (返回) -> _init_model_runner() -> DefaultModelLoader.load_model()',
             chips: ['quant_model_description.json', '注入 quant_method = "modelslim"'],
             summary: '_verify_quantization() 调 _find_quant_modelslim_config() 探测 quant_model_description.json 并注入 quant_method="modelslim"；随后 DefaultModelLoader.load_model() 实例化 ModelSlimConfig 并传入 _initialize_model()。',
             code: `# 1) 承接 Step 1 的 _init_model_config() (srt/configs/model_config.py:1054, 2129-2141, 2376-2394)
@@ -1837,6 +2138,7 @@ class DefaultModelLoader(BaseModelLoader):
           {
             num: '3', phase: '逐层绑定异构 Scheme', nodeId: 'n-srt-quant',
             file: 'linear.py:271,489 · fused_moe_triton/layer.py:548,608,624 · modelslim/modelslim.py:771-791',
+            callChain: '_initialize_model() -> LinearBase/FusedMoE.__init__() -> ModelSlimConfig.get_quant_method() -> (返回层 __init__) -> create_weights() & create_moe_runner()',
             chips: ['qkv_proj -> ModelSlimMXFP8Scheme', 'experts -> ModelSlimW4A8MXFP4MoE', 'FLOAT -> Unquantized'],
             summary: '_initialize_model() 构图期，LinearBase / FusedMoE 回调 ModelSlimConfig.get_quant_method() 逐层挂载 Scheme 并返回委托方法，随后立即调用 create_weights() 与 create_moe_runner()。',
             code: `# 1) 承接 Step 2 的 _initialize_model() -> 各层 __init__ (linear.py:271, 489 · fused_moe_triton/layer.py:548, 608, 624)
@@ -1859,6 +2161,7 @@ class ModelSlimConfig(QuantizationConfig):
           {
             num: '4', phase: 'Packed 加载 & 返回 Loader 后处理', nodeId: 'n-srt-loader',
             file: 'modelslim.py:1048-1075,1107-1109 · loader.py:1077-1145 · hardware_backend/npu/quantization/moe_utils.py:56-85',
+            callChain: 'ModelSlimMethod.create_weights() -> (返回 DefaultModelLoader) -> load_weights_and_postprocess() -> load_weights_only() -> postprocess_weights() -> prepare_w4a8_mxfp_weight()',
             chips: ['磁盘 uint8 [out, in/2] 直接加载', '禁止二次 pack', 'prepare_w4a8_mxfp_weight()'],
             summary: 'create_weights() 委托 scheme 按磁盘 packed 格式创建参数；构图返回 DefaultModelLoader.load_model() 后，由 load_weights_and_postprocess() 先写入 uint8 packed 权重再经 prepare_w4a8_mxfp_weight() 转 FRACTAL_NZ。',
             code: `# 1) 承接 Step 3 的 create_weights() (modelslim.py:1051-1075)
@@ -1883,6 +2186,7 @@ class ModelSlimFusedMoEMethod(FusedMoEMethodBase):
           {
             num: '5', phase: '共享 NPU 算子前向', nodeId: 'n-npu-quant',
             file: 'model_runner.py:1984 · linear.py:379 · modelslim.py:1077-1093,1155-1174 · ascend.py:251-326',
+            callChain: 'ModelRunner.forward() -> Linear/FusedMoE.forward() -> ModelSlimMethod.apply() -> scheme.apply_weights() / AscendRunnerCore.run()',
             chips: ['scheme.apply_weights()', '复用 NPUW4A8MXFP4MoEMethod'],
             summary: 'ModelRunner.forward() 驱动 model.forward()：Linear 经 ModelSlimLinearMethod.apply() 调 layer.scheme.apply_weights()；MoE 经 FusedMoE.run_moe_core() -> ModelSlimFusedMoEMethod.apply() 进入与在线 W4A8 共用的 AscendRunnerCore.run()。',
             code: `# 1) ModelRunner.forward() -> Linear.forward() -> ModelSlimLinearMethod.apply() (modelslim.py:1077-1093)
@@ -1918,6 +2222,7 @@ sglang generate \\
           {
             num: '1', phase: 'CLI 检测 Diffusion 并路由', nodeId: 'n-cli-serve',
             file: 'python/sglang/cli/generate.py:12-46',
+            callChain: 'sglang.cli.generate() -> get_is_diffusion_model() -> multimodal_gen.runtime.entrypoints.cli.generate.generate_cmd()',
             chips: ['get_is_diffusion_model() == True', '进入 multimodal_gen CLI'],
             summary: '顶层 sglang.cli.generate() 检测到模型为 Diffusion 管线，路由至 multimodal_gen/runtime/entrypoints/cli/generate.py:generate_cmd()。',
             code: `# python/sglang/cli/generate.py:12-45
@@ -1930,6 +2235,7 @@ def generate(args, extra_argv):
           {
             num: '2', phase: '创建 DiffGenerator 并触发组件加载与生成', nodeId: 'n-diff-pipeline',
             file: 'multimodal_gen/runtime/entrypoints/cli/generate.py:214-218',
+            callChain: 'generate_cmd() -> DiffGenerator.from_pretrained() -> (返回 generator) -> generator.generate()',
             chips: ['server_args.quantization = "mxfp4_npu"', 'DiffGenerator.from_pretrained()'],
             summary: 'generate_cmd() 内先调 DiffGenerator.from_pretrained() 加载 DiT/TextEncoder/VAE（触发 Step 3-4），拿到 generator 后调 generator.generate() 执行管线前向（Step 5-6）。',
             code: `# 承接 Step 1 的 generate_cmd() (multimodal_gen/runtime/entrypoints/cli/generate.py:214-218)
@@ -1942,6 +2248,7 @@ def generate_cmd(args, unknown_args):
           {
             num: '3', phase: 'TransformerLoader 解析量化并构建 DiT', nodeId: 'n-diff-loader',
             file: 'transformer_loader.py:355-437,583 · component_loader.py:740-755 · fsdp_load.py:261,326 · mxfp4_npu.py:67-72',
+            callChain: 'DiffGenerator.from_pretrained() -> TransformerLoader.load() -> load_state_dict_model() -> maybe_load_fsdp_model() -> initialize_model() -> NPUMXFP4Config.get_quant_method()',
             chips: ['"mxfp4_npu" -> NPUMXFP4Config', 'supports_fsdp 校验'],
             summary: 'TransformerLoader.load() 解析 NPUMXFP4Config 并校验 FSDP 后，经 load_state_dict_model() -> maybe_load_fsdp_model() 在 initialize_model() 构图 DiT，使每个 LinearBase 回调 NPUMXFP4Config.get_quant_method()。',
             code: `# 1) 承接 Step 2 的 DiffGenerator.from_pretrained() (transformer_loader.py:355, 433-437, 583 -> component_loader.py:755)
@@ -1962,6 +2269,7 @@ class NPUMXFP4Config(QuantizationConfig):
           {
             num: '4', phase: '加载 BF16 权重 → 返回 maybe_load_fsdp_model 双级量化', nodeId: 'n-diff-quant',
             file: 'fsdp_load.py:326,398-496 · multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:86-151',
+            callChain: 'create_weights(BF16) -> (返回 maybe_load_fsdp_model) -> load state dict -> process_model_weights_after_loading() -> process_weights_after_loading()',
             chips: ['npu_dynamic_dual_level_mx_quant()', 'FRACTAL_NZ (format=29)', 'L0/L1 双级 scale'],
             summary: 'create_weights() 分配 BF16/FP16 参数后，控制权返回 maybe_load_fsdp_model() 加载 safetensors 权重；加载完第 493 行调 process_model_weights_after_loading() 逐层做双级 MXFP4 量化、转 FRACTAL_NZ 与 L0 转置。',
             code: `# 1) 承接 Step 3 initialize_model() 构图期 (mxfp4_npu.py:86-115)
@@ -1987,6 +2295,7 @@ def maybe_load_fsdp_model(...):
           {
             num: '5', phase: 'ComposedPipeline Stage 编排', nodeId: 'n-diff-pipeline',
             file: 'generate.py:218 · multimodal_gen/runtime/pipelines_core/composed_pipeline_base.py:1190-1225 · stages/denoising.py:2035',
+            callChain: 'generator.generate() -> ComposedPipelineBase.forward() -> executor.execute_with_profiling() -> DenoisingStage.forward() -> DiT Linear.forward()',
             chips: ['TextEncoding -> LatentPrep -> DenoisingStage -> Decoding'],
             summary: 'Step 2 的 generator.generate() 驱动 ComposedPipelineBase.forward() 依次执行 TextEncoding、LatentPrep 与多步 DenoisingStage.forward()，后者每步调用 DiT Linear 前向（Step 6）。',
             code: `# 承接 Step 2 generate_cmd() 第 218 行 generator.generate() (composed_pipeline_base.py:1190-1225)
@@ -1999,6 +2308,7 @@ class ComposedPipelineBase:
           {
             num: '6', phase: '去噪步内双级 Matmul 执行', nodeId: 'n-diff-quant',
             file: 'multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:153-192',
+            callChain: 'DenoisingStage -> DiT Linear.forward() -> NPUMXFP4DiffusionLinearMethod.apply() -> npu_dynamic_dual_level_mx_quant() -> npu_dual_level_quant_matmul()',
             chips: ['A4 动态双级量化', 'npu_dual_level_quant_matmul', '权重不转置'],
             summary: '每个去噪步 DiT Linear.forward() 调进 NPUMXFP4DiffusionLinearMethod.apply()，先对激活做动态双级 MXFP4 量化，再调用 npu_dual_level_quant_matmul 并还原输出形状。',
             code: `# 承接 Step 5 DenoisingStage.forward() -> DiT Linear.forward() (mxfp4_npu.py:153-192)
@@ -2068,7 +2378,8 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
       statusFilter: 'all',
       walkthroughId: 'wt-serve-online',
       walkthroughStep: 'all',
-      activeWalkthroughStep: null,
+      scenario: 'all',
+      stepIndex: 0,
       hoverCodeEnabled: true,
       treeExpanded: new Set(['sglang/<worktree>/', 'python/sglang/', 'srt/', 'multimodal_gen/', 'kernels/', 'sgl-kernel-npu/<worktree>/']),
       zoom: 0.78,
@@ -2130,7 +2441,7 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
       zoomResetBtn.textContent = `${Math.round(state.zoom * 100)}%`;
     }
 
-    function renderPlaneCard(plane) {
+    function renderPlaneCard(plane, scInfo) {
       const isPlaneCollapsed = state.collapsedPlanes.has(plane.id);
       const subCardsHtml = plane.subsystems.map(sub => {
         const isSubCollapsed = state.collapsedSubsystems.has(sub.id);
@@ -2140,21 +2451,26 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         const nodesHtml = sub.nodes.map(node => {
           const { filtered, match } = isNodeActiveByFilter(node);
           const isSelected = state.selectedNodeId === node.id;
+          const stepNums = scInfo?.nodeSteps.get(node.id);
+          const inScenario = !scInfo?.sc || Boolean(stepNums);
+          const isStepActive = Boolean(scInfo?.activeStep && scInfo.activeStep.nodeId === node.id);
+          const isDimmed = (filtered && !match) || (scInfo?.sc && !isSelected && (!inScenario || (scInfo.activeStep && !isStepActive)));
           const showL4 = state.depth >= 4 || state.expandedL4Nodes.has(node.id);
           const cls = [
             'node-card',
             node.spanFull ? 'is-span-full' : '',
             isSelected ? 'is-selected' : '',
-            filtered && !match ? 'is-dimmed' : '',
+            isStepActive ? 'is-step-active' : '',
+            isDimmed ? 'is-dimmed' : '',
             filtered && match ? 'is-highlighted' : ''
           ].filter(Boolean).join(' ');
 
           const tagsHtml = (node.tags || []).map(t => `<span class="${pillClass(t)}">${escapeHtml(t)}</span>`).join('');
-          const codeView = resolveNodeCodeView(node.id);
-          const l4CodeHtml = codeView ? `
+          const viewData = resolveNodeViewData(node.id);
+          const l4CodeHtml = viewData ? `
             <div class="code-snippet-box" style="margin-top: 4px;">
-              <div class="code-snippet-head"><span>${escapeHtml(codeView.file.split(' · ')[0])}</span></div>
-              <pre class="code-snippet-pre">${highlightCode(codeView.code.split('\n').slice(0, 4).join('\n'))}</pre>
+              <div class="code-snippet-head"><span>${escapeHtml(viewData.file.split(' · ')[0])}</span></div>
+              <pre class="code-snippet-pre">${highlightCode(viewData.code.split('\n').slice(0, 4).join('\n'))}</pre>
             </div>
           ` : '';
           const l4Html = showL4 ? `
@@ -2167,6 +2483,7 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
 
           return `
             <div class="${cls}" data-node-card="${node.id}" id="dom-node-${node.id}">
+              ${stepNums && stepNums.length ? `<span class="step-badge-overlay">Step ${escapeHtml(stepNums.join(','))}</span>` : ''}
               <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;">
                 <button type="button" style="text-align: left; font-weight: 700; font-size: 12px; color: var(--foreground); background: transparent; border: 0; padding: 0;" data-select-node="${node.id}">
                   ${escapeHtml(node.title)}
@@ -2215,6 +2532,16 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
     }
 
     function renderCanvas() {
+      const sc = getActiveScenarioObj();
+      const nodeSteps = new Map();
+      if (sc) {
+        sc.steps.forEach(s => {
+          if (!nodeSteps.has(s.nodeId)) nodeSteps.set(s.nodeId, []);
+          nodeSteps.get(s.nodeId).push(String(s.num));
+        });
+      }
+      const scInfo = { sc, nodeSteps, activeStep: getActiveStepObj() };
+
       const p1 = ARCH_PLANES.find(p => p.id === 'plane-1');
       const p2 = ARCH_PLANES.find(p => p.id === 'plane-2');
       const p3 = ARCH_PLANES.find(p => p.id === 'plane-3');
@@ -2223,14 +2550,14 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
       const p6 = ARCH_PLANES.find(p => p.id === 'plane-6');
 
       planesRoot.innerHTML = `
-        ${renderPlaneCard(p1)}
+        ${renderPlaneCard(p1, scInfo)}
         <div class="twin-pillars">
-          ${renderPlaneCard(p2)}
-          ${renderPlaneCard(p3)}
+          ${renderPlaneCard(p2, scInfo)}
+          ${renderPlaneCard(p3, scInfo)}
         </div>
-        ${renderPlaneCard(p4)}
-        ${renderPlaneCard(p5)}
-        ${renderPlaneCard(p6)}
+        ${renderPlaneCard(p4, scInfo)}
+        ${renderPlaneCard(p5, scInfo)}
+        ${renderPlaneCard(p6, scInfo)}
       `;
 
       updateSearchCount();
@@ -2400,6 +2727,8 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         activeFocus = getElementHoverEdgeSet({ kind: 'node', id: state.selectedNodeId });
       }
       const selectedEdgeInfo = state.selectedNodeId ? getElementHoverEdgeSet({ kind: 'node', id: state.selectedNodeId }) : null;
+      const activeScenarioObj = getActiveScenarioObj();
+      const scenarioNodeSet = activeScenarioObj ? new Set(activeScenarioObj.steps.map(s => s.nodeId)) : null;
 
       const pathsHtml = [];
       const pendingLabels = [];
@@ -2505,18 +2834,21 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
 
         const chosen = candidates.find(c => !pierces(c.pts)) || candidates[0];
 
+        const isScenarioEdge = Boolean(scenarioNodeSet && scenarioNodeSet.has(edge.from) && scenarioNodeSet.has(edge.to));
         let cls = 'edge-path';
         const isIncoming = Boolean(activeFocus && toEl.id === activeFocus.domId && fromEl.id !== activeFocus.domId);
         if (activeFocus) {
           cls += isActive ? ' is-active' : ' is-muted';
           if (isActive && isIncoming) cls += ' is-incoming';
+        } else if (scenarioNodeSet) {
+          cls += isScenarioEdge ? ' is-active edge-flow-active' : ' is-muted';
         } else if (selectedEdgeInfo && selectedEdgeInfo.set.has(idx)) {
           cls += ' is-selected-rel';
         }
 
         pathsHtml.push(`<path d="${chosen.d}" class="${cls}" stroke="${edgeColor(edge.kind)}" marker-end="url(#arrow-${edge.kind})"></path>`);
 
-        if (isActive) {
+        if (isActive || (!activeFocus && isScenarioEdge)) {
           const displayLabel = `${isIncoming ? '← ' : '→ '}${edge.label}`;
           const approxW = Math.max(70, displayLabel.length * 8.5 + 16);
           const pts = chosen.pts;
@@ -2574,11 +2906,12 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
       const contentW = canvasContent.offsetWidth;
       const contentH = canvasContent.offsetHeight;
       if (!vpW || !vpH || !contentW || !contentH) return;
+      const toolbarH = document.querySelector('.floating-toolbar')?.offsetHeight || 48;
       const scaleX = (vpW - 36) / contentW;
-      const scaleY = (vpH - 96) / contentH;
+      const scaleY = (vpH - toolbarH - 64) / contentH;
       state.zoom = Math.max(0.35, Math.min(1.15, Math.min(scaleX, scaleY)));
       state.panX = Math.max(16, (vpW - contentW * state.zoom) / 2);
-      state.panY = 58;
+      state.panY = Math.max(64, toolbarH + 16);
       updateStageTransform();
       requestAnimationFrame(() => renderEdges());
     }
@@ -2674,6 +3007,7 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
                   </div>
                 </div>
                 <p style="margin: 0; font-size: 12px; line-height: 1.55; color: var(--foreground);">${escapeHtml(step.summary)}</p>
+                ${step.callChain ? `<div class="call-chain-strip">调用链: ${escapeHtml(step.callChain)}</div>` : ''}
                 <div style="display: flex; flex-wrap: wrap; gap: 4px;">
                   ${(step.chips || []).map(c => `<code class="code-chip">${escapeHtml(c)}</code>`).join('')}
                 </div>
@@ -2826,61 +3160,144 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
       `;
     }
 
-    function getActiveWalkthroughStepObj() {
-      const ref = state.activeWalkthroughStep;
-      if (!ref) return null;
-      const wt = CLI_WALKTHROUGHS.find(w => w.id === ref.wtId);
-      if (!wt) return null;
-      return wt.steps.find(s => String(s.num) === String(ref.stepNum)) || null;
+    function getActiveScenarioObj() {
+      return state.scenario === 'all'
+        ? null
+        : (CLI_WALKTHROUGHS.find(w => w.id === state.scenario) || null);
     }
 
-    function setActiveWtStepFromRef(refStr) {
-      if (!refStr) return;
-      const parts = String(refStr).split(':');
-      const wtId = parts[0];
-      const stepNum = parts.slice(1).join(':');
-      const wt = CLI_WALKTHROUGHS.find(w => w.id === wtId);
-      const step = wt?.steps.find(s => String(s.num) === String(stepNum));
-      state.activeWalkthroughStep = step ? { wtId: wt.id, stepNum: String(step.num), nodeId: step.nodeId } : null;
+    function getActiveStepObj() {
+      const sc = getActiveScenarioObj();
+      if (!sc || state.stepIndex <= 0) return null;
+      return sc.steps[state.stepIndex - 1] || null;
     }
 
-    function resolveNodeCodeView(nodeId) {
-      const activeWtStep = getActiveWalkthroughStepObj();
-      if (activeWtStep && activeWtStep.nodeId === nodeId) {
+    function renderLiveBanner() {
+      const banner = document.getElementById('live-cmd-banner');
+      if (!banner) return;
+      const sc = getActiveScenarioObj();
+      if (!sc) {
+        banner.hidden = true;
+        return;
+      }
+      banner.hidden = false;
+      document.getElementById('live-cmd-title').textContent = sc.title;
+      document.getElementById('live-cmd-code').textContent = sc.cmd.split('\n').filter(l => l.trim() && !l.trim().startsWith('#')).join(' | ');
+      const stepper = document.getElementById('live-stepper');
+      const stepBtns = sc.steps.map(s => {
+        const active = state.stepIndex === Number(s.num);
+        return `<button type="button" class="pill toolbar-btn" data-step-num="${escapeHtml(s.num)}" aria-pressed="${active}">Step ${escapeHtml(s.num)}</button>`;
+      }).join('');
+      stepper.innerHTML = `
+        <button type="button" class="btn-card" data-step-nav="prev">← 上一步</button>
+        <button type="button" class="pill toolbar-btn" data-step-num="0" aria-pressed="${state.stepIndex === 0}">全路径</button>
+        ${stepBtns}
+        <button type="button" class="btn-card" data-step-nav="next">下一步 →</button>
+      `;
+    }
+
+    function setScenario(scId, stepNum) {
+      hideHoverCodePopover();
+      state.scenario = scId;
+      state.stepIndex = scId === 'all' ? 0 : (typeof stepNum === 'number' ? stepNum : 1);
+      if (scId !== 'all') {
+        state.walkthroughId = scId;
+        state.walkthroughStep = state.stepIndex > 0 ? String(state.stepIndex) : 'all';
+      }
+      document.querySelectorAll('[data-scenario]').forEach(b => {
+        b.setAttribute('aria-pressed', String(b.dataset.scenario === scId));
+      });
+      const sc = getActiveScenarioObj();
+      if (sc) {
+        sc.steps.forEach(s => {
+          const n = nodeMap.get(s.nodeId);
+          if (n) {
+            state.collapsedPlanes.delete(n.planeId);
+            state.collapsedSubsystems.delete(n.subId);
+          }
+        });
+        const step = getActiveStepObj();
+        if (step) state.selectedNodeId = step.nodeId;
+      }
+      renderLiveBanner();
+      renderCanvas();
+      renderInspector();
+      if (state.view === 'walkthrough') renderWalkthroughView();
+    }
+
+    function setStep(num) {
+      const sc = getActiveScenarioObj();
+      if (!sc) return;
+      hideHoverCodePopover();
+      state.stepIndex = num;
+      state.walkthroughStep = num > 0 ? String(num) : 'all';
+      const step = getActiveStepObj();
+      if (step) {
+        state.selectedNodeId = step.nodeId;
+        const n = nodeMap.get(step.nodeId);
+        if (n) {
+          state.collapsedPlanes.delete(n.planeId);
+          state.collapsedSubsystems.delete(n.subId);
+        }
+      }
+      renderLiveBanner();
+      renderCanvas();
+      renderInspector();
+      if (state.view === 'walkthrough') renderWalkthroughView();
+      if (step && state.view === 'canvas') {
+        focusCanvasOnNode(step.nodeId);
+      }
+    }
+
+    function resolveNodeViewData(nodeId) {
+      const node = nodeMap.get(nodeId);
+      if (!node) return null;
+      const sc = getActiveScenarioObj();
+      const activeStep = getActiveStepObj();
+      let step = null;
+      if (activeStep && activeStep.nodeId === nodeId) {
+        step = activeStep;
+      } else if (sc) {
+        step = sc.steps.find(s => s.nodeId === nodeId) || null;
+      }
+      if (step) {
         return {
-          badge: `Step ${activeWtStep.num} · ${activeWtStep.phase}`,
-          file: activeWtStep.file,
-          summary: activeWtStep.summary,
-          chips: activeWtStep.chips || [],
-          code: activeWtStep.code,
+          node,
+          step,
+          badgeText: `Step ${step.num} · ${step.phase}`,
+          callChain: step.callChain || '',
+          file: step.file,
+          summary: step.summary,
+          chips: step.chips || [],
+          code: step.code,
           isWalkthrough: true
         };
       }
       const snippetObj = NODE_CODE_SNIPPETS[nodeId];
-      if (snippetObj) {
-        return {
-          badge: '核心源码片段',
-          file: snippetObj.file,
-          summary: '',
-          chips: [],
-          code: snippetObj.code,
-          isWalkthrough: false
-        };
-      }
-      return null;
+      return {
+        node,
+        step: null,
+        badgeText: '模块架构视角',
+        callChain: snippetObj?.callChain || '',
+        file: snippetObj?.file || node.path,
+        summary: node.details,
+        chips: node.tags || [],
+        code: snippetObj?.code || '',
+        isWalkthrough: false
+      };
     }
 
     function renderInspector() {
       const body = document.getElementById('inspector-body');
-      const node = nodeMap.get(state.selectedNodeId);
-      if (!node) {
+      const data = resolveNodeViewData(state.selectedNodeId);
+      if (!data) {
         body.innerHTML = `<p class="t-sub">点击任意架构节点、生命周期步骤或代码树目录，即可在此查看深度代码剖析。</p>`;
         return;
       }
 
+      const { node, step, badgeText, callChain, file, summary, chips, code } = data;
       const upstream = ARCH_EDGES.filter(e => e.to === node.id);
       const downstream = ARCH_EDGES.filter(e => e.from === node.id);
-      const codeView = resolveNodeCodeView(node.id);
 
       body.innerHTML = `
         <div style="display: flex; flex-direction: column; gap: 8px;">
@@ -2894,27 +3311,32 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
           </div>
         </div>
 
+        ${step ? `
+          <div class="section-card" style="padding: 12px; border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--card));">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <span class="pill pill-rfc">${escapeHtml(badgeText)}</span>
+              <div style="display: flex; gap: 4px;">
+                <button type="button" class="btn-card" data-step-nav="prev">←</button>
+                <button type="button" class="btn-card" data-step-nav="next">→</button>
+              </div>
+            </div>
+            ${callChain ? `<div class="call-chain-strip">调用链: ${escapeHtml(callChain)}</div>` : ''}
+            ${chips.length ? `<div style="display: flex; flex-wrap: wrap; gap: 4px;">${chips.map(c => `<code class="code-chip">${escapeHtml(c)}</code>`).join('')}</div>` : ''}
+          </div>
+        ` : (callChain ? `<div class="call-chain-strip">调用链: ${escapeHtml(callChain)}</div>` : '')}
+
         <div class="section-card" style="padding: 12px;">
           <div style="font-size: 12px; font-weight: 700;">职责与机制剖析</div>
-          <p style="margin: 0; font-size: 12px; line-height: 1.55;">${escapeHtml(node.details)}</p>
+          <p style="margin: 0; font-size: 12px; line-height: 1.55;">${escapeHtml(summary)}</p>
         </div>
 
-        ${codeView ? `
-          ${codeView.isWalkthrough ? `
-            <div class="section-card" style="padding: 12px; border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--card));">
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                <span class="pill pill-rfc">${escapeHtml(codeView.badge)}</span>
-              </div>
-              ${codeView.summary ? `<p style="margin: 0; font-size: 12px; line-height: 1.5;">${escapeHtml(codeView.summary)}</p>` : ''}
-              ${codeView.chips.length ? `<div style="display: flex; flex-wrap: wrap; gap: 4px;">${codeView.chips.map(c => `<code class="code-chip">${escapeHtml(c)}</code>`).join('')}</div>` : ''}
-            </div>
-          ` : ''}
+        ${code ? `
           <div class="code-snippet-box">
             <div class="code-snippet-head">
-              <span>${escapeHtml(codeView.badge)}</span>
-              <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(codeView.file)}</span>
+              <span>${escapeHtml(badgeText)}</span>
+              <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(file)}</span>
             </div>
-            <pre class="code-snippet-pre">${highlightCode(codeView.code)}</pre>
+            <pre class="code-snippet-pre">${highlightCode(code)}</pre>
           </div>
         ` : ''}
 
@@ -3024,19 +3446,24 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
 
     function selectNode(nodeId) {
       if (!nodeMap.has(nodeId)) return;
-      if (state.activeWalkthroughStep && state.activeWalkthroughStep.nodeId !== nodeId) {
-        state.activeWalkthroughStep = null;
-      }
       state.selectedNodeId = nodeId;
+      const sc = getActiveScenarioObj();
+      if (sc) {
+        const activeStep = getActiveStepObj();
+        if (!activeStep || activeStep.nodeId !== nodeId) {
+          const matched = sc.steps.find(s => s.nodeId === nodeId);
+          state.stepIndex = matched ? Number(matched.num) : 0;
+          state.walkthroughStep = matched ? String(matched.num) : 'all';
+          renderLiveBanner();
+          if (state.view === 'walkthrough') renderWalkthroughView();
+        }
+      }
       if (!state.asideOpen) toggleAside(true);
       applyScopedTransition(document.getElementById('detail-inspector'), () => {
         renderInspector();
       });
       if (state.view === 'canvas') {
-        document.querySelectorAll('.node-card').forEach(card => {
-          card.classList.toggle('is-selected', card.dataset.nodeCard === nodeId);
-        });
-        renderEdges();
+        renderCanvas();
       }
     }
 
@@ -3076,6 +3503,24 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         return;
       }
 
+      if (target.dataset.scenario) {
+        setScenario(target.dataset.scenario);
+        return;
+      }
+      if (target.dataset.stepNum !== undefined) {
+        setStep(Number(target.dataset.stepNum));
+        return;
+      }
+      if (target.dataset.stepNav) {
+        const sc = getActiveScenarioObj();
+        if (!sc) return;
+        const total = sc.steps.length;
+        const next = target.dataset.stepNav === 'next'
+          ? (state.stepIndex >= total ? 0 : state.stepIndex + 1)
+          : (state.stepIndex <= 0 ? total : state.stepIndex - 1);
+        setStep(next);
+        return;
+      }
       if (target.dataset.lens) {
         state.lens = target.dataset.lens;
         document.querySelectorAll('[data-lens]').forEach(b => b.setAttribute('aria-pressed', String(b === target)));
@@ -3114,12 +3559,20 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         return;
       }
       if (target.dataset.locateNode) {
-        if (target.dataset.wtRef) setActiveWtStepFromRef(target.dataset.wtRef);
+        if (target.dataset.wtRef) {
+          const [wtId, stepNum] = String(target.dataset.wtRef).split(':');
+          setScenario(wtId, Number(stepNum));
+        }
         focusCanvasOnNode(target.dataset.locateNode);
         return;
       }
       if (target.dataset.selectNode) {
-        if (target.dataset.wtRef) setActiveWtStepFromRef(target.dataset.wtRef);
+        if (target.dataset.wtRef) {
+          const [wtId, stepNum] = String(target.dataset.wtRef).split(':');
+          setScenario(wtId, Number(stepNum));
+          if (!state.asideOpen) toggleAside(true);
+          return;
+        }
         selectNode(target.dataset.selectNode);
         return;
       }
@@ -3149,24 +3602,12 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         return;
       }
       if (target.dataset.wtId) {
-        state.walkthroughId = target.dataset.wtId;
-        state.walkthroughStep = 'all';
-        state.activeWalkthroughStep = null;
-        renderWalkthroughView();
-        const wt = CLI_WALKTHROUGHS.find(w => w.id === state.walkthroughId);
-        if (wt && wt.steps[0]) selectNode(wt.steps[0].nodeId);
+        setScenario(target.dataset.wtId, 0);
         return;
       }
       if (target.dataset.wtStep) {
-        state.walkthroughStep = target.dataset.wtStep;
-        const wt = CLI_WALKTHROUGHS.find(w => w.id === state.walkthroughId);
-        const step = state.walkthroughStep !== 'all'
-          ? wt?.steps.find(s => String(s.num) === String(state.walkthroughStep))
-          : null;
-        state.activeWalkthroughStep = step ? { wtId: wt.id, stepNum: String(step.num), nodeId: step.nodeId } : null;
-        renderWalkthroughView();
-        if (step) selectNode(step.nodeId);
-        else renderInspector();
+        const sNum = target.dataset.wtStep === 'all' ? 0 : Number(target.dataset.wtStep);
+        setScenario(state.walkthroughId, sNum);
         return;
       }
       if (target.dataset.wtNav) {
@@ -3176,14 +3617,8 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         const nextIdx = target.dataset.wtNav === 'prev'
           ? (idx <= 0 ? order.length - 1 : idx - 1)
           : (idx + 1) % order.length;
-        state.walkthroughStep = order[nextIdx];
-        const step = state.walkthroughStep !== 'all'
-          ? wt.steps.find(s => String(s.num) === String(state.walkthroughStep))
-          : null;
-        state.activeWalkthroughStep = step ? { wtId: wt.id, stepNum: String(step.num), nodeId: step.nodeId } : null;
-        renderWalkthroughView();
-        if (step) selectNode(step.nodeId);
-        else renderInspector();
+        const nextVal = order[nextIdx];
+        setScenario(wt.id, nextVal === 'all' ? 0 : Number(nextVal));
         return;
       }
     });
@@ -3197,25 +3632,27 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
 
     function showHoverCodePopover(nodeId, anchorEl) {
       if (!state.hoverCodeEnabled || !hoverCodeEl) return;
-      const codeView = resolveNodeCodeView(nodeId);
-      const node = nodeMap.get(nodeId);
-      if (!codeView || !node || !anchorEl) {
+      const data = resolveNodeViewData(nodeId);
+      if (!data || !data.code || !anchorEl) {
         hideHoverCodePopover();
         return;
       }
+      const { node, step, badgeText, callChain, file, summary, chips, code } = data;
       hoverCodeEl.innerHTML = `
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
           <strong style="font-size:12px;">${escapeHtml(node.title)}</strong>
-          <span class="pill pill-rfc">${escapeHtml(codeView.badge)}</span>
+          <span class="pill ${step ? 'pill-rfc' : 'pill-merged'}">${escapeHtml(badgeText)}</span>
         </div>
-        ${codeView.isWalkthrough && codeView.summary ? `<p style="margin:0; font-size:12px; color:var(--muted-foreground);">${escapeHtml(codeView.summary)}</p>` : ''}
-        <div style="font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--link); word-break:break-all;">${escapeHtml(codeView.file)}</div>
+        ${callChain ? `<div class="call-chain-strip">调用链: ${escapeHtml(callChain)}</div>` : ''}
+        <div style="font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--link); word-break:break-all;">${escapeHtml(file)}</div>
+        <p style="margin:0; font-size:12px; color:var(--muted-foreground);">${escapeHtml(summary)}</p>
+        ${chips.length ? `<div style="display:flex; flex-wrap:wrap; gap:4px;">${chips.map(c => `<code class="code-chip">${escapeHtml(c)}</code>`).join('')}</div>` : ''}
         <div class="code-snippet-box">
           <div class="code-snippet-head">
-            <span>${escapeHtml(codeView.badge)}</span>
-            <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(codeView.file)}</span>
+            <span>${escapeHtml(badgeText)}</span>
+            <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(file)}</span>
           </div>
-          <pre class="code-snippet-pre">${highlightCode(codeView.code)}</pre>
+          <pre class="code-snippet-pre">${highlightCode(code)}</pre>
         </div>
       `;
       hoverCodeEl.hidden = false;
@@ -3223,7 +3660,7 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
       const rect = anchorEl.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const popW = Math.min(500, vw - 24);
+      const popW = Math.min(600, vw - 24);
       const popRect = hoverCodeEl.getBoundingClientRect();
       const popH = popRect.height || 240;
 
@@ -3440,6 +3877,7 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         .replace(/'/g, '&#39;');
     }
 
+    renderLiveBanner();
     renderCanvas();
     renderInspector();
     requestAnimationFrame(() => fitCanvasToViewport());
