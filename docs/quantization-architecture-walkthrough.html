@@ -288,8 +288,6 @@
       overflow-x: auto;
       max-width: 100%;
       white-space: nowrap;
-      scrollbar-width: thin;
-      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     }
 
     /* Main Workspace */
@@ -299,8 +297,6 @@
     .scroll-panel {
       flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
       scrollbar-gutter: stable;
-      scrollbar-width: thin;
-      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
       padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;
     }
     .scroll-panel > * { flex-shrink: 0; }
@@ -439,12 +435,11 @@
     /* Right Inspector Drawer */
     .detail-aside {
       position: relative;
-      width: 480px; max-width: 68vw; flex-shrink: 0;
+      width: min(640px, 50vw); max-width: 72vw; flex-shrink: 0;
       background: var(--card); border-left: 1px solid var(--border);
       display: flex; flex-direction: column; min-height: 0;
       transition: width 0.18s ease;
     }
-    .detail-aside.is-wide { width: min(680px, 60vw); }
     .detail-aside.is-resizing { transition: none; }
     .detail-aside.is-collapsed { width: 0 !important; border-left: 0; overflow: hidden; }
     .aside-resizer {
@@ -468,39 +463,38 @@
     }
     .code-snippet-pre {
       margin: 0; padding: 10px; overflow: auto;
-      scrollbar-width: thin;
-      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+      white-space: pre;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 12px; line-height: 1.5; tab-size: 4; color: var(--code-foreground);
     }
-    .code-snippet-pre.is-wrapped,
-    .node-hover-code-popover .code-snippet-pre {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      word-break: break-word;
+    .scroll-panel::-webkit-scrollbar,
+    .code-snippet-pre::-webkit-scrollbar,
+    .live-cmd-code::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
     }
-    @supports not (scrollbar-color: auto) {
+    .scroll-panel::-webkit-scrollbar-track,
+    .code-snippet-pre::-webkit-scrollbar-track,
+    .live-cmd-code::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+    .scroll-panel::-webkit-scrollbar-thumb,
+    .code-snippet-pre::-webkit-scrollbar-thumb,
+    .live-cmd-code::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 999px;
+      border: 2px solid var(--scrollbar-track);
+    }
+    .scroll-panel::-webkit-scrollbar-corner,
+    .code-snippet-pre::-webkit-scrollbar-corner {
+      background: var(--scrollbar-track);
+    }
+    @supports not selector(::-webkit-scrollbar) {
       .scroll-panel,
       .code-snippet-pre,
       .live-cmd-code {
         scrollbar-width: auto;
-      }
-      .scroll-panel::-webkit-scrollbar,
-      .code-snippet-pre::-webkit-scrollbar,
-      .live-cmd-code::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-      }
-      .scroll-panel::-webkit-scrollbar-thumb,
-      .code-snippet-pre::-webkit-scrollbar-thumb,
-      .live-cmd-code::-webkit-scrollbar-thumb {
-        background: var(--scrollbar-thumb);
-        border-radius: 999px;
-      }
-      .scroll-panel::-webkit-scrollbar-track,
-      .code-snippet-pre::-webkit-scrollbar-track,
-      .live-cmd-code::-webkit-scrollbar-track {
-        background: var(--scrollbar-track);
+        scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
       }
     }
     .tok-kw { color: var(--chart-1); font-weight: 600; }
@@ -526,19 +520,6 @@
       display: flex; flex-direction: column; gap: 8px;
       pointer-events: none;
     }
-    .hover-sync-note {
-      font-size: 12px;
-      line-height: 1.4;
-      padding: 5px 8px;
-      border-radius: 6px;
-      border: 1px solid color-mix(in srgb, var(--chart-2) 45%, transparent);
-      background: color-mix(in srgb, var(--chart-2) 12%, var(--sidebar));
-      color: var(--foreground);
-    }
-    .hover-sync-note.is-synced {
-      border-color: color-mix(in srgb, var(--chart-4) 45%, transparent);
-      background: color-mix(in srgb, var(--chart-4) 12%, var(--sidebar));
-    }
     .call-chain-strip {
       font-size: 12px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -563,7 +544,6 @@
       .workspace-body { flex-direction: column; overflow: auto; }
       .main-pane { min-height: 520px; }
       .detail-aside { width: 100%; max-width: 100%; border-left: 0; border-top: 1px solid var(--border); max-height: 46vh; }
-      .detail-aside.is-wide { width: 100%; }
       .detail-aside.is-collapsed { max-height: 0; border-top: 0; }
       .aside-resizer { display: none; }
     }
@@ -580,7 +560,7 @@
         <div class="brand-badge" aria-hidden="true">Q</div>
         <div style="min-width:0;">
           <h1 class="t-title">SGLang 量化子系统 2D 代码架构图 · 在线 / 离线 / Diffusion 全景拓扑</h1>
-          <p class="t-sub">5 层平面 × 并行柱面拓扑 · 动态有向数据流 · Hover 看源码 · 3 个真实 CLI 命令端到端单步路径回放（sglang/main · 8f77620bfa）· v2.3</p>
+          <p class="t-sub">5 层平面 × 并行柱面拓扑 · 动态有向数据流 · Hover 看源码 · 3 个真实 CLI 命令端到端单步路径回放（sglang/main · 8f77620bfa）· v2.4</p>
         </div>
       </div>
 
@@ -674,10 +654,7 @@
         <div id="aside-resizer" class="aside-resizer" title="拖动左边缘调整宽度" aria-hidden="true"></div>
         <div class="aside-header">
           <h2 class="t-title">节点源码 &amp; 契约剖析</h2>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <button type="button" id="toggle-wide-aside-btn" class="btn-card" aria-pressed="false" title="切换右侧栏宽度">⇔ 加宽</button>
-            <button type="button" id="close-aside-btn" class="btn-card" aria-label="隐藏剖析面板">隐藏</button>
-          </div>
+          <button type="button" id="close-aside-btn" class="btn-card" aria-label="隐藏剖析面板">隐藏</button>
         </div>
         <div id="inspector-body" class="scroll-panel"></div>
       </aside>
@@ -1329,8 +1306,6 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
         selectedNodeId: "q-online-cfg",
         hoveredNodeId: null,
         asideOpen: true,
-        asideWide: false,
-        codeWrap: true,
         zoom: 0.85,
         panX: 24,
         panY: 64,
@@ -1674,12 +1649,9 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
           <div class="code-snippet-box">
             <div class="code-snippet-head">
               <span>Python 完整调用链片段</span>
-              <div style="display:flex; align-items:center; gap:8px;">
-                <button type="button" class="btn-card" style="padding:2px 7px;" data-toggle-code-wrap="1" aria-pressed="${state.codeWrap}">${state.codeWrap ? "自动换行: 开" : "横向滚动"}</button>
-                <span>sglang/main</span>
-              </div>
+              <span>sglang/main</span>
             </div>
-            <pre class="code-snippet-pre ${state.codeWrap ? "is-wrapped" : ""}">${highlightCode(code)}</pre>
+            <pre class="code-snippet-pre">${highlightCode(code)}</pre>
           </div>
 
           <div style="display:flex; flex-direction:column; gap:6px; padding-top:8px; border-top:1px solid var(--border);">
@@ -1772,13 +1744,7 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
         const data = resolveNodeViewData(nodeId);
         if (!data || !anchorEl) return;
         const { node, step, badgeText, callChain, file, summary, contracts, code } = data;
-        const isSynced = nodeId === state.selectedNodeId;
-        const selectedNode = nodeMap.get(state.selectedNodeId);
-        const syncHtml = isSynced
-          ? `<div class="hover-sync-note is-synced">✓ 与右侧「代码与契约剖析」完全同步</div>`
-          : `<div class="hover-sync-note">👀 正在悬停预览其他节点 · 点击卡片同步到右侧（当前右侧显示: ${escapeHtml(selectedNode ? selectedNode.title : "无")}）</div>`;
         hoverCodeEl.innerHTML = `
-          ${syncHtml}
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
             <strong style="font-size:12px;">${escapeHtml(node.title)}</strong>
             <span class="pill ${step ? "pill-online" : "pill-ctrl"}">${escapeHtml(badgeText)}</span>
@@ -1794,7 +1760,7 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
               <span>Python 完整调用链片段</span>
               <span>sglang/main</span>
             </div>
-            <pre class="code-snippet-pre is-wrapped">${highlightCode(code)}</pre>
+            <pre class="code-snippet-pre">${highlightCode(code)}</pre>
           </div>
         `;
         hoverCodeEl.hidden = false;
@@ -1920,11 +1886,6 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
           if (!state.hoverCodeEnabled) hideHoverCode();
           return;
         }
-        if (btn.dataset.toggleCodeWrap) {
-          state.codeWrap = !state.codeWrap;
-          renderInspector();
-          return;
-        }
         if (btn.dataset.selectNode) {
           selectNode(btn.dataset.selectNode);
           return;
@@ -2008,16 +1969,6 @@ return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
       document.getElementById("close-aside-btn").addEventListener("click", () => toggleAside(false));
 
       const detailAside = document.getElementById("detail-inspector");
-      const toggleWideAsideBtn = document.getElementById("toggle-wide-aside-btn");
-      toggleWideAsideBtn.addEventListener("click", () => {
-        state.asideWide = !state.asideWide;
-        detailAside.style.width = "";
-        detailAside.classList.toggle("is-wide", state.asideWide);
-        toggleWideAsideBtn.setAttribute("aria-pressed", String(state.asideWide));
-        toggleWideAsideBtn.textContent = state.asideWide ? "⇔ 恢复" : "⇔ 加宽";
-        setTimeout(() => renderEdges(), 200);
-      });
-
       const asideResizer = document.getElementById("aside-resizer");
       let isResizingAside = false;
       asideResizer.addEventListener("mousedown", (e) => {

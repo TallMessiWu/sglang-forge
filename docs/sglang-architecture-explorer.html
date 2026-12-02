@@ -149,8 +149,6 @@
         --scrollbar-thumb: light-dark(var(--scrollbar-thumb-l), var(--scrollbar-thumb-d));
         --scrollbar-track: light-dark(var(--scrollbar-track-l), var(--scrollbar-track-d));
       }
-
-      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     }
 
     html[data-theme="light"] {
@@ -213,24 +211,30 @@
       --scrollbar-track: var(--scrollbar-track-d);
     }
 
-    @supports not (scrollbar-color: auto) {
+    .scroll-panel::-webkit-scrollbar,
+    .code-snippet-pre::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    .scroll-panel::-webkit-scrollbar-track,
+    .code-snippet-pre::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+    .scroll-panel::-webkit-scrollbar-thumb,
+    .code-snippet-pre::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 999px;
+      border: 2px solid var(--scrollbar-track);
+    }
+    .scroll-panel::-webkit-scrollbar-corner,
+    .code-snippet-pre::-webkit-scrollbar-corner {
+      background: var(--scrollbar-track);
+    }
+    @supports not selector(::-webkit-scrollbar) {
       .scroll-panel,
       .code-snippet-pre {
         scrollbar-width: auto;
-      }
-      .scroll-panel::-webkit-scrollbar,
-      .code-snippet-pre::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-      }
-      .scroll-panel::-webkit-scrollbar-track,
-      .code-snippet-pre::-webkit-scrollbar-track {
-        background: var(--scrollbar-track);
-      }
-      .scroll-panel::-webkit-scrollbar-thumb,
-      .code-snippet-pre::-webkit-scrollbar-thumb {
-        background: var(--scrollbar-thumb);
-        border-radius: 999px;
+        scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
       }
     }
 
@@ -287,8 +291,7 @@
     .main-pane { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; background: var(--content); }
     .panel-canvas { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
 
-    .detail-aside { position: relative; width: 460px; max-width: 68vw; flex: 0 0 auto; border-left: 1px solid var(--border); background: var(--sidebar); display: flex; flex-direction: column; min-height: 0; overflow: hidden; transition: width 180ms ease; }
-    .detail-aside.is-wide { width: min(680px, 60vw); }
+    .detail-aside { position: relative; width: min(640px, 50vw); max-width: 72vw; flex: 0 0 auto; border-left: 1px solid var(--border); background: var(--sidebar); display: flex; flex-direction: column; min-height: 0; overflow: hidden; transition: width 180ms ease; }
     .detail-aside.is-resizing { transition: none; }
     .detail-aside.is-collapsed { width: 0 !important; border-left-width: 0; }
     .aside-resizer { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 25; }
@@ -296,8 +299,7 @@
     .aside-header { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--card); flex-shrink: 0; }
 
     @media (max-width: 960px) {
-      .detail-aside { position: absolute; right: 0; top: 0; bottom: 0; z-index: 30; width: min(92vw, 460px); max-width: 92vw; box-shadow: -8px 0 24px color-mix(in srgb, var(--foreground) 12%, transparent); }
-      .detail-aside.is-wide { width: min(92vw, 460px); }
+      .detail-aside { position: absolute; right: 0; top: 0; bottom: 0; z-index: 30; width: min(92vw, 640px); max-width: 92vw; box-shadow: -8px 0 24px color-mix(in srgb, var(--foreground) 12%, transparent); }
       .detail-aside.is-collapsed { width: 0 !important; pointer-events: none; }
       .aside-resizer { display: none; }
     }
@@ -336,8 +338,6 @@
     .scroll-panel {
       flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
       scrollbar-gutter: stable;
-      scrollbar-width: thin;
-      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
       padding: 16px 20px; display: flex; flex-direction: column; gap: 16px;
     }
     .scroll-panel > * { flex-shrink: 0; }
@@ -402,19 +402,12 @@
       margin: 0;
       padding: 10px;
       overflow: auto;
-      scrollbar-width: thin;
-      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+      white-space: pre;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 12px;
       line-height: 1.5;
       tab-size: 4;
       color: var(--code-foreground);
-    }
-    .code-snippet-pre.is-wrapped,
-    .node-hover-code-popover .code-snippet-pre {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      word-break: break-word;
     }
     .tok-kw { color: var(--chart-1); font-weight: 600; }
     .tok-str { color: var(--chart-3); }
@@ -464,19 +457,6 @@
       pointer-events: none;
     }
     .node-hover-code-popover[hidden] { display: none !important; }
-    .hover-sync-note {
-      font-size: 12px;
-      line-height: 1.4;
-      padding: 5px 8px;
-      border-radius: 6px;
-      border: 1px solid color-mix(in srgb, var(--chart-2) 45%, transparent);
-      background: color-mix(in srgb, var(--chart-2) 12%, var(--sidebar));
-      color: var(--foreground);
-    }
-    .hover-sync-note.is-synced {
-      border-color: color-mix(in srgb, var(--chart-4) 45%, transparent);
-      background: color-mix(in srgb, var(--chart-4) 12%, var(--sidebar));
-    }
 
     @media (prefers-reduced-motion: reduce) {
       ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
@@ -491,7 +471,7 @@
         <div class="brand-badge" aria-hidden="true">SG</div>
         <div>
           <h1 class="t-title">SGLang 全景代码架构图 · 跨硬件与 RFC 深度导航</h1>
-          <p class="t-sub">覆盖 Router / CLI / SRT / Diffusion <code class="code-chip">multimodal_gen</code> / NPU · SM120 · Apple M5 后端 / <code class="code-chip">sgl-kernel</code> &amp; <code class="code-chip">sgl-kernel-npu</code> · v2.3</p>
+          <p class="t-sub">覆盖 Router / CLI / SRT / Diffusion <code class="code-chip">multimodal_gen</code> / NPU · SM120 · Apple M5 后端 / <code class="code-chip">sgl-kernel</code> &amp; <code class="code-chip">sgl-kernel-npu</code> · v2.4</p>
         </div>
       </div>
 
@@ -645,10 +625,7 @@
         <div id="aside-resizer" class="aside-resizer" title="拖动左边缘调整宽度" aria-hidden="true"></div>
         <div class="aside-header">
           <h2 class="t-title">模块源码剖析</h2>
-          <div style="display: flex; gap: 6px; align-items: center;">
-            <button type="button" id="toggle-wide-aside-btn" class="btn-card" aria-pressed="false" title="切换右侧栏宽度">⇔ 加宽</button>
-            <button type="button" id="close-aside-btn" class="btn-card" aria-label="隐藏剖析面板">隐藏</button>
-          </div>
+          <button type="button" id="close-aside-btn" class="btn-card" aria-label="隐藏剖析面板">隐藏</button>
         </div>
         <div id="inspector-body" class="scroll-panel"></div>
       </aside>
@@ -1908,8 +1885,6 @@ output = torch_npu.npu_dual_level_quant_matmul(
       collapsedSubsystems: new Set(),
       expandedL4Nodes: new Set(),
       asideOpen: true,
-      asideWide: false,
-      codeWrap: true,
       hwFilter: 'all',
       statusFilter: 'all',
       walkthroughId: 'wt-serve-online',
@@ -2758,12 +2733,9 @@ output = torch_npu.npu_dual_level_quant_matmul(
           <div class="code-snippet-box">
             <div class="code-snippet-head">
               <span>${escapeHtml(codeView.badge)}</span>
-              <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
-                <button type="button" class="btn-card" style="padding: 2px 7px; flex-shrink: 0;" data-toggle-code-wrap="1" aria-pressed="${state.codeWrap}">${state.codeWrap ? '自动换行: 开' : '横向滚动'}</button>
-                <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(codeView.file)}</span>
-              </div>
+              <span style="color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(codeView.file)}</span>
             </div>
-            <pre class="code-snippet-pre ${state.codeWrap ? 'is-wrapped' : ''}">${highlightCode(codeView.code)}</pre>
+            <pre class="code-snippet-pre">${highlightCode(codeView.code)}</pre>
           </div>
         ` : ''}
 
@@ -2997,11 +2969,6 @@ output = torch_npu.npu_dual_level_quant_matmul(
         if (!state.hoverCodeEnabled) hideHoverCodePopover();
         return;
       }
-      if (target.dataset.toggleCodeWrap) {
-        state.codeWrap = !state.codeWrap;
-        renderInspector();
-        return;
-      }
       if (target.dataset.wtId) {
         state.walkthroughId = target.dataset.wtId;
         state.walkthroughStep = 'all';
@@ -3057,13 +3024,7 @@ output = torch_npu.npu_dual_level_quant_matmul(
         hideHoverCodePopover();
         return;
       }
-      const isSynced = nodeId === state.selectedNodeId;
-      const selectedNode = nodeMap.get(state.selectedNodeId);
-      const syncHtml = isSynced
-        ? `<div class="hover-sync-note is-synced">✓ 与右侧「模块源码剖析」完全同步</div>`
-        : `<div class="hover-sync-note">👀 正在悬停预览其他节点 · 点击同步到右侧（当前右侧显示: ${escapeHtml(selectedNode ? selectedNode.title : '无')}）</div>`;
       hoverCodeEl.innerHTML = `
-        ${syncHtml}
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
           <strong style="font-size:12px;">${escapeHtml(node.title)}</strong>
           <span class="pill pill-rfc">${escapeHtml(codeView.badge)}</span>
@@ -3247,16 +3208,6 @@ output = torch_npu.npu_dual_level_quant_matmul(
     document.getElementById('close-aside-btn').addEventListener('click', () => toggleAside(false));
 
     const detailAside = document.getElementById('detail-inspector');
-    const toggleWideAsideBtn = document.getElementById('toggle-wide-aside-btn');
-    toggleWideAsideBtn.addEventListener('click', () => {
-      state.asideWide = !state.asideWide;
-      detailAside.style.width = '';
-      detailAside.classList.toggle('is-wide', state.asideWide);
-      toggleWideAsideBtn.setAttribute('aria-pressed', String(state.asideWide));
-      toggleWideAsideBtn.textContent = state.asideWide ? '⇔ 恢复' : '⇔ 加宽';
-      setTimeout(() => renderEdges(), 200);
-    });
-
     const asideResizer = document.getElementById('aside-resizer');
     let isResizingAside = false;
     asideResizer.addEventListener('mousedown', (e) => {
