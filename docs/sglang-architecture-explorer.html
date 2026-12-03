@@ -1681,15 +1681,15 @@ class _NPUOnlineWeightLoader:
       },
       'n-srt-spec-disagg': {
         file: 'srt/speculative/eagle_worker_v2.py:188,1581 · srt/disaggregation/',
-        callChain: 'Scheduler -> EAGLEWorkerV2.forward_batch_generation() -> EagleDraftWorker(draft) -> target verify(KV rollback)',
-        code: `# srt/speculative/eagle_worker_v2.py:188, 1581
-class EAGLEWorkerV2(BaseSpecWorker):
-    def verify(self, batch: ScheduleBatch, ...):
-        # 调 target ModelRunner 验证 draft tokens，保留命中树分支并同步 KV/GDN SSM state (#40419)
-
+        callChain: 'Scheduler -> EagleDraftWorker.forward_batch_generation() -> EAGLEWorkerV2.verify(KV rollback) · P/D disaggregation',
+        code: `# srt/speculative/eagle_worker_v2.py:188, 1581 (先 draft 生成候选，再 target 校验)
 class EagleDraftWorker(EagleDraftWorkerBase):
     def forward_batch_generation(self, model_worker_batch: ModelWorkerBatch):
-        # 使用 draft ModelRunner 自回归提出多步候选 token，并支持 P/D 分离联动`
+        # 1) 使用 draft ModelRunner 自回归提出多步候选 token，并支持 P/D 分离联动
+
+class EAGLEWorkerV2(BaseSpecWorker):
+    def verify(self, batch: ScheduleBatch, ...):
+        # 2) 调 target ModelRunner 验证 draft tokens，保留命中树分支并同步 KV/GDN SSM state (#40419)`
       },
       'n-srt-quant': {
         file: 'srt/layers/quantization/__init__.py:96 · npu_mxfp4.py:76-129 · modelslim.py:771-791',
@@ -1721,6 +1721,11 @@ class FusedMoE(torch.nn.Module):
         self.quant_method.create_moe_runner(self, self.moe_runner_config)  # 绑定 Ascend / Triton Runner
 
 # 2) 前向阶段: layer.py:1707, 1836 -> moe_runner/ascend.py:272-326
+    def forward(self, hidden_states, topk_output):
+        dispatch_output = self.dispatcher.dispatch(...)
+        combine_input = self.run_moe_core(dispatch_output=dispatch_output)
+        return self.dispatcher.combine(combine_input=combine_input)
+
     def run_moe_core(self, dispatch_output: DispatchOutput) -> CombineInput:
         return self.quant_method.apply(layer=self, dispatch_output=dispatch_output)  # -> AscendRunnerCore.run()`
       },
@@ -1934,11 +1939,18 @@ pub async fn route_request(req: GenerateRequest, workers: &[Worker]) -> Result<R
           },
           {
             num: '2', phase: 'API 协议入口：OpenAI Chat 适配与流式派发', nodeId: 'n-http-entrypoints',
-            file: 'python/sglang/srt/entrypoints/openai/serving_chat.py:385,390,2427,2544,2914',
-            callChain: 'OpenAIServingChat.handle_request() -> _handle_streaming_request() -> self.tokenizer_manager.generate_request()',
+            file: 'srt/entrypoints/http_server.py:1889-1895 · srt/entrypoints/openai/serving_chat.py:390,2427,2544',
+            callChain: 'http_server.openai_v1_chat_completions() -> OpenAIServingChat.handle_request() -> _handle_streaming_request() -> self.tokenizer_manager.generate_request()',
             chips: ['POST /v1/chat/completions', 'ChatTemplate 适配', 'StreamingResponse'],
-            summary: 'HTTP 请求进入 FastAPI 与 OpenAIServingChat.handle_request()，应用对话模板与采样参数适配后，按流式/非流式分支调用 self.tokenizer_manager.generate_request() 进入异步请求引擎。',
-            code: `# 承接 Step 1 的 HTTP 转发 (srt/entrypoints/openai/serving_chat.py:385, 390, 2427, 2544)
+            summary: 'HTTP 请求首先命中 FastAPI 路由 openai_v1_chat_completions()，再转发给 OpenAIServingChat.handle_request() 应用对话模板与采样参数适配，随后按流式/非流式分支调用 self.tokenizer_manager.generate_request() 进入异步请求引擎。',
+            code: `# 1) 承接 Step 1 HTTP 转发 (srt/entrypoints/http_server.py:1889-1895)
+@app.post("/v1/chat/completions", dependencies=[Depends(validate_json_request)])
+async def openai_v1_chat_completions(request: ChatCompletionRequest, raw_request: Request):
+    return model_json_response(
+        await raw_request.app.state.openai_serving_chat.handle_request(request, raw_request)  # ──▶ 调 #2
+    )
+
+# 2) srt/entrypoints/openai/serving_chat.py:390, 2427, 2544
 class OpenAIServingChat(OpenAIServingBase):
     async def handle_request(self, request, raw_request):
         # 解析 ChatCompletionRequest、校验 Tool/Grammar 约束并转换为内部 adapted_request
@@ -1984,11 +1996,16 @@ class Scheduler:
           },
           {
             num: '5', phase: '前缀缓存：RadixTree 最长公共前缀命中', nodeId: 'n-radix-cache',
-            file: 'python/sglang/srt/mem_cache/radix_cache.py:282,369',
-            callChain: 'get_next_batch_to_run() -> RadixCache.match_prefix(MatchPrefixParams) -> _match_prefix_helper() -> evict()',
+            file: 'scheduler.py:4442,4614 · schedule_policy.py:2142 · radix_cache.py:282,369',
+            callChain: 'Scheduler.get_next_batch_to_run() -> get_new_batch_prefill() -> PrefillAdder.add_one_req() -> RadixCache.match_prefix() -> _match_prefix_helper()',
             chips: ['O(len) 树匹配', '自动 KV 复用', 'LRU 驱逐'],
-            summary: '在 Scheduler.get_next_batch_to_run() 组批阶段，init_next_batch_reqs() 调用 RadixCache.match_prefix()：沿基数树匹配 token_ids，直接返回已驻留显存的 KV 页索引（device_indices）与树节点锁，大幅减少重复 prefill 计算。',
-            code: `# 承接 Step 4 get_next_batch_to_run() 内的前缀查表 (srt/mem_cache/radix_cache.py:282, 369)
+            summary: 'Scheduler.get_next_batch_to_run() 调 get_new_batch_prefill() 经 PrefillAdder.add_one_req() 触发 self.tree_cache.match_prefix()：沿 RadixTree 匹配 token_ids，返回已驻留显存的 KV 页索引（device_indices）与树节点锁，未命中部分进入 Step 6 分配新槽位。',
+            code: `# 1) 承接 Step 4 组批调用链 (scheduler.py:4442, 4614 -> schedule_policy.py:2142)
+class Scheduler:
+    def get_new_batch_prefill(self, running_batch: ScheduleBatch):
+        # 经 PrefillAdder.add_one_req() -> self.tree_cache.match_prefix(MatchPrefixParams(...))  ──▶ 调 #2
+
+# 2) srt/mem_cache/radix_cache.py:282, 369
 class RadixCache(BasePrefixCache):
     def match_prefix(self, params: MatchPrefixParams) -> MatchResult:
         # 沿 radix tree 查找最长共享前缀（例如多轮对话 system prompt）
@@ -1998,38 +2015,47 @@ class RadixCache(BasePrefixCache):
           },
           {
             num: '6', phase: '显存池化：Req 槽位分配与 Paged KV / Mamba 写入', nodeId: 'n-kv-mamba-pools',
-            file: 'python/sglang/srt/mem_cache/memory_pool.py:382,442,2289,3008,4275',
-            callChain: 'ReqToTokenPool.alloc() -> token_to_kv_pool_allocator.alloc() -> MHATokenToKVPool.set_kv_buffer() / HybridLinearKVPool',
+            file: 'scheduler.py:5104 · schedule_batch.py:2408 · memory_pool.py:382,442,2289,3008,4275',
+            callChain: 'ScheduleBatch.prepare_for_extend() -> ReqToTokenPool.alloc() -> token_to_kv_pool_allocator.alloc() | (Step 7 前向) RadixAttention.forward() -> MHATokenToKVPool.set_kv_buffer()',
             chips: ['页式 Slot 映射', 'FP8/MXFP8 KV 支持', 'GDN/Mamba 混合状态池'],
-            summary: '未命中前缀的新 token 由 ReqToTokenPool.alloc() 分配请求映射行与 KV Pool 空闲页索引；前向 Attention 计算期间调用 MHATokenToKVPool.set_kv_buffer()（以及 Qwen3.5 GDN/Mamba 混合模型的 HybridLinearKVPool）原地写入 K/V 与线性状态。',
-            code: `# 1) 调度分配期 (承接 Step 4-5): srt/mem_cache/memory_pool.py:382, 442
+            summary: 'get_new_batch_prefill() 后段通过 ScheduleBatch.prepare_for_extend() 调 ReqToTokenPool.alloc() 为未命中前缀的新 token 分配映射行与 KV Pool 空闲页索引；进入 Step 7 Attention 前向计算时，再调 MHATokenToKVPool.set_kv_buffer()（以及 Qwen3.5 的 HybridLinearKVPool）原地写入 K/V 与线性状态。',
+            code: `# 1) 调度分配期 (承接 Step 4-5: scheduler.py:5104 -> schedule_batch.py:2408 -> memory_pool.py:382, 442)
+class ScheduleBatch:
+    def prepare_for_extend(self):
+        # 内部调 self.req_to_token_pool.alloc(...) 与 token_to_kv_pool_allocator.alloc(...)
+
 class ReqToTokenPool:
     def alloc(self, reqs: list[Req]) -> Optional[List[int]]:
         # 为 batch 中每个请求分配槽位，记录到 req_to_token 映射表供 Step 7 ForwardBatch 索引
 
-# 2) 前向 Attention 写缓存期 (Step 7 调用): memory_pool.py:2289, 3008, 4275
+# 2) Step 7 Attention 前向写缓存期 (RadixAttention.forward() -> memory_pool.py:2289, 3008, 4275)
 class MHATokenToKVPool(KVCache, MHAKVView):
     def set_kv_buffer(self, layer, loc: torch.Tensor, cache_k: torch.Tensor, cache_v: torch.Tensor):
         # 按 loc 槽位写入页式 K/V 缓存（HybridLinearKVPool 同步管理 Qwen3.5 GDN SSM BF16 状态池）`
           },
           {
             num: '7', phase: 'Worker 与模型前向：图重放 / Attention / MoE / 采样', nodeId: 'n-model-runner',
-            file: 'srt/managers/tp_worker.py:640 · srt/model_executor/model_runner.py:1984',
-            callChain: 'Scheduler.run_batch() -> TpModelWorker.forward_batch_generation() -> ModelRunner.forward() -> model.forward() & sample()',
+            file: 'scheduler.py:5519,5707 · tp_worker.py:640 · model_runner.py:1984,2170,2219,2268',
+            callChain: 'Scheduler.run_batch() -> TpModelWorker.forward_batch_generation() -> ModelRunner.forward() -> _forward_raw() -> decode_cuda_graph_runner / eager_runner.execute() -> model.forward() & sample()',
             chips: ['CUDA/NPU Graph 重放', 'Paged Attn + MoE', 'Sampling -> BatchTokenIDOutput'],
-            summary: 'Scheduler.run_batch() 调 TpModelWorker.forward_batch_generation() 驱动 ModelRunner.forward()：在 Graph Replay 或 Eager 模式下完成 Transformer/Attention（读写 Step 6 KV Pool）、Linear/MoE 计算（量化内核细节见量化专题图），最后采样得到 next_token_ids 回传 Scheduler。',
-            code: `# 1) 承接 Step 4 Scheduler.run_batch() (srt/managers/tp_worker.py:640)
+            summary: 'Scheduler.run_batch() 调 self.tp_worker.forward_batch_generation()，驱动 ModelRunner.forward() -> _forward_raw() 走 Graph Replay 或 EagerRunner.execute() 执行 model.forward()（读写 Step 6 KV Pool，量化内核见量化专题图），最后采样得到 next_token_ids 回传 Scheduler。',
+            code: `# 1) 承接 Step 4 Scheduler.run_batch() (scheduler.py:5519, 5707)
+class Scheduler:
+    def run_batch(self, batch: ScheduleBatch):
+        batch_result = self.tp_worker.forward_batch_generation(model_worker_batch)  # ──▶ 调 #2
+
+# 2) srt/managers/tp_worker.py:640
 class TpModelWorker(BaseTpWorker):
     def forward_batch_generation(self, model_worker_batch: ModelWorkerBatch):
         forward_batch = ForwardBatch.init_new(model_worker_batch, self.model_runner)
-        logits_output, can_run_cuda_graph = self.model_runner.forward(forward_batch)  # ──▶ 调 #2
+        logits_output, can_run_cuda_graph = self.model_runner.forward(forward_batch)  # ──▶ 调 #3
         next_token_ids = self.model_runner.sample(logits_output, forward_batch)
         return logits_output, next_token_ids, can_run_cuda_graph  # ──▶ 返回 Scheduler 发往 Step 8
 
-# 2) srt/model_executor/model_runner.py:1984
+# 3) srt/model_executor/model_runner.py:1984, 2170, 2219, 2268
 class ModelRunner:
     def forward(self, forward_batch: ForwardBatch, ...):
-        return self._forward_raw(forward_batch, pp_proxy_tensors)  # 触发模型各层 Attention/MoE/Linear 前向`
+        return self._forward_raw(forward_batch, pp_proxy_tensors)  # 内部调 decode_cuda_graph_runner / eager_runner.execute() -> self.model.forward()`
           },
           {
             num: '8', phase: '异步反分词：Detokenizer 增量解码与 SSE 回传', nodeId: 'n-detokenizer',
@@ -2059,66 +2085,76 @@ sglang generate \\
         desc: '展示 `sglang generate` 如何自动探测 Diffusion 权重并分流至独立的 `multimodal_gen` 运行时，依次完成模型组件加载/Offload、ComposedPipelineBase 多阶段编排、DenoisingStage 内结合 TeaCache 与 Ulysses-SP 的迭代去噪、Attention 后端选型以及 `sglang.kernels.ops` 惰性算子分发。',
         steps: [
           {
-            num: '1', phase: 'CLI 分流：自动识别 Diffusion 模型路由', nodeId: 'n-cli-serve',
-            file: 'python/sglang/cli/generate.py:12-46',
-            callChain: 'sglang.cli.generate() -> get_is_diffusion_model() / is_registered_native_pipeline() -> multimodal_gen.generate_cmd()',
+            num: '1', phase: 'CLI 分流：自动识别 Diffusion 模型并进入 generate_cmd', nodeId: 'n-cli-serve',
+            file: 'python/sglang/cli/generate.py:12-46 · multimodal_gen/runtime/entrypoints/cli/generate.py:214-218',
+            callChain: 'sglang.cli.generate() -> get_is_diffusion_model() -> multimodal_gen.generate_cmd() -> DiffGenerator.from_pretrained() [Step 2] -> generator.generate() [Step 3-6]',
             chips: ['自动 model_index.json 探测', '独立于 SRT 进程模型'],
-            summary: '统一 CLI 入口 sglang.cli.generate() 检查模型目录的 model_index.json 或原生注册表；确认属于 Diffusion 模型后即刻分流到 multimodal_gen/runtime/entrypoints/cli/generate.py:generate_cmd()，不进入 SRT Scheduler 体系。',
-            code: `# python/sglang/cli/generate.py:12-45
+            summary: '统一 CLI 入口 sglang.cli.generate() 检查模型目录的 model_index.json 或原生注册表；确认属于 Diffusion 模型后即刻分流到 multimodal_gen.generate_cmd()，先执行 DiffGenerator.from_pretrained() 完成组件加载与构图（Step 2），再调用 generator.generate() 进入管线前向（Step 3-6）。',
+            code: `# 1) python/sglang/cli/generate.py:12-45
 def generate(args, extra_argv):
     if get_is_diffusion_model(model_path) or is_registered_native_pipeline(...):
         from sglang.multimodal_gen.runtime.entrypoints.cli.generate import generate_cmd
         parsed_args, unknown_args = parser.parse_known_args(extra_argv)
-        generate_cmd(parsed_args, unknown_args)  # ──▶ 交接给 Step 2: 进入 multimodal_gen 专属管线`
+        generate_cmd(parsed_args, unknown_args)  # ──▶ 调 #2 multimodal_gen CLI 入口
+
+# 2) multimodal_gen/runtime/entrypoints/cli/generate.py:214-218
+def generate_cmd(args, unknown_args):
+    generator = DiffGenerator.from_pretrained(model_path=server_args.model_path, server_args=server_args, local_mode=True)  # ──▶ Step 2 加载构图
+    results = generator.generate(sampling_params_kwargs=sampling_params_kwargs)                                            # ──▶ Step 3-6 管线前向`
           },
           {
-            num: '2', phase: '生成入口：DiffGenerator 初始化与 Stage 编排', nodeId: 'n-diff-pipeline',
-            file: 'multimodal_gen/runtime/entrypoints/cli/generate.py:214-218 · composed_pipeline_base.py:1190-1225',
-            callChain: 'generate_cmd() -> DiffGenerator.from_pretrained() -> generator.generate() -> ComposedPipelineBase.forward() -> executor.execute_with_profiling()',
+            num: '2', phase: '组件加载与构图（from_pretrained 阶段）', nodeId: 'n-diff-loader',
+            file: 'diffusion_generator.py:127,204 · composed_pipeline_base.py:512,732 · component_loader.py:1047,1082 · transformer_loader.py:355,433,583 · fsdp_load.py:261,326,493 · selector.py:260',
+            callChain: 'DiffGenerator.from_pretrained() -> ComposedPipelineBase.load_modules() -> PipelineComponentLoader.load_component() -> TransformerLoader.load() -> load_state_dict_model() -> maybe_load_fsdp_model() -> initialize_model() (WanTransformer3DModel / WanTransformerBlock + selector.get_attn_backend()) -> process_model_weights_after_loading()',
+            chips: ['meta 零峰值加载', 'FSDP / Pin Memory Offload', '构图期绑定 AttentionBackend'],
+            summary: '在 DiffGenerator.from_pretrained() 阶段，Worker 侧经 ComposedPipelineBase.load_modules() -> PipelineComponentLoader.load_component() 驱动 TransformerLoader.load() -> maybe_load_fsdp_model()：先在 meta 设备 initialize_model() 构建 WanTransformer3DModel / WanTransformerBlock（同时通过 selector.get_attn_backend() 绑定各层 AttentionBackend），再加载权重并执行 process_model_weights_after_loading()。',
+            code: `# 1) 承接 Step 1 DiffGenerator.from_pretrained() (diffusion_generator.py:127,204 -> composed_pipeline_base.py:512,732 -> component_loader.py:1047,1082)
+class DiffGenerator:
+    @classmethod
+    def from_pretrained(cls, model_path, ...):
+        processes = launch_server(server_args, launch_http_server=False)  # Worker 初始化 ComposedPipelineBase.load_modules() -> PipelineComponentLoader.load_component() -> loader.load()
+
+# 2) transformer_loader.py:355, 433-437, 583
+class TransformerLoader(OnlineQuantizationComponentLoader):
+    def load(self, ...):
+        quant_spec = resolve_transformer_quant_load_spec(hf_config=config, server_args=component_server_args, ...)
+        init_params = {"config": dit_config, "hf_config": config, "quant_config": quant_spec.runtime_quant_config}
+        model = self.load_state_dict_model(model_cls=model_cls, init_params=init_params, ...)  # ──▶ 调 #3
+
+# 3) multimodal_gen/runtime/loader/fsdp_load.py:261, 326, 493
+def maybe_load_fsdp_model(model_cls, init_params, ...):
+    model = initialize_model(model_cls, init_params, default_torch_dtype, torch.device("meta"))  # 构图 WanTransformer3DModel/Block，调 selector.get_attn_backend() 绑定 Attention 后端
+    # ... 加载 safetensors 分片权重后第 493 行:
+    process_model_weights_after_loading(model, ...)`
+          },
+          {
+            num: '3', phase: '管线前向编排（generator.generate() 阶段）', nodeId: 'n-diff-pipeline',
+            file: 'diffusion_generator.py:247,342 · composed_pipeline_base.py:1190-1225',
+            callChain: 'DiffGenerator.generate() -> _send_to_scheduler_and_wait_for_response() -> ComposedPipelineBase.forward() -> _install_component_residency_manager() -> executor.execute_with_profiling(self.stages)',
             chips: ['TextEncoding -> LatentPrep', 'DenoisingStage -> DecodingStage', '组件驻留管理'],
-            summary: 'generate_cmd() 先通过 DiffGenerator.from_pretrained() 拉起多组件加载（触发 Step 3 Loader 加载 TextEncoder / DiT / VAE）；拿到实例后调 generator.generate() -> ComposedPipelineBase.forward()，由 executor 依次执行编码、隐空间准备、去噪循环与 VAE 解码。',
-            code: `# 1) 承接 Step 1 generate_cmd() (multimodal_gen/runtime/entrypoints/cli/generate.py:214-218)
-def generate_cmd(args, unknown_args):
-    generator = DiffGenerator.from_pretrained(
-        model_path=server_args.model_path, server_args=server_args, local_mode=True
-    )  # ──▶ 交接给 Step 3: 驱动 TransformerLoader 等组件加载器
-    results = generator.generate(sampling_params_kwargs=sampling_params_kwargs)  # ──▶ 调 #2
+            summary: 'Step 2 加载就绪后，generate_cmd() 调用 generator.generate() 经 Scheduler 发送请求到 Worker 的 ComposedPipelineBase.forward()：安装显存驻留/Offload 策略后，由 executor.execute_with_profiling() 按顺序编排 TextEncoding -> LatentPrep -> DenoisingStage（Step 4-5）-> DecodingStage（Step 6）。',
+            code: `# 1) 承接 Step 1 generate_cmd() 的 generator.generate() (diffusion_generator.py:247, 342)
+class DiffGenerator:
+    def generate(self, ...):
+        output_batch = self._send_to_scheduler_and_wait_for_response(req)  # ──▶ 调 #2
 
 # 2) multimodal_gen/runtime/pipelines_core/composed_pipeline_base.py:1190-1225
 class ComposedPipelineBase:
     def forward(self, batch: Req, server_args: ServerArgs) -> OutputBatch:
         self._install_component_residency_manager(server_args)  # 安装显存驻留/Pin/Offload 策略
-        return self.executor.execute_with_profiling(self.stages, batch, server_args)  # ──▶ 进入 Step 4 DenoisingStage`
-          },
-          {
-            num: '3', phase: '组件加载：TransformerLoader + FSDP/Offload 构图', nodeId: 'n-diff-loader',
-            file: 'transformer_loader.py:355,433-437,583 · component_loader.py:740-755 · fsdp_load.py:261,326,493',
-            callChain: 'DiffGenerator.from_pretrained() -> TransformerLoader.load() -> load_state_dict_model() -> maybe_load_fsdp_model()',
-            chips: ['meta 零峰值加载', 'FSDP / Pin Memory Offload', '量化规范解析'],
-            summary: 'TransformerLoader.load() 在 DiffGenerator.from_pretrained() 期间解析 DiT 配置并进入 maybe_load_fsdp_model()：先在 meta 设备构建模块并挂载按需加速/量化策略（量化内部流程详见量化专题图），再流式载入权重并配合驻留管理器控制峰值显存。',
-            code: `# 1) 承接 Step 2 DiffGenerator.from_pretrained() (transformer_loader.py:355, 433-437, 583)
-class TransformerLoader(OnlineQuantizationComponentLoader):
-    def load(self, ...):
-        quant_spec = resolve_transformer_quant_load_spec(hf_config=config, server_args=component_server_args, ...)
-        init_params = {"config": dit_config, "hf_config": config, "quant_config": quant_spec.runtime_quant_config}
-        model = self.load_state_dict_model(model_cls=model_cls, init_params=init_params, ...)  # ──▶ 调 #2
-
-# 2) multimodal_gen/runtime/loader/fsdp_load.py:261, 326, 493
-def maybe_load_fsdp_model(model_cls, init_params, ...):
-    model = initialize_model(model_cls, init_params, default_torch_dtype, torch.device("meta"))
-    # 加载 safetensors 分片权重后执行 process_model_weights_after_loading()，完成后返回 Step 2 generator`
+        return self.executor.execute_with_profiling(self.stages, batch, server_args)  # ──▶ 调 Step 4 DenoisingStage`
           },
           {
             num: '4', phase: '去噪加速：DenoisingStage + TeaCache / Cache-DiT / SP', nodeId: 'n-diff-cache-bcg-sp',
-            file: 'stages/denoising.py:310,563,604,2035 · multimodal_gen/runtime/cache/teacache.py:55,307',
-            callChain: 'executor -> DenoisingStage.forward() -> TeaCacheMixin.should_skip_forward_for_cached_states() -> transformer() -> Step 5 Attention',
+            file: 'stages/denoising.py:310,563,604,2035 · multimodal_gen/runtime/cache/teacache.py:55,307 · wanvideo.py:448,1376',
+            callChain: 'executor -> DenoisingStage.forward() -> TeaCacheMixin.should_skip_forward_for_cached_states() -> self.transformer() (WanTransformer3DModel -> WanTransformerBlock)',
             chips: ['TeaCache / Cache-DiT', 'Ulysses-SP 序列并行', 'Breakable CUDA/NPU Graph'],
-            summary: 'ComposedPipelineBase 执行 DenoisingStage.forward() 进行多步迭代去噪：每步先通过 TeaCacheMixin / Cache-DiT 判断步间残差变化是否低于阈值以跳过冗余计算；未跳过则切分序列执行 Ulysses-SP 与 DiT 前向，可结合可中断计算图加速。',
-            code: `# 1) 承接 Step 2 ComposedPipelineBase -> executor (stages/denoising.py:310, 563, 604, 2035)
+            summary: 'executor 驱动 DenoisingStage.forward() 进行多步迭代去噪：每步先通过 TeaCacheMixin / Cache-DiT 判断步间残差变化是否低于阈值以跳过冗余计算；未跳过则切分序列执行 Ulysses-SP 并调用 self.transformer(...)（WanTransformer3DModel -> WanTransformerBlock），进入 Step 5 Attention。',
+            code: `# 1) 承接 Step 3 ComposedPipelineBase -> executor (stages/denoising.py:310, 563, 604, 2035)
 class DenoisingStage(PipelineStage):
     def forward(self, batch: Req, server_args: ServerArgs) -> Req:
         self._maybe_enable_cache_dit_and_torch_compile(num_inference_steps, batch)
-        # 在去噪 timestep 循环内调用 self.transformer(...)（每次先经 TeaCacheMixin 判定 #2，再进入 Step 5 Attention）
+        # 在去噪 timestep 循环内调用 self.transformer(...)（每次先经 #2 TeaCacheMixin 判定，再进 WanTransformer3DModel -> WanTransformerBlock -> Step 5）
 
 # 2) multimodal_gen/runtime/cache/teacache.py:55, 307
 class TeaCacheMixin:
@@ -2126,12 +2162,15 @@ class TeaCacheMixin:
         # 比较相邻 timestep embedding 相对变化率；命中时直接复用上次残差，跳过本步 DiT 算子`
           },
           {
-            num: '5', phase: 'Attention 路由：Diffusion 后端动态选型', nodeId: 'n-diff-attn',
-            file: 'multimodal_gen/runtime/layers/attention/selector.py:260',
-            callChain: 'DiT Block.__init__() -> get_attn_backend(head_size, dtype, quant_algo) -> FlashAttn / Sage / AscendFA / SDPA',
+            num: '5', phase: 'Attention 执行：WanTransformerBlock 调度选定后端', nodeId: 'n-diff-attn',
+            file: 'wanvideo.py:448 · multimodal_gen/runtime/layers/attention/selector.py:260',
+            callChain: 'WanTransformerBlock.forward() -> self.attn1() -> DistributedAttention.forward() -> Step 2 选定的 AscendFA / FlashAttn / Sage / FP8_FA',
             chips: ['Ulysses-SP 协同', 'SM120 FP8_FA / Sage', 'Ascend FA (#45550)'],
-            summary: 'DiT 内部所有时空自注意力与交叉注意力层通过 selector.py:get_attn_backend() 统一路由：依据硬件能力、头维与注意力量化策略自动选定 Ascend FlashAttention、NVIDIA FP8/SageAttention 或标准 SDPA fallback，并与 Ulysses-SP All-to-All 无缝衔接。',
-            code: `# 承接 Step 3 DiT 构图与 Step 4 DenoisingStage DiT 前向 (attention/selector.py:260)
+            summary: 'WanTransformerBlock.forward() 调 self.attn1(...)（DistributedAttention.forward()），执行 Step 2 构图期经 selector.py:get_attn_backend() 选定的 Ascend FlashAttention（#45550）、NVIDIA FP8_FA / SageAttention 或标准 SDPA，并与 Ulysses-SP All-to-All 协同后调用 Step 6 sglang.kernels.ops 原语。',
+            code: `# 1) 承接 Step 4 WanTransformerBlock.forward() -> self.attn1(...)
+# DistributedAttention.forward() 执行 Step 2 构图期经 selector.py:260 选定的后端:
+
+# 2) multimodal_gen/runtime/layers/attention/selector.py:260 (构图期选型契约)
 def get_attn_backend(head_size: int, dtype: torch.dtype, ..., quant_algo: str | None = None):
     # 按当前硬件平台、Ulysses-SP 分布布局与量化参数返回具体 AttentionBackend 实现:
     # - Ascend NPU: ascend_fa（支持 MXFP8 注意力，#45550）
@@ -2141,9 +2180,9 @@ def get_attn_backend(head_size: int, dtype: torch.dtype, ..., quant_algo: str | 
           {
             num: '6', phase: '统一算子门面：PEP 562 惰性加载 & VAE 解码输出', nodeId: 'n-kernel-ops',
             file: 'python/sglang/kernels/ops/__init__.py:15-40 · ops/diffusion/__init__.py:990-1000',
-            callChain: 'sglang.kernels.ops imports _GROUPS -> __getattr__(name) -> import_module(owner) -> 融合 RMSNorm / RoPE / Modulate -> VAE Decoding',
+            callChain: 'sglang.kernels.ops imports _GROUPS -> (Step 4-5 前向首次访问) __getattr__(name) -> import_module(owner) -> 融合 RMSNorm / RoPE / Modulate -> DecodingStage VAE 解码',
             chips: ['RFC #29630 统一 Ops 门面', '按需惰性导入重后端', 'DecodingStage VAE 落盘'],
-            summary: 'Diffusion 与 Attention 层统一从 sglang.kernels.ops 引入融合原语：包初始化阶段只注册轻量化 KernelSpec 元数据，首次调用某符号时才经 PEP 562 __getattr__() 按需加载 Triton / CuTe-DSL / NPU / Metal 实现；最终所有去噪步结束交由 DecodingStage 完成 VAE 解码输出图像/视频。',
+            summary: 'Diffusion 与 Attention 层从 sglang.kernels.ops 引入融合原语：包初始化阶段只注册轻量化 KernelSpec 元数据，Step 4-5 首次调用某符号时才经 PEP 562 __getattr__() 按需加载 Triton / CuTe-DSL / NPU / Metal 实现；最终所有去噪步结束交由 DecodingStage 完成 VAE 解码输出图像/视频。',
             code: `# 1) python/sglang/kernels/ops/__init__.py:15-40 (RFC #29630 统一算子门面)
 for _group in _GROUPS:  # "diffusion", "attention", "layernorm", "gemm", "moe", ...
     import_module(f"{__name__}.{_group}")  # 仅注册元数据，不提前拉起任意重后端
@@ -2187,25 +2226,37 @@ class PlatformCapabilities(msgspec.Struct, frozen=True, kw_only=True):
     # 声明统一硬件能力契约（如 fp8 / bf16 / graph 支持）；MpsPlatform.get_device_memory() 上报推荐工作集上限`
           },
           {
-            num: '2', phase: '统一执行装配：ModelRunner 按平台绑定后端', nodeId: 'n-model-runner',
-            file: 'srt/model_executor/model_runner.py:555,822,1437,1984',
-            callChain: 'ModelRunner.initialize() -> load_model() -> init_attention_backend() / init_device_graphs() -> 分发 Step 3/5/6',
-            chips: ['硬件无关主干调度', 'Attention / Graph 抽象槽位', '量化细节见专题图'],
-            summary: 'ModelRunner.initialize() 依据 Step 1 得到的 current_platform 与硬件后端配置，为上层无差别的模型前向装配具体的权重加载器、AttentionBackend 与设备图执行器，然后把执行流分支下沉至 NPU（Step 3-4）、CUDA（Step 5）或 Apple MLX（Step 6）。',
-            code: `# 承接 Step 1 current_platform (srt/model_executor/model_runner.py:555, 822, 1483, 1984)
+            num: '2', phase: '统一执行装配：Scheduler 与 ModelRunner 按平台绑定后端', nodeId: 'n-model-runner',
+            file: 'srt/managers/scheduler.py:1102,1197,1206,1212 · srt/model_executor/model_runner.py:555,812,822,1234,1321',
+            callChain: 'Scheduler.init_model_worker() -> init_tp_model_worker() (if use_mlx(): MlxTpModelWorker [Step 6] else: TpModelWorker -> ModelRunner.initialize() -> load_model()) -> init_all_attention_backends() -> ModelRunner.init_attention_backends() (Step 3 NPU / Step 5 CUDA) -> init_all_cuda_graphs() -> ModelRunner.init_cuda_graphs()',
+            chips: ['硬件无关主干调度', 'if use_mlx(): MlxTpModelWorker', 'init_attention_backends / init_cuda_graphs'],
+            summary: 'Scheduler.init_model_worker() 依据 Step 1 得到的平台路由 Worker：Apple MLX 走 MlxTpModelWorker（Step 6），其余走 TpModelWorker -> ModelRunner.__init__() -> initialize() -> load_model()；随后 Scheduler 依次调 init_all_attention_backends() -> ModelRunner.init_attention_backends()（装配 Step 3 NPU / Step 5 CUDA 后端）与 init_all_cuda_graphs() -> ModelRunner.init_cuda_graphs()。',
+            code: `# 1) 承接 Step 1 current_platform (srt/managers/scheduler.py:1212-1230, 1102-1117, 1197-1208)
+class Scheduler:
+    def init_model_worker(self):
+        self.init_tp_model_worker()         # if use_mlx(): MlxTpModelWorker (Step 6) else: TpModelWorker -> #2
+        self.init_memory_pools()
+        self.init_all_attention_backends()  # -> tp_worker.init_attention_backends() -> ModelRunner.init_attention_backends()
+        self.init_all_cuda_graphs()         # -> tp_worker.init_cuda_graphs() -> ModelRunner.init_cuda_graphs()
+
+# 2) srt/model_executor/model_runner.py:555, 812, 822, 1234, 1321
 class ModelRunner:
     def initialize(self, ...):
         self.load_model()              # Loader 装载权重（在线/离线量化分治细节见「量化子系统专题图」）
-        self.init_attention_backend()  # 按平台绑定 AscendAttnBackend (Step 3) / FlashInfer (Step 5) / MLX (Step 6)
-        self.init_device_graphs()      # 绑定 CUDA Graph 或 Ascend NPU Graph 捕获器`
+
+    def init_attention_backends(self):
+        # 读 current_platform: 绑定 AscendAttnBackend (Step 3) 或 FlashInfer / FA (Step 5)
+
+    def init_cuda_graphs(self, capture_decode_cuda_graph: bool = True):
+        # 捕获 CUDA Graph 或 Ascend NPU Graph`
           },
           {
             num: '3', phase: 'Ascend NPU 后端：FIA Attention、图捕获与 Profiler', nodeId: 'n-npu-moe-attn-graph',
             file: 'srt/hardware_backend/npu/attention/ascend_backend.py:345,2380,3956,4300',
-            callChain: 'ModelRunner -> Attention.forward() -> AscendAttnBackend.{forward_extend(FIA) | forward_decode | forward_decode_graph}',
+            callChain: 'ModelRunner.init_attention_backends() -> RadixAttention.forward() -> AscendAttnBackend.{forward_extend(FIA) | forward_decode_graph}',
             chips: ['ASCEND_USE_FIA=1 (A5 必选)', 'NPU Graph Replay', 'CANN Profiler (#47856)'],
-            summary: '在昇腾 NPU 上，ModelRunner 绑定的 AscendAttnBackend 统一接管 Prefill（经 ASCEND_USE_FIA=1 选择 FIA 路径规避 A5 默认 ATB 故障）与 Decode 图重放（forward_decode_graph），并与量化算子/MoE EP 通信协同；底层算子版本差异则交由 Step 4 构建期解决。',
-            code: `# 承接 Step 2 ModelRunner 绑定的 NPU 注意力与图路径 (ascend_backend.py:345, 2380, 3956, 4300)
+            summary: '在昇腾 NPU 上，Step 2 ModelRunner.init_attention_backends() 绑定的 AscendAttnBackend 在 RadixAttention.forward() 时接管 Prefill（经 ASCEND_USE_FIA=1 选择 FIA 路径规避 A5 默认 ATB 故障）与 Decode 图重放（forward_decode_graph）；底层算子版本差异则交由 Step 4 构建期解决。',
+            code: `# 承接 Step 2 ModelRunner 绑定的 NPU 注意力与图路径 (RadixAttention.forward() -> ascend_backend.py:345, 2380, 3956, 4300)
 class AscendAttnBackend(AttentionBackend):
     def forward_extend(self, q, k, v, layer, forward_batch, ...):
         # Prefill 阶段按环境契约走 FIA (#43740 / ASCEND_USE_FIA=1) 或 ATB 注意力核
@@ -2216,21 +2267,21 @@ class AscendAttnBackend(AttentionBackend):
           {
             num: '4', phase: '昇腾算子构建期分发：910 / 950 Target Provider', nodeId: 'n-npu-target-provider',
             file: 'sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21,60',
-            callChain: 'bash build.sh -a kernels 910|950 -> stage_target_providers() -> collect_provider_modules() -> target_providers/{Ascend910,Ascend950}',
+            callChain: 'bash build.sh -a kernels 910|950 -> stage_target_providers() -> collect_provider_modules() -> target_providers/{Ascend910,Ascend950} -> Step 3 调稳定 API',
             chips: ['RFC #35709 构建期分层', '零 is_npu_a5() 运行时分支', 'Target Wheel 分发'],
-            summary: '按 RFC #35709 约定，可隐藏在单算子后的昇腾代际差异（如 Ascend 910 与 950/A5）不在 SGLang Python 侧写运行时判断，而是由 sgl-kernel-npu 在构建 wheel 时通过 stage_target_providers() 选入对应目标芯片实现，向 SGLang 暴露统一稳定 API。',
-            code: `# 承接 Step 3 对 sgl-kernel-npu 稳定算子 API 的调用 (target_provider.py:21, 60)
+            summary: '按 RFC #35709 约定，可隐藏在单算子后的昇腾代际差异（如 Ascend 910 与 950/A5）不在 SGLang Python 侧写运行时判断，而是由 sgl-kernel-npu 在构建 wheel 时通过 stage_target_providers() 选入对应目标芯片实现，使 Step 3 SGLang 运行期仅调稳定 API。',
+            code: `# 支撑 Step 3 的构建期算子分发 (sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21, 60)
 def stage_target_providers(root: Path, target: str) -> None:
     modules = collect_provider_modules(root, target)  # 构建期按 Ascend910 / Ascend950 选入唯一 provider
-    # 打入 target_providers/<target>/ 进入 wheel；SGLang 侧保持零运行时代际 if-else 分支`
+    # 打入 target_providers/<target>/ 进入 wheel；Step 3 SGLang 侧保持零运行时代际 if-else 分支`
           },
           {
             num: '5', phase: 'NVIDIA CUDA 后端：SM90 (H20) 与 SM120 (RTX 5080)', nodeId: 'n-gpu-backend',
             file: 'srt/platforms/cuda.py:47 · sglang/srt/layers/quantization/',
-            callChain: 'ModelRunner -> CudaPlatform.get_device_capability() -> SM90(FP8/W8A8) | SM120(NVFP4/Cutlass/ModelOpt) + FlashInfer',
+            callChain: 'ModelRunner.init_attention_backends() / quant_config -> CudaPlatform.get_device_capability() -> SM90(FP8/W8A8) | SM120(NVFP4/Cutlass/ModelOpt) + FlashInfer',
             chips: ['SM90 H20 验证闭环', 'SM120 RTX 5080 FP4/FP8', 'FlashInfer / Cutlass'],
-            summary: '在 NVIDIA GPU 端，CudaPlatform.get_device_capability() 识别计算能力后自动切换内核路径：H20 (SM90) 聚焦 FP8/W8A8 与多卡吞吐；RTX 5080 (SM120) 启用 Blackwell Cutlass / ModelOpt FP4、FP8 FlashAttention 与可中断 CUDA Graph（R2.1–R2.5）。',
-            code: `# 承接 Step 1-2 CUDA 平台分支 (srt/platforms/cuda.py:47)
+            summary: '在 NVIDIA GPU 端，Step 2 ModelRunner.init_attention_backends() 与量化配置查询 CudaPlatform.get_device_capability() 识别计算能力后自动切换内核路径：H20 (SM90) 聚焦 FP8/W8A8 与多卡吞吐；RTX 5080 (SM120) 启用 Blackwell Cutlass / ModelOpt FP4、FP8 FlashAttention 与可中断 CUDA Graph（R2.1–R2.5）。',
+            code: `# 承接 Step 1-2 ModelRunner.init_attention_backends() / quant_config 查询 CUDA 能力 (srt/platforms/cuda.py:47)
 class CudaPlatform(Platform):
     def get_device_capability(self, device_id: int = 0) -> DeviceCapability:
         major, minor = torch.cuda.get_device_capability(device_id)
@@ -2238,11 +2289,11 @@ class CudaPlatform(Platform):
           },
           {
             num: '6', phase: 'Apple M5 后端：MLX Worker + Metal AOT Shaders', nodeId: 'n-mlx-backend',
-            file: 'srt/hardware_backend/mlx/tp_worker.py:68,133,411 · kernels/aot/csrc/metal/rope_pool_fused.metal',
-            callChain: 'Scheduler -> MlxTpModelWorker.forward_batch_generation() -> async_forward_batch_generation_mlx() -> Metal AOT',
+            file: 'srt/managers/scheduler.py:1110-1113 · srt/hardware_backend/mlx/tp_worker.py:68,133,411 · kernels/aot/csrc/metal/rope_pool_fused.metal',
+            callChain: 'Scheduler.init_tp_model_worker() (if use_mlx()) -> MlxTpModelWorker -> forward_batch_generation() -> _forward_batch_generation_mlx() -> Metal AOT',
             chips: ['Apple M5 48GB 统一内存', 'R3.3 RMSNorm/AdaLN Metal', 'R3.4/R3.5 Paged & 量化 KV'],
-            summary: '在 Apple Silicon M5 上，Scheduler 拉起 MlxTpModelWorker 替代常规 CUDA Worker：利用统一内存零拷贝与异步流水调度（async_forward_batch_generation_mlx）执行推理，并逐步下沉至 sgl-kernel Metal AOT（rope_pool_fused.metal 等 R3.3/R3.4 原生 Shader）。',
-            code: `# 承接 Step 1 MPS/MLX 分支 (srt/hardware_backend/mlx/tp_worker.py:68, 133, 411)
+            summary: '在 Apple Silicon M5 上，Step 2 Scheduler.init_tp_model_worker() 命中 if use_mlx() 分支，拉起 MlxTpModelWorker 替代常规 TpModelWorker：利用统一内存零拷贝与 MLX 调度（forward_batch_generation -> _forward_batch_generation_mlx）执行推理，并逐步下沉至 sgl-kernel Metal AOT（rope_pool_fused.metal 等 R3.3/R3.4 原生 Shader）。',
+            code: `# 承接 Step 2 Scheduler.init_tp_model_worker() 的 if use_mlx() 分支 (srt/hardware_backend/mlx/tp_worker.py:68, 133, 411)
 class MlxTpModelWorker(TpModelWorker):
     def forward_batch_generation(self, model_worker_batch: ModelWorkerBatch):
         # Apple M5 统一内存原生 MLX 前向执行，衔接 rope_pool_fused.metal 等 AOT Shader
