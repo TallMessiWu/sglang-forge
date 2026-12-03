@@ -1042,15 +1042,19 @@ class TpModelWorker(BaseTpWorker):
 class TpModelWorker(BaseTpWorker):
     def _init_model_config(self):
         self.model_config = ModelConfig.from_server_args(self.server_args, ...)
-        # ModelConfig.__init__ 第 1054 行内部调:
-        #   self._verify_quantization() -> 归一化 "mxfp_w4a8"，检查 _parse_quant_hf_config() / _find_quant_modelslim_config() 无冲突
-        # 返回 self.model_config 给 TpModelWorker.__init__()
+
+class ModelConfig:
+    def __init__(self, ...):
+        self._verify_quantization()  # 第 1054 行: 归一化 "mxfp_w4a8"，检查 _parse_quant_hf_config() / _find_quant_modelslim_config() 无冲突
 
 # 2) 回到 TpModelWorker.__init__() 第 330 行 -> 调 _init_model_runner() (tp_worker.py:497-500 -> model_runner.py:555, 812, 822, 1483)
+class TpModelWorker(BaseTpWorker):
     def _init_model_runner(self):
-        self._model_runner = ModelRunner(model_config=self.model_config, ...)  # ──▶ ModelRunner.__init__
-        # ModelRunner.__init__(555) -> self.initialize()(822) -> self.load_model()(1483):
-        #   loaded = load_model_with_memory_saver(model_config=self.model_config, ...)  # ──▶ 调 #3
+        self._model_runner = ModelRunner(model_config=self.model_config, ...)  # ──▶ 触发 ModelRunner.__init__(555) -> initialize(822) -> load_model(1483)
+
+class ModelRunner:
+    def load_model(self):
+        loaded = load_model_with_memory_saver(model_config=self.model_config, ...)  # 第 1483 行 ──▶ 调 #3
 
 # 3) srt/model_executor/model_runner_components/load_model_utils.py:420-442
 def load_model_with_memory_saver(model_config, load_config, ...):
@@ -1072,32 +1076,38 @@ class DefaultModelLoader(BaseModelLoader):
                 model = _initialize_model(model_config, self.load_config, quant_config)  # ──▶ 交接给 Step 4 (构图)
         self.load_weights_and_postprocess(model, self._get_all_weights(...), target_device)  # ──▶ 构图返回后进入 Step 5
 
-# 2) srt/model_loader/loader.py:203-206 -> weight_utils.py:437, 508, 541 -> quantization/__init__.py:96
+# 2) srt/model_loader/loader.py:203-206
 def _get_quantization_config(model_config, load_config):
     if model_config.quantization is not None:
-        quant_config = get_quant_config(model_config, load_config, ...)
-        # get_quant_config() 内部:
-        #   quant_cls = get_quantization_config(model_config.quantization)  # 查 QUANTIZATION_METHODS["mxfp_w4a8"] -> Mxfp4W4A8Config
-        #   if not quant_cls.get_config_filenames(): return quant_cls()       # [] -> 返回 Mxfp4W4A8Config() 回 #1
-        return quant_config`
+        quant_config = get_quant_config(model_config, load_config, ...)  # ──▶ 调 #3
+        return quant_config
+
+# 3) srt/model_loader/weight_utils.py:437, 508, 541 -> quantization/__init__.py:96
+def get_quant_config(model_config, load_config, ...):
+    quant_cls = get_quantization_config(model_config.quantization)  # 查 QUANTIZATION_METHODS["mxfp_w4a8"] -> Mxfp4W4A8Config
+    if not quant_cls.get_config_filenames():
+        return quant_cls()  # [] -> 返回 Mxfp4W4A8Config() 回 #1`
             },
             {
               num: 4, nodeId: "q-online-cfg", label: "构图回调 get_quant_method + 创建权重/Runner",
               file: "loader.py:311-338 · linear.py:271,468,489 · fused_moe_triton/layer.py:548,608,624 · npu_mxfp4.py:76-129",
               callChain: "_initialize_model() -> model_class(quant_config) -> LinearBase/FusedMoE.__init__() -> quant_config.get_quant_method() -> (返回层 __init__) -> create_weights() / create_moe_runner()",
               chips: ["qkv_proj -> NPUMXFP4W4A8LinearMethod", "experts -> NPUW4A8MXFP4OnlineMoEMethod", "visual.fc2(4304) -> BF16"],
-              summary: "DefaultModelLoader.load_model() 调 _initialize_model() 构造模型；每层 Linear / FusedMoE 在 __init__ 中向 quant_config 回调 get_quant_method() 拿到对应 QuantMethod，紧接着调它的 create_weights() 与 create_moe_runner()。",
+              summary: "DefaultModelLoader.load_model() 调 _initialize_model() 构造模型；Linear 子类通过 super().__init__() 在父类 LinearBase.__init__ 中向 quant_config 回调 get_quant_method() 绑定 self.quant_method 后再调 create_weights()，FusedMoE 则在自身 __init__ 中直接绑定并调 create_weights() 与 create_moe_runner()。",
               code: `# 1) 承接 Step 3 的 _initialize_model() (srt/model_loader/loader.py:311-338)
 def _initialize_model(model_config, load_config, quant_config=None):
     model = model_class(config=model_config.hf_config, quant_config=quant_config)  # ──▶ 构造 Qwen3MoeForCausalLM，触发各层 __init__ (#2)
     return model
 
-# 2) 模型各层构造时 (srt/layers/linear.py:468, 271, 489 · fused_moe_triton/layer.py:548, 608, 624)
+# 2) 模型各层构造时 (srt/layers/linear.py:271, 468, 489 · fused_moe_triton/layer.py:548, 608, 624)
+class LinearBase(torch.nn.Module):
+    def __init__(self, ..., quant_config=None, prefix=""):
+        self.quant_method = quant_config.get_quant_method(self, prefix=prefix)  # 第 271 行 ──▶ 调 #3 拿 QuantMethod
+
 class ColumnParallelLinear(LinearBase):
     def _initialize_partition(self, ..., quant_config=None, prefix=""):
-        super().__init__(..., quant_config=quant_config, prefix=prefix)  # LinearBase.__init__ 第 271 行:
-        #   self.quant_method = quant_config.get_quant_method(self, prefix=prefix)  # ──▶ 调 #3 拿 QuantMethod
-        self.quant_method.create_weights(layer=self, ..., weight_loader=...)      # ──▶ 返回后紧接调 create_weights() (Step 5 #1)
+        super().__init__(..., quant_config=quant_config, prefix=prefix)  # 第 468 行: 调上方 LinearBase.__init__() 绑定 self.quant_method
+        self.quant_method.create_weights(layer=self, ..., weight_loader=...)  # 第 489 行 ──▶ 返回后紧接调 create_weights() (Step 5 #1)
 
 class FusedMoE(torch.nn.Module):
     def __init__(self, ..., quant_config=None, prefix=""):
@@ -1146,8 +1156,10 @@ class DefaultModelLoader(BaseModelLoader):
     @staticmethod
     def load_weights_only(model, weights, target_device):
         model.load_weights(weights)
-        # Qwen3MoeForCausalLM.load_weights() 第 1216-1217 行对每个参数调用:
-        #   param.weight_loader(param, loaded_weight, shard_id)  # 即 #1 挂载的 loader.weight_loader -> _NPUOnlineWeightLoader._load()
+
+class Qwen3MoeForCausalLM:
+    def load_weights(self, weights):
+        param.weight_loader(param, loaded_weight, shard_id)  # 第 1216-1217 行: 触发 #1 挂载的 loader.weight_loader -> _NPUOnlineWeightLoader._load()
 
 class _NPUOnlineWeightLoader:
     def _load(self, loaded_weight, shard_keys, *args, **kwargs):
@@ -1160,11 +1172,15 @@ class _NPUOnlineWeightLoader:
         # 所有权重遍历完 -> model.load_weights() 返回 -> load_weights_only() 返回给 #2 load_weights_and_postprocess()
 
 # 4) 紧接着进入 postprocess_weights() 校验收尾 (loader.py:1135-1145 -> linear_method_npu.py:432-433 -> online_weight_loader.py:113-129)
+class DefaultModelLoader(BaseModelLoader):
     @staticmethod
     def postprocess_weights(model, target_device):
         for module, quant_method in _modules_with_quant_method(model):
-            quant_method.process_weights_after_loading(module)  # 对 Linear 调 NPUMXFP4W4A8LinearMethod.process_weights_after_loading:
-            # -> layer._npu_online_dense_loader.finish_post_load()  # 校验 state == 'converted' 且 prepared_layout 一致`
+            quant_method.process_weights_after_loading(module)
+
+class NPUMXFP4W4A8LinearMethod(_NPULinearMethodBase):
+    def process_weights_after_loading(self, layer):
+        layer._npu_online_dense_loader.finish_post_load()  # 第 432-433 行: 校验 state == 'converted' 且 prepared_layout 一致`
             },
             {
               num: 6, nodeId: "q-npu-linear", label: "Linear 推理前向（ModelRunner → Linear → npu_quant_matmul）",
@@ -1270,12 +1286,16 @@ class DefaultModelLoader(BaseModelLoader):
               file: "loader.py:335 · linear.py:271,489 · fused_moe_triton/layer.py:548,608,624 · modelslim/modelslim.py:771-791",
               callChain: "_initialize_model() -> LinearBase/FusedMoE.__init__() -> ModelSlimConfig.get_quant_method() -> (返回层 __init__) -> create_weights() & create_moe_runner()",
               chips: ["qkv -> MXFP8Scheme", "experts -> W4A8MXFP4MoE", "lm_head -> FLOAT"],
-              summary: "_initialize_model() 构造模型时，LinearBase/FusedMoE.__init__ 回调 ModelSlimConfig.get_quant_method() 为不同层挂上各自的 Scheme；返回后立刻在层 __init__ 中调用 create_weights() 与 create_moe_runner()。",
-              code: `# 1) 承接 Step 2 的 _initialize_model() -> 各层 __init__ (linear.py:271, 489 · fused_moe_triton/layer.py:548, 608, 624)
+              summary: "_initialize_model() 构造模型时，Linear 子类通过 super().__init__() 在父类 LinearBase.__init__ 中回调 ModelSlimConfig.get_quant_method() 绑定 self.quant_method 与 Scheme 后再调 create_weights()；FusedMoE 则在自身 __init__ 中绑定并调 create_weights() 与 create_moe_runner()。",
+              code: `# 1) 承接 Step 2 的 _initialize_model() -> 各层 __init__ (linear.py:271, 468, 489 · fused_moe_triton/layer.py:548, 608, 624)
+class LinearBase(torch.nn.Module):
+    def __init__(self, ..., quant_config=None, prefix=""):
+        self.quant_method = quant_config.get_quant_method(self, prefix=prefix)  # 第 271 行 ──▶ 调 #2 拿 QuantMethod
+
 class ColumnParallelLinear(LinearBase):
     def _initialize_partition(self, ..., quant_config=None, prefix=""):
-        super().__init__(..., quant_config=quant_config, prefix=prefix)  # LinearBase.__init__ 调 quant_config.get_quant_method() (#2)
-        self.quant_method.create_weights(layer=self, ..., weight_loader=...)  # ──▶ 返回后调 ModelSlimLinearMethod.create_weights() (Step 4 #1)
+        super().__init__(..., quant_config=quant_config, prefix=prefix)  # 第 468 行: 调上方 LinearBase.__init__() 绑定 self.quant_method
+        self.quant_method.create_weights(layer=self, ..., weight_loader=...)  # 第 489 行 ──▶ 返回后调 ModelSlimLinearMethod.create_weights() (Step 4 #1)
 
 # 2) srt/layers/quantization/modelslim/modelslim.py:771-791
 class ModelSlimConfig(QuantizationConfig):
@@ -1371,10 +1391,11 @@ class TransformerLoader(OnlineQuantizationComponentLoader):
         init_params = {"config": dit_config, "hf_config": config, "quant_config": quant_spec.runtime_quant_config}
         model = self.load_state_dict_model(model_cls=model_cls, init_params=init_params, ...)  # -> 内部调 maybe_load_fsdp_model() (#2)
 
-# 2) multimodal_gen/runtime/loader/fsdp_load.py:261, 326 -> mxfp4_npu.py:67-72
+# 2) multimodal_gen/runtime/loader/fsdp_load.py:261, 326
 def maybe_load_fsdp_model(model_cls, init_params, ...):
     model = initialize_model(model_cls, init_params, default_torch_dtype, torch.device("meta"))  # 触发各 DiT LinearBase.__init__ -> #3
 
+# 3) multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:67-72
 class NPUMXFP4Config(QuantizationConfig):
     def get_quant_method(self, layer, prefix: str):
         return NPUMXFP4DiffusionLinearMethod(self) if isinstance(layer, LinearBase) else None  # ──▶ 紧接在 __init__ 调 create_weights() (Step 3)`
