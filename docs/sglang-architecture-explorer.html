@@ -2158,16 +2158,20 @@ class DetokenizerManager(MultiHttpWorkerDetokenizerMixin):
                 out = self.handle_batch_token_id_out(recv_obj)  # 增量解码 token_id -> text，回传 TokenizerManager SSE`
       },
       'n-scheduler': {
-        file: 'python/sglang/srt/managers/scheduler.py:2274,4442,5519',
-        callChain: 'Scheduler.event_loop_overlap() -> get_next_batch_to_run(RadixCache) -> run_batch() -> TpModelWorker -> ModelRunner.forward()',
-        code: `# python/sglang/srt/managers/scheduler.py:2274, 4442, 5519
+        file: 'python/sglang/srt/managers/scheduler.py:2274,2294,2313-2333,4442,5519',
+        callChain: 'Scheduler.event_loop_overlap() -> ingest_requests() -> get_next_batch_to_run() -> run_batch() | pop_and_process(last_batch)',
+        code: `# python/sglang/srt/managers/scheduler.py:2274, 2294, 2313-2333, 4442, 5519
 class Scheduler:
     def event_loop_overlap(self):
         while True:
-            self.process_input_requests(recv_reqs)            # 接收来自 TokenizerManager 的请求进入 waiting_queue
-            batch = self.get_next_batch_to_run()              # 调 RadixCache.match_prefix() + 组批 ScheduleBatch
+            self.ingest_requests()  # 接收 TokenizerManager IPC 请求入 waiting_queue
+            plan = self.get_next_batch_to_run(running_batch=self.running_batch, last_batch=self.last_batch)
+            batch = plan.batch_to_run
             if batch:
-                result = self.run_batch(batch)                # Overlap 下发 TpModelWorker.forward_batch_generation() -> ModelRunner`
+                batch_result = self.run_batch(batch)  # Overlap 下发 TpModelWorker.forward_batch_generation()
+                self.result_queue.append((batch.copy(), batch_result))
+            if self.last_batch and not process_last_batch_early:
+                pop_and_process()  # 调 process_batch_result(tmp_batch, tmp_result) 处理上一批结果`
       },
       'n-radix-cache': {
         file: 'python/sglang/srt/mem_cache/radix_cache.py:369',
@@ -2180,16 +2184,16 @@ class RadixCache(BasePrefixCache):
         return MatchResult(device_indices=value, last_device_node=last_node, ...)`
       },
       'n-kv-mamba-pools': {
-        file: 'python/sglang/srt/mem_cache/memory_pool.py:442,2102',
-        callChain: 'ModelRunner.alloc_memory_pool() -> TokenToKVPool.set_kv_buffer() / MambaCachePool -> AttentionBackend',
-        code: `# python/sglang/srt/mem_cache/memory_pool.py:442, 2102
+        file: 'python/sglang/srt/mem_cache/memory_pool.py:382,442,2289,3008,4275',
+        callChain: 'ReqToTokenPool.alloc() | RadixAttention.forward() -> MHATokenToKVPool.set_kv_buffer() / HybridLinearKVPool',
+        code: `# python/sglang/srt/mem_cache/memory_pool.py:382, 442, 2289, 3008, 4275
 class ReqToTokenPool:
     def alloc(self, reqs: list[Req]) -> Optional[List[int]]:
-        # 为新请求分配 slot，供 ForwardBatch 查找 KV/Mamba 池偏移
+        # 为新请求分配映射表行索引，供 ForwardBatch 查找 KV/Mamba 池偏移
 
-class TokenToKVPool:
+class MHATokenToKVPool(KVCache, MHAKVView):
     def set_kv_buffer(self, layer, loc: torch.Tensor, cache_k: torch.Tensor, cache_v: torch.Tensor):
-        # 写入页式 KV 缓存 (支持 FP8/MXFP8/Int8 量化 KV 与 Mamba/GDN 状态池)`
+        # 写入页式 KV 缓存 (支持 FP8/MXFP8/FP4 量化 KV；HybridLinearKVPool 协同管理 Qwen3.5 GDN/Mamba 状态池)`
       },
       'n-model-runner': {
         file: 'srt/managers/tp_worker.py:329-330,478-513 · srt/model_executor/model_runner.py:555,822,1437,1984',
@@ -2227,16 +2231,19 @@ class _NPUOnlineWeightLoader:
             self.on_complete()   # 单层逻辑权重集齐瞬间触发量化，随后 source.data = torch.empty(0) 释放 BF16`
       },
       'n-srt-spec-disagg': {
-        file: 'srt/speculative/eagle_worker_v2.py:188,1581 · srt/disaggregation/',
-        callChain: 'Scheduler -> EagleDraftWorker.forward_batch_generation() -> EAGLEWorkerV2.verify(KV rollback) · P/D disaggregation',
-        code: `# srt/speculative/eagle_worker_v2.py:188, 1581 (先 draft 生成候选，再 target 校验)
+        file: 'srt/speculative/eagle_worker_v2.py:188,756,1581,1728,2303 · srt/disaggregation/',
+        callChain: 'Scheduler -> EAGLEWorkerV2.forward_batch_generation() -> EagleDraftWorker.draft() -> EAGLEWorkerV2.verify() · P/D disaggregation',
+        code: `# srt/speculative/eagle_worker_v2.py:188, 756, 1581, 1728, 2303
 class EagleDraftWorker(EagleDraftWorkerBase):
-    def forward_batch_generation(self, model_worker_batch: ModelWorkerBatch):
-        # 1) 使用 draft ModelRunner 自回归提出多步候选 token，并支持 P/D 分离联动
+    def draft(self, batch: ScheduleBatch, *, with_topology: bool = False):
+        # 1) 使用 draft runner 提出多步候选 token（EAGLEWorkerV2.forward_batch_generation 在 L1728 调度）
 
 class EAGLEWorkerV2(BaseSpecWorker):
-    def verify(self, batch: ScheduleBatch, ...):
-        # 2) 调 target ModelRunner 验证 draft tokens，保留命中树分支并同步 KV/GDN SSM state (#40419)`
+    def forward_batch_generation(self, batch: ScheduleBatch, ...):
+        # 2) 先驱动 EagleDraftWorker.draft(batch)，再调用 verify() 完成树校验
+
+    def verify(self, batch: ScheduleBatch, pp_proxy_tensors=None, grammar_barrier=None):
+        # 3) run_eagle_verify() 验证 draft tokens，同步 KV/GDN SSM state 与 P/D 分离联动 (#40419)`
       },
       'n-srt-quant': {
         file: 'srt/layers/quantization/__init__.py:96 · npu_mxfp4.py:76-129 · modelslim.py:771-791',
@@ -2258,8 +2265,8 @@ class ModelSlimConfig(QuantizationConfig):
         return UnquantizedLinearMethod() if layer.scheme is None else ModelSlimLinearMethod(self)`
       },
       'n-srt-moe': {
-        file: 'srt/layers/moe/fused_moe_triton/layer.py:548,608,624,1707,1836 · moe_runner/ascend.py:251-326',
-        callChain: 'FusedMoE.__init__() -> create_weights() & create_moe_runner() | FusedMoE.forward() -> run_moe_core() -> AscendRunnerCore.run()',
+        file: 'srt/layers/moe/fused_moe_triton/layer.py:548,608,624,1707,1756,1801,1836 · moe_runner/runner.py:192,248-256 · moe_runner/ascend.py:251-326',
+        callChain: 'FusedMoE.__init__() -> create_weights() & create_moe_runner() | FusedMoE.forward() -> forward_impl() -> run_moe_core() -> quant_method.apply() -> MoeRunner.run() -> AscendRunnerCore.run()',
         code: `# 1) 构图阶段: srt/layers/moe/fused_moe_triton/layer.py:548, 608, 624
 class FusedMoE(torch.nn.Module):
     def __init__(self, ..., quant_config=None, prefix=""):
@@ -2267,14 +2274,17 @@ class FusedMoE(torch.nn.Module):
         self.quant_method.create_weights(layer=self, ...)
         self.quant_method.create_moe_runner(self, self.moe_runner_config)  # 绑定 Ascend / Triton Runner
 
-# 2) 前向阶段: layer.py:1707, 1836 -> moe_runner/ascend.py:272-326
+# 2) 前向阶段: layer.py:1707,1756,1801,1836 -> runner.py:192,248-256 -> ascend.py:251-326
     def forward(self, hidden_states, topk_output):
+        return self.forward_impl(hidden_states, topk_output)
+
+    def forward_impl(self, hidden_states, topk_output):
         dispatch_output = self.dispatcher.dispatch(...)
         combine_input = self.run_moe_core(dispatch_output=dispatch_output)
         return self.dispatcher.combine(combine_input=combine_input)
 
     def run_moe_core(self, dispatch_output: DispatchOutput) -> CombineInput:
-        return self.quant_method.apply(layer=self, dispatch_output=dispatch_output)  # -> AscendRunnerCore.run()`
+        return self.quant_method.apply(layer=self, dispatch_output=dispatch_output)  # -> MoeRunner.run() -> AscendRunnerCore.run()`
       },
       'n-diff-pipeline': {
         file: 'multimodal_gen/runtime/entrypoints/cli/generate.py:214-218 · composed_pipeline_base.py:1190-1225',
@@ -2369,34 +2379,37 @@ class AscendAttnBackend(AttentionBackend):
         # Eager / Graph Replay Decode 注意力前向，并与 NPU Graph / Profiler (#47856) 协同`
       },
       'n-mlx-backend': {
-        file: 'srt/hardware_backend/mlx/tp_worker.py:68,133',
-        callChain: 'Scheduler.init_tp_model_worker(use_mlx) -> MlxTpModelWorker.forward_batch_generation() -> MLX Model',
-        code: `# srt/hardware_backend/mlx/tp_worker.py:68, 133
+        file: 'srt/hardware_backend/mlx/tp_worker.py:68,133,146,399,411',
+        callChain: 'Scheduler.init_tp_model_worker(use_mlx) -> MlxTpModelWorker.forward_batch_generation() -> _forward_batch_generation_mlx() -> async_forward_batch_generation_mlx() -> finalize_mlx_result()',
+        code: `# srt/hardware_backend/mlx/tp_worker.py:68, 133, 146, 399, 411
 class MlxTpModelWorker(TpModelWorker):
-    def forward_batch_generation(self, model_worker_batch: ModelWorkerBatch):
-        # Apple Silicon 统一内存原生 MLX 推理入口 (R3.4 Paged Attn / R3.5 量化 KV 落点)
-        return self._mlx_model_runner.forward(model_worker_batch)`
+    def forward_batch_generation(self, batch: Optional[ScheduleBatch], ...):
+        if batch is not None:
+            self._ensure_mlx_pool_initialized()
+            return self._forward_batch_generation_mlx(batch)  # -> async_forward_batch_generation_mlx() + finalize_mlx_result()`
       },
       'n-gpu-backend': {
-        file: 'srt/platforms/cuda.py:47 · sglang/srt/layers/quantization/',
-        callChain: 'DefaultModelLoader._get_quantization_config() -> CudaPlatform.get_device_capability() -> SM90/SM120 Kernel',
-        code: `# srt/platforms/cuda.py:47
-class CudaPlatform(Platform):
+        file: 'srt/platforms/cuda.py:20,47,103 · sglang/srt/layers/quantization/',
+        callChain: 'CudaSRTPlatform(CudaDeviceMixin, SRTPlatform) -> get_device_capability() -> SM90/SM120 Kernel',
+        code: `# srt/platforms/cuda.py:20, 47, 103
+class CudaDeviceMixin(DeviceMixin):
     def get_device_capability(self, device_id: int = 0) -> DeviceCapability:
         major, minor = torch.cuda.get_device_capability(device_id)
-        return DeviceCapability(major=major, minor=minor)  # SM90(H20 FP8/W8A8) / SM120(5080 NVFP4/MXFP4)`
+        return DeviceCapability(major=major, minor=minor)  # SM90(H20 FP8/W8A8) / SM120(5080 NVFP4/MXFP4)
+
+class CudaSRTPlatform(CudaDeviceMixin, SRTPlatform): ...`
       },
       'n-platform-contract': {
-        file: 'srt/platforms/interface.py:54,81 · multimodal_gen/runtime/platforms/mps.py:21',
-        callChain: 'SRTPlatform / PlatformCapabilities -> MpsPlatform (Apple M5 working set) & is_npu() import guard',
+        file: 'srt/platforms/interface.py:54,81 · multimodal_gen/runtime/platforms/mps.py:21,55,60,66',
+        callChain: 'SRTPlatform / PlatformCapabilities -> MpsPlatform.{get_device_total_memory, get_current_memory_usage, get_available_gpu_memory} & is_npu() import guard',
         code: `# 1) srt/platforms/interface.py:54, 81
 class PlatformCapabilities(msgspec.Struct, frozen=True, kw_only=True):
     # 声明各硬件端能力契约；NPU 顶层导入须用 sglang.srt.utils.is_npu() 保护
 
-# 2) multimodal_gen/runtime/platforms/mps.py:21 (R3.1)
+# 2) multimodal_gen/runtime/platforms/mps.py:21, 55, 60, 66 (R3.1)
 class MpsPlatform(Platform):
-    def get_device_memory(self, device_id: int = 0) -> int:
-        # 使用 torch.mps.current_allocated_memory() 与推荐工作集上限统计真实显存`
+    def get_available_gpu_memory(cls, device_id: int = 0, ...) -> float:
+        # 结合 get_device_total_memory() 与 torch.mps.current_allocated_memory() 返回可用工作集`
       },
       'n-npu-csrc-ops': {
         file: 'sgl-kernel-npu/csrc/{chunk_gated_delta_rule,cache_location_assign,activation}',
@@ -2407,12 +2420,14 @@ class MpsPlatform(Platform):
 // 3. situ_mxfp8_quant / GroupedMatmulSwigluQuant: 融合量化与 MoE 分组乘`
       },
       'n-npu-target-provider': {
-        file: 'sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21,60',
-        callChain: 'bash build.sh -a kernels 910|950 -> stage_target_providers() -> target_providers/{Ascend910,Ascend950}',
-        code: `# sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21, 60 (G4 / #638)
-def stage_target_providers(root: Path, target: str) -> None:
-    modules = collect_provider_modules(root, target)  # 按 Ascend910 / Ascend950 构建期选入对应 provider
-    # 将 target_providers/<target>/ 打包进 wheel，SGLang 仅调稳定 API，零运行时代际分支 (RFC #35709)`
+        file: 'sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21-49,60',
+        callChain: 'setup.py build -> stage_target_providers(source_root, build_lib, target) -> target_providers/{Ascend910,Ascend950} -> build_lib/sgl_kernel_npu',
+        code: `# sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21-49, 60 (G4 / #638)
+def stage_target_providers(source_root: Path, build_lib: Path, target: str) -> None:
+    provider_root = source_root / "target_providers" / target
+    for src in sorted(provider_root.rglob("*.py")):
+        shutil.copy2(src, build_lib / "sgl_kernel_npu" / src.relative_to(provider_root))
+# CI 侧另通过 collect_provider_modules(root, target) 校验 910/950 provider 集合一致 (RFC #35709)`
       },
       'n-kernel-metal': {
         file: 'python/sglang/kernels/aot/csrc/metal/rope_pool_fused.metal',
@@ -2486,27 +2501,29 @@ pub async fn route_request(req: GenerateRequest, workers: &[Worker]) -> Result<R
           },
           {
             num: '2', phase: 'API 协议入口：OpenAI Chat 适配与流式派发', nodeId: 'n-http-entrypoints',
-            file: 'srt/entrypoints/http_server.py:1889-1895 · srt/entrypoints/openai/serving_chat.py:390,2427,2544',
-            callChain: 'http_server.openai_v1_chat_completions() -> OpenAIServingChat.handle_request() -> _handle_streaming_request() -> self.tokenizer_manager.generate_request()',
-            chips: ['POST /v1/chat/completions', 'ChatTemplate 适配', 'StreamingResponse'],
-            summary: 'HTTP 请求首先命中 FastAPI 路由 openai_v1_chat_completions()，再转发给 OpenAIServingChat.handle_request() 应用对话模板与采样参数适配，随后按流式/非流式分支调用 self.tokenizer_manager.generate_request() 进入异步请求引擎。',
-            code: `# 1) 承接 Step 1 HTTP 转发 (srt/entrypoints/http_server.py:1889-1895)
+            file: 'srt/entrypoints/http_server.py:1889-1898 · srt/entrypoints/openai/serving_chat.py:390,2427,2435,2455,2463,2544',
+            callChain: 'http_server.openai_v1_chat_completions() -> OpenAIServingChat.handle_request() -> _handle_streaming_request() -> _generate_chat_stream() -> self.tokenizer_manager.generate_request()',
+            chips: ['POST /v1/chat/completions', 'ChatTemplate 适配', '_ClosingStreamingResponse'],
+            summary: 'HTTP 请求首先命中 FastAPI 路由 openai_v1_chat_completions()，转发给 OpenAIServingChat.handle_request() 完成请求校验与 ChatTemplate 适配后进入 _handle_streaming_request()，创建 _generate_chat_stream() 异步生成器并调用 self.tokenizer_manager.generate_request() 推入异步推理引擎。',
+            code: `# 1) 承接 Step 1 HTTP 转发 (srt/entrypoints/http_server.py:1889-1898)
 @app.post("/v1/chat/completions", dependencies=[Depends(validate_json_request)])
 async def openai_v1_chat_completions(request: ChatCompletionRequest, raw_request: Request):
     return model_json_response(
         await raw_request.app.state.openai_serving_chat.handle_request(request, raw_request)  # ──▶ 调 #2
     )
 
-# 2) srt/entrypoints/openai/serving_chat.py:390, 2427, 2544
+# 2) srt/entrypoints/openai/serving_chat.py:390, 2427, 2435, 2455, 2463, 2544
 class OpenAIServingChat(OpenAIServingBase):
     async def handle_request(self, request, raw_request):
-        # 解析 ChatCompletionRequest、校验 Tool/Grammar 约束并转换为内部 adapted_request
         return await self._handle_streaming_request(adapted_request, request, raw_request)
 
     async def _handle_streaming_request(self, adapted_request, request, raw_request):
+        generator = self._generate_chat_stream(adapted_request, request, raw_request, wire=wire_response)
+        return _ClosingStreamingResponse(prepend_first_chunk(), media_type="text/event-stream", ...)
+
+    async def _generate_chat_stream(self, adapted_request, request, raw_request, ...):
         # ──▶ 交接给 Step 3: 异步迭代 TokenizerManager 输出流（SSE 推回给 sgl-router / 客户端）
-        stream = self.tokenizer_manager.generate_request(adapted_request, raw_request)
-        return StreamingResponse(self._stream_generator(stream), media_type="text/event-stream")`
+        stream = self.tokenizer_manager.generate_request(adapted_request, raw_request)`
           },
           {
             num: '3', phase: '主进程 AsyncIO：分词预处理 & ZMQ IPC 投递', nodeId: 'n-tokenizer-mgr',
@@ -2526,31 +2543,35 @@ class TokenizerManager:
           },
           {
             num: '4', phase: '调度进程：CPU-GPU 重叠循环与批构建', nodeId: 'n-scheduler',
-            file: 'python/sglang/srt/managers/scheduler.py:2274,4442,5519',
-            callChain: 'Scheduler.event_loop_overlap() -> process_input_requests() -> get_next_batch_to_run() -> run_batch()',
+            file: 'python/sglang/srt/managers/scheduler.py:2274,2294,2313-2333,4442,5519',
+            callChain: 'Scheduler.event_loop_overlap() -> ingest_requests() -> get_next_batch_to_run() -> run_batch() -> pop_and_process(last_batch) -> process_batch_result()',
             chips: ['独立子进程', 'Continuous Batching', 'CPU-GPU Overlap'],
-            summary: 'Scheduler 在独立子进程运行 event_loop_overlap()：从 ZMQ 收取新请求并入队；调 get_next_batch_to_run() 协同 RadixCache 复用前缀（Step 5）及池分配（Step 6）组成 ScheduleBatch；通过 run_batch() 与上一轮 GPU 结果重叠下发本轮前向（Step 7）。',
-            code: `# 承接 Step 3 的 ZMQ IPC 消息 (srt/managers/scheduler.py:2274, 4442, 5519)
+            summary: 'Scheduler 在独立子进程运行 event_loop_overlap()：先调 ingest_requests() 从 ZMQ 收取新请求；再调 get_next_batch_to_run() 协同 RadixCache 前缀匹配（Step 5）及池分配（Step 6）组成 ScheduleBatch；下发 run_batch()（Step 7）的同时，用 pop_and_process() 处理上一轮 last_batch 的 GPU 结果实现 CPU-GPU 重叠。',
+            code: `# 承接 Step 3 的 ZMQ IPC 消息 (srt/managers/scheduler.py:2274, 2294, 2313-2333, 4442, 5519)
 class Scheduler:
     def event_loop_overlap(self):
         while True:
-            recv_reqs = self.recv_requests()
-            self.process_input_requests(recv_reqs)            # 新请求进入 waiting_queue
-            batch = self.get_next_batch_to_run()              # ──▶ 调 Step 5 (RadixCache 前缀匹配) 与 Step 6 (Pool 分配)
+            self.ingest_requests()  # 接收 TokenizerManager 队列请求进入 waiting_queue
+            plan = self.get_next_batch_to_run(running_batch=self.running_batch, last_batch=self.last_batch)  # ──▶ Step 5 & 6
+            batch = plan.batch_to_run
             if batch:
-                result = self.run_batch(batch)                # ──▶ 交接给 Step 7: 下发 ForwardBatch 到 TpModelWorker
-                self.process_batch_result(batch, result)      # 发送 BatchTokenIDOutput 到 Step 8 Detokenizer`
+                batch_result = self.run_batch(batch)  # ──▶ 交接给 Step 7: 下发 ForwardBatch 到 TpModelWorker
+                self.result_queue.append((batch.copy(), batch_result))
+            if self.last_batch and not process_last_batch_early:
+                pop_and_process()  # 调 self.process_batch_result(tmp_batch, tmp_result) 处理上一批并推向 Step 8 Detokenizer`
           },
           {
             num: '5', phase: '前缀缓存：RadixTree 最长公共前缀命中', nodeId: 'n-radix-cache',
-            file: 'scheduler.py:4442,4614 · schedule_policy.py:2142 · radix_cache.py:282,369',
-            callChain: 'Scheduler.get_next_batch_to_run() -> get_new_batch_prefill() -> PrefillAdder.add_one_req() -> RadixCache.match_prefix() -> _match_prefix_helper()',
+            file: 'scheduler.py:4442,4614,4971 · schedule_batch.py:1174,1218 · schedule_policy.py:2142 · radix_cache.py:282,369',
+            callChain: 'Scheduler.get_next_batch_to_run() -> get_new_batch_prefill() -> _get_new_batch_prefill_raw() -> Req.init_next_round_input() -> match_kv_cache() -> RadixCache.match_prefix() -> PrefillAdder.add_one_req()',
             chips: ['O(len) 树匹配', '自动 KV 复用', 'LRU 驱逐'],
-            summary: 'Scheduler.get_next_batch_to_run() 调 get_new_batch_prefill() 经 PrefillAdder.add_one_req() 触发 self.tree_cache.match_prefix()：沿 RadixTree 匹配 token_ids，返回已驻留显存的 KV 页索引（device_indices）与树节点锁，未命中部分进入 Step 6 分配新槽位。',
-            code: `# 1) 承接 Step 4 组批调用链 (scheduler.py:4442, 4614 -> schedule_policy.py:2142)
+            summary: 'Scheduler.get_next_batch_to_run() 调 get_new_batch_prefill() -> _get_new_batch_prefill_raw()，对候选请求调用 Req.init_next_round_input(self.tree_cache) -> match_kv_cache() 触发 RadixCache.match_prefix() 获取已驻留显存的 KV 页索引；随后由 PrefillAdder.add_one_req() 按预算准入并在 Step 6 分配后缀槽位。',
+            code: `# 1) 承接 Step 4 组批调用链 (scheduler.py:4614, 4971 -> schedule_batch.py:1174, 1218 -> schedule_policy.py:2142)
 class Scheduler:
-    def get_new_batch_prefill(self, running_batch: ScheduleBatch):
-        # 经 PrefillAdder.add_one_req() -> self.tree_cache.match_prefix(MatchPrefixParams(...))  ──▶ 调 #2
+    def _get_new_batch_prefill_raw(self, ...):
+        for req in candidates:
+            req.init_next_round_input(self.tree_cache, defer_cow_slot=defer_cow_slot)  # match_kv_cache() ──▶ 调 #2
+            add_result = adder.add_one_req(req, ...)  # 按匹配后的 prefix_len 与显存预算决定准入
 
 # 2) srt/mem_cache/radix_cache.py:282, 369
 class RadixCache(BasePrefixCache):
@@ -2582,27 +2603,28 @@ class MHATokenToKVPool(KVCache, MHAKVView):
           },
           {
             num: '7', phase: 'Worker 与模型前向：图重放 / Attention / MoE / 采样', nodeId: 'n-model-runner',
-            file: 'scheduler.py:5519,5707 · tp_worker.py:640 · model_runner.py:1984,2170,2219,2268',
+            file: 'scheduler.py:5519,5707 · tp_worker.py:640,673,705-709,725 · model_runner.py:1984,2170,2219,2268 · eager_runner.py:199,249',
             callChain: 'Scheduler.run_batch() -> TpModelWorker.forward_batch_generation() -> ModelRunner.forward() -> _forward_raw() -> decode_cuda_graph_runner / eager_runner.execute() -> model.forward() & sample()',
-            chips: ['CUDA/NPU Graph 重放', 'Paged Attn + MoE', 'Sampling -> BatchTokenIDOutput'],
-            summary: 'Scheduler.run_batch() 调 self.tp_worker.forward_batch_generation()，驱动 ModelRunner.forward() -> _forward_raw() 走 Graph Replay 或 EagerRunner.execute() 执行 model.forward()（读写 Step 6 KV Pool，量化内核见量化专题图），最后采样得到 next_token_ids 回传 Scheduler。',
+            chips: ['CUDA/NPU Graph 重放', 'ModelRunnerOutput -> GenerationBatchResult', 'Sampling -> BatchTokenIDOutput'],
+            summary: 'Scheduler.run_batch() 调 self.tp_worker.forward_batch_generation(batch)，构造 ForwardBatch 后调 ModelRunner.forward() -> _forward_raw() 走 Graph Replay 或 EagerRunner.execute()（按 Mode 调 _execute_decode/_execute_extend -> model_runner.model.forward()），将返回的 ModelRunnerOutput 解包并采样封装为 GenerationBatchResult 回传 Scheduler。',
             code: `# 1) 承接 Step 4 Scheduler.run_batch() (scheduler.py:5519, 5707)
 class Scheduler:
     def run_batch(self, batch: ScheduleBatch):
-        batch_result = self.tp_worker.forward_batch_generation(model_worker_batch)  # ──▶ 调 #2
+        return self.tp_worker.forward_batch_generation(batch)  # ──▶ 调 #2
 
-# 2) srt/managers/tp_worker.py:640
+# 2) srt/managers/tp_worker.py:640, 673, 705-709, 725
 class TpModelWorker(BaseTpWorker):
-    def forward_batch_generation(self, model_worker_batch: ModelWorkerBatch):
-        forward_batch = ForwardBatch.init_new(model_worker_batch, self.model_runner)
-        logits_output, can_run_cuda_graph = self.model_runner.forward(forward_batch)  # ──▶ 调 #3
-        next_token_ids = self.model_runner.sample(logits_output, forward_batch)
-        return logits_output, next_token_ids, can_run_cuda_graph  # ──▶ 返回 Scheduler 发往 Step 8
+    def forward_batch_generation(self, batch: Optional[ScheduleBatch], ...):
+        forward_batch = ForwardBatch.init_new(batch, self.model_runner, ...)
+        out = self.model_runner.forward(forward_batch, pp_proxy_tensors=pp_proxy_tensors)  # ──▶ 调 #3
+        logits_output, can_run_cuda_graph = out.logits_output, out.can_run_graph
+        batch_result = GenerationBatchResult(logits_output=logits_output, can_run_cuda_graph=can_run_cuda_graph, ...)
+        return batch_result  # 返回 Scheduler，采样后推向 Step 8
 
-# 3) srt/model_executor/model_runner.py:1984, 2170, 2219, 2268
+# 3) srt/model_executor/model_runner.py:1984, 2170, 2219, 2268 -> eager_runner.py:199, 249
 class ModelRunner:
     def forward(self, forward_batch: ForwardBatch, ...):
-        return self._forward_raw(forward_batch, pp_proxy_tensors)  # 内部调 decode_cuda_graph_runner / eager_runner.execute() -> self.model.forward()`
+        return self._forward_raw(forward_batch, pp_proxy_tensors)  # 调 Graph Runner 或 eager_runner.execute() -> model.forward()`
           },
           {
             num: '8', phase: '异步反分词：Detokenizer 增量解码与 SSE 回传', nodeId: 'n-detokenizer',
@@ -2693,35 +2715,40 @@ class ComposedPipelineBase:
           },
           {
             num: '4', phase: '去噪加速：DenoisingStage + TeaCache / Cache-DiT / SP', nodeId: 'n-diff-cache-bcg-sp',
-            file: 'stages/denoising.py:310,563,604,2035 · multimodal_gen/runtime/cache/teacache.py:55,307 · wanvideo.py:448,1376',
-            callChain: 'executor -> DenoisingStage.forward() -> TeaCacheMixin.should_skip_forward_for_cached_states() -> self.transformer() (WanTransformer3DModel -> WanTransformerBlock)',
+            file: 'stages/denoising.py:310,2035,2073,2291,2647,2670 · multimodal_gen/runtime/cache/teacache.py:55,307 · wanvideo.py:448,1376,1594,1757,1791',
+            callChain: 'executor -> DenoisingStage.forward() -> _run_denoising_loop() -> _predict_noise_with_cfg() -> _predict_noise() -> WanTransformer3DModel.forward() -> TeaCacheMixin.should_skip_forward_for_cached_states() -> WanTransformerBlock',
             chips: ['TeaCache / Cache-DiT', 'Ulysses-SP 序列并行', 'Breakable CUDA/NPU Graph'],
-            summary: 'executor 驱动 DenoisingStage.forward() 进行多步迭代去噪：每步先通过 TeaCacheMixin / Cache-DiT 判断步间残差变化是否低于阈值以跳过冗余计算；未跳过则切分序列执行 Ulysses-SP 并调用 self.transformer(...)（WanTransformer3DModel -> WanTransformerBlock），进入 Step 5 Attention。',
-            code: `# 1) 承接 Step 3 ComposedPipelineBase -> executor (stages/denoising.py:310, 563, 604, 2035)
+            summary: 'executor 驱动 DenoisingStage.forward() -> _run_denoising_loop() 进行多步去噪，经 _predict_noise_with_cfg() -> _predict_noise() 调用 current_model(**call_kwargs) 进入 WanTransformer3DModel.forward()：先调继承自 TeaCacheMixin 的 should_skip_forward_for_cached_states() 判断能否复用缓存，否则逐 block 执行 WanTransformerBlock 进入 Step 5。',
+            code: `# 1) 承接 Step 3 ComposedPipelineBase -> executor (stages/denoising.py:2035, 2073, 2291, 2647, 2670)
 class DenoisingStage(PipelineStage):
     def forward(self, batch: Req, server_args: ServerArgs) -> Req:
-        self._maybe_enable_cache_dit_and_torch_compile(num_inference_steps, batch)
-        # 在去噪 timestep 循环内调用 self.transformer(...)（每次先经 #2 TeaCacheMixin 判定，再进 WanTransformer3DModel -> WanTransformerBlock -> Step 5）
+        timesteps_cpu = self._run_denoising_loop(ctx, batch, server_args)  # 经 _predict_noise_with_cfg -> _predict_noise():
+        # model_output = current_model(**call_kwargs)  ──▶ 调 #2 WanTransformer3DModel.forward()
 
-# 2) multimodal_gen/runtime/cache/teacache.py:55, 307
-class TeaCacheMixin:
-    def should_skip_forward_for_cached_states(self, **kwargs: dict[str, Any]) -> bool:
-        # 比较相邻 timestep embedding 相对变化率；命中时直接复用上次残差，跳过本步 DiT 算子`
+# 2) wanvideo.py:1376, 1594, 1757, 1791 · cache/teacache.py:55, 307 (CachableDiT 继承 TeaCacheMixin)
+class WanTransformer3DModel(CachableDiT, LayerwiseOffloadableModuleMixin):
+    def forward(self, hidden_states, encoder_hidden_states, timestep, ...):
+        if self.should_skip_forward_for_cached_states(timestep_proj=timestep_proj, temb=temb):
+            hidden_states = self.retrieve_cached_states(hidden_states)  # TeaCacheMixin 命中缓存跳过计算
+        else:
+            for block, kv_kwargs in zip(self.blocks[:-1], text_kv_kwargs):
+                hidden_states = block(...)  # ──▶ 进入 Step 5 WanTransformerBlock.forward()`
           },
           {
             num: '5', phase: 'Attention 执行：WanTransformerBlock 调度选定后端', nodeId: 'n-diff-attn',
-            file: 'wanvideo.py:448 · multimodal_gen/runtime/layers/attention/selector.py:260',
-            callChain: 'WanTransformerBlock.forward() -> self.attn1() -> DistributedAttention.forward() -> Step 2 选定的 AscendFA / FlashAttn / Sage / FP8_FA',
+            file: 'wanvideo.py:448,733,983,1035,1038,1060,1119 · multimodal_gen/runtime/layers/attention/selector.py:260',
+            callChain: 'WanTransformerBlock.forward() -> _project_qkv() -> _self_attention() -> self.attn1() -> DistributedAttention.forward() -> Step 2 选定的 AscendFA / FlashAttn / Sage / FP8_FA',
             chips: ['Ulysses-SP 协同', 'SM120 FP8_FA / Sage', 'Ascend FA (#45550)'],
-            summary: 'WanTransformerBlock.forward() 调 self.attn1(...)（DistributedAttention.forward()），执行 Step 2 构图期经 selector.py:get_attn_backend() 选定的 Ascend FlashAttention（#45550）、NVIDIA FP8_FA / SageAttention 或标准 SDPA，并与 Ulysses-SP All-to-All 协同后调用 Step 6 sglang.kernels.ops 原语。',
-            code: `# 1) 承接 Step 4 WanTransformerBlock.forward() -> self.attn1(...)
-# DistributedAttention.forward() 执行 Step 2 构图期经 selector.py:260 选定的后端:
+            summary: 'WanTransformerBlock.forward() 先调 self._project_qkv(norm_hidden_states) 经 ColumnParallelLinear 投影 Q/K/V，再调 self._self_attention() -> self.attn1(query, key, value) 进入 DistributedAttention，执行 Step 2 selector.get_attn_backend() 绑定的后端并调用 Step 6 sglang.kernels.ops 原语。',
+            code: `# 1) 承接 Step 4 WanTransformer3DModel.forward() (wanvideo.py:983, 1035, 1038, 1060, 1119)
+class WanTransformerBlock(nn.Module):
+    def forward(self, hidden_states, encoder_hidden_states, temb, freqs_cis, ...):
+        query, key, value = self._project_qkv(norm_hidden_states)  # to_q / to_k / to_v ColumnParallelLinear
+        attn_output = self._self_attention(query, key, value, freqs_cis, ...)  # 内部调用 self.attn1(query, key, value)
 
-# 2) multimodal_gen/runtime/layers/attention/selector.py:260 (构图期选型契约)
+# 2) multimodal_gen/runtime/layers/attention/selector.py:260 (Step 2 构图期选型契约)
 def get_attn_backend(head_size: int, dtype: torch.dtype, ..., quant_algo: str | None = None):
-    # 按当前硬件平台、Ulysses-SP 分布布局与量化参数返回具体 AttentionBackend 实现:
-    # - Ascend NPU: ascend_fa（支持 MXFP8 注意力，#45550）
-    # - NVIDIA CUDA (SM90/SM120): FlashAttention / SageAttention / FP8_FA
+    # 按硬件平台、Ulysses-SP 分布布局与量化参数返回 AttentionBackend (Ascend FA #45550 / FP8_FA / Sage)
     # ──▶ 后端前向再调用 Step 6 sglang.kernels.ops 融合原语`
           },
           {
@@ -2756,7 +2783,7 @@ sglang serve --model-path Qwen3-8B --device mps                    # 3) Apple Si
         steps: [
           {
             num: '1', phase: '平台抽象与契约：惰性探测 & Mps/NPU Guard', nodeId: 'n-platform-contract',
-            file: 'srt/platforms/__init__.py:38,50,68,163-184,219-224 · platforms/interface.py:54,81 · multimodal_gen/runtime/platforms/mps.py:21',
+            file: 'srt/platforms/__init__.py:38,50,68,163-184,219-224 · platforms/interface.py:54,81 · multimodal_gen/runtime/platforms/mps.py:21,55,60,66',
             callChain: '__getattr__("current_platform") -> _resolve_platform() -> _is_cuda/_is_npu/_is_mps_available() + PlatformCapabilities',
             chips: ['PEP 562 current_platform', 'is_npu() 顶层保护', 'MpsPlatform 工作集显存 (R3.1)'],
             summary: '模块首次访问 sglang.srt.platforms.current_platform 时触发 _resolve_platform() 自动识别 CUDA / NPU / MPS 硬件并返回 PlatformCapabilities 冻结契约；跨平台代码需使用 is_npu() 保护 NPU 专属导入，避免非昇腾环境导入崩溃。',
@@ -2768,9 +2795,9 @@ def __getattr__(name: str):
             _current_platform = _resolve_platform()  # 依序探测 _is_cuda_available / _is_npu_available / _is_mps_available
         return _current_platform                     # ──▶ 交接给 Step 2 ModelRunner 读取硬件契约
 
-# 2) srt/platforms/interface.py:54, 81 & multimodal_gen/runtime/platforms/mps.py:21
+# 2) srt/platforms/interface.py:54, 81 & multimodal_gen/runtime/platforms/mps.py:21, 55, 60, 66
 class PlatformCapabilities(msgspec.Struct, frozen=True, kw_only=True):
-    # 声明统一硬件能力契约（如 fp8 / bf16 / graph 支持）；MpsPlatform.get_device_memory() 上报推荐工作集上限`
+    # 声明统一硬件能力契约；MpsPlatform.get_available_gpu_memory() / get_current_memory_usage() 上报工作集可用内存`
           },
           {
             num: '2', phase: '统一执行装配：Scheduler 与 ModelRunner 按平台绑定后端', nodeId: 'n-model-runner',
@@ -2813,38 +2840,43 @@ class AscendAttnBackend(AttentionBackend):
           },
           {
             num: '4', phase: '昇腾算子构建期分发：910 / 950 Target Provider', nodeId: 'n-npu-target-provider',
-            file: 'sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21,60',
-            callChain: 'bash build.sh -a kernels 910|950 -> stage_target_providers() -> collect_provider_modules() -> target_providers/{Ascend910,Ascend950} -> Step 3 调稳定 API',
+            file: 'sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21-49,60',
+            callChain: 'setup.py build -> stage_target_providers(source_root, build_lib, target) -> target_providers/{Ascend910,Ascend950} -> build_lib/sgl_kernel_npu -> Step 3 调稳定 API',
             chips: ['RFC #35709 构建期分层', '零 is_npu_a5() 运行时分支', 'Target Wheel 分发'],
-            summary: '按 RFC #35709 约定，可隐藏在单算子后的昇腾代际差异（如 Ascend 910 与 950/A5）不在 SGLang Python 侧写运行时判断，而是由 sgl-kernel-npu 在构建 wheel 时通过 stage_target_providers() 选入对应目标芯片实现，使 Step 3 SGLang 运行期仅调稳定 API。',
-            code: `# 支撑 Step 3 的构建期算子分发 (sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21, 60)
-def stage_target_providers(root: Path, target: str) -> None:
-    modules = collect_provider_modules(root, target)  # 构建期按 Ascend910 / Ascend950 选入唯一 provider
-    # 打入 target_providers/<target>/ 进入 wheel；Step 3 SGLang 侧保持零运行时代际 if-else 分支`
+            summary: '按 RFC #35709 约定，可隐藏在单算子后的昇腾代际差异（如 Ascend 910 与 950/A5）不在 SGLang Python 侧写运行时判断，而是由 sgl-kernel-npu 在构建 wheel 时通过 stage_target_providers() 将 target_providers/<target>/ 选入 wheel，使 Step 3 SGLang 运行期仅调稳定 API。',
+            code: `# 支撑 Step 3 的构建期算子分发 (sgl-kernel-npu/python/sgl_kernel_npu/build_tools/target_provider.py:21-49, 60)
+def stage_target_providers(source_root: Path, build_lib: Path, target: str) -> None:
+    provider_root = source_root / "target_providers" / target
+    for src in sorted(provider_root.rglob("*.py")):
+        shutil.copy2(src, build_lib / "sgl_kernel_npu" / src.relative_to(provider_root))
+# CI 侧通过 collect_provider_modules(root, target) 校验 910/950 provider 一致性；Step 3 SGLang 保持零运行时代际分支`
           },
           {
             num: '5', phase: 'NVIDIA CUDA 后端：SM90 (H20) 与 SM120 (RTX 5080)', nodeId: 'n-gpu-backend',
-            file: 'srt/platforms/cuda.py:47 · sglang/srt/layers/quantization/',
-            callChain: 'ModelRunner.init_attention_backends() / quant_config -> CudaPlatform.get_device_capability() -> SM90(FP8/W8A8) | SM120(NVFP4/Cutlass/ModelOpt) + FlashInfer',
+            file: 'srt/platforms/cuda.py:20,47,103 · sglang/srt/layers/quantization/',
+            callChain: 'ModelRunner.init_attention_backends() / quant_config -> CudaSRTPlatform.get_device_capability() -> SM90(FP8/W8A8) | SM120(NVFP4/Cutlass/ModelOpt) + FlashInfer',
             chips: ['SM90 H20 验证闭环', 'SM120 RTX 5080 FP4/FP8', 'FlashInfer / Cutlass'],
-            summary: '在 NVIDIA GPU 端，Step 2 ModelRunner.init_attention_backends() 与量化配置查询 CudaPlatform.get_device_capability() 识别计算能力后自动切换内核路径：H20 (SM90) 聚焦 FP8/W8A8 与多卡吞吐；RTX 5080 (SM120) 启用 Blackwell Cutlass / ModelOpt FP4、FP8 FlashAttention 与可中断 CUDA Graph（R2.1–R2.5）。',
-            code: `# 承接 Step 1-2 ModelRunner.init_attention_backends() / quant_config 查询 CUDA 能力 (srt/platforms/cuda.py:47)
-class CudaPlatform(Platform):
+            summary: '在 NVIDIA GPU 端，Step 2 ModelRunner.init_attention_backends() 与量化配置查询 CudaSRTPlatform.get_device_capability()（继承自 CudaDeviceMixin）识别计算能力后自动切换内核路径：H20 (SM90) 聚焦 FP8/W8A8；RTX 5080 (SM120) 启用 Blackwell Cutlass / ModelOpt FP4、FP8_FA 与可中断 CUDA Graph（R2.1–R2.5）。',
+            code: `# 承接 Step 1-2 ModelRunner.init_attention_backends() / quant_config 查询 CUDA 能力 (srt/platforms/cuda.py:20, 47, 103)
+class CudaDeviceMixin(DeviceMixin):
     def get_device_capability(self, device_id: int = 0) -> DeviceCapability:
         major, minor = torch.cuda.get_device_capability(device_id)
-        return DeviceCapability(major=major, minor=minor)  # (9,0)->H20 FP8/W8A8 | (12,0)->SM120 NVFP4/FP8_FA`
+        return DeviceCapability(major=major, minor=minor)  # (9,0)->H20 FP8/W8A8 | (12,0)->SM120 NVFP4/FP8_FA
+
+class CudaSRTPlatform(CudaDeviceMixin, SRTPlatform): ...`
           },
           {
             num: '6', phase: 'Apple M5 后端：MLX Worker + Metal AOT Shaders', nodeId: 'n-mlx-backend',
-            file: 'srt/managers/scheduler.py:1110-1113 · srt/hardware_backend/mlx/tp_worker.py:68,133,411 · kernels/aot/csrc/metal/rope_pool_fused.metal',
-            callChain: 'Scheduler.init_tp_model_worker() (if use_mlx()) -> MlxTpModelWorker -> forward_batch_generation() -> _forward_batch_generation_mlx() -> Metal AOT',
+            file: 'srt/managers/scheduler.py:1110-1113 · srt/hardware_backend/mlx/tp_worker.py:68,133,146,399,411 · kernels/aot/csrc/metal/rope_pool_fused.metal',
+            callChain: 'Scheduler.init_tp_model_worker() (if use_mlx()) -> MlxTpModelWorker.forward_batch_generation() -> _forward_batch_generation_mlx() -> async_forward_batch_generation_mlx() -> finalize_mlx_result() -> Metal AOT',
             chips: ['Apple M5 48GB 统一内存', 'R3.3 RMSNorm/AdaLN Metal', 'R3.4/R3.5 Paged & 量化 KV'],
-            summary: '在 Apple Silicon M5 上，Step 2 Scheduler.init_tp_model_worker() 命中 if use_mlx() 分支，拉起 MlxTpModelWorker 替代常规 TpModelWorker：利用统一内存零拷贝与 MLX 调度（forward_batch_generation -> _forward_batch_generation_mlx）执行推理，并逐步下沉至 sgl-kernel Metal AOT（rope_pool_fused.metal 等 R3.3/R3.4 原生 Shader）。',
-            code: `# 承接 Step 2 Scheduler.init_tp_model_worker() 的 if use_mlx() 分支 (srt/hardware_backend/mlx/tp_worker.py:68, 133, 411)
+            summary: '在 Apple Silicon M5 上，Step 2 Scheduler.init_tp_model_worker() 命中 if use_mlx() 分支拉起 MlxTpModelWorker 替代常规 TpModelWorker：利用统一内存零拷贝与 MLX 异步延迟求值（_forward_batch_generation_mlx -> async_forward_batch_generation_mlx + finalize_mlx_result）执行推理，并逐步下沉至 sgl-kernel Metal AOT Shader。',
+            code: `# 承接 Step 2 Scheduler.init_tp_model_worker() 的 if use_mlx() 分支 (srt/hardware_backend/mlx/tp_worker.py:133, 146, 399, 411)
 class MlxTpModelWorker(TpModelWorker):
-    def forward_batch_generation(self, model_worker_batch: ModelWorkerBatch):
-        # Apple M5 统一内存原生 MLX 前向执行，衔接 rope_pool_fused.metal 等 AOT Shader
-        return self._forward_batch_generation_mlx(model_worker_batch)`
+    def forward_batch_generation(self, batch: Optional[ScheduleBatch], ...):
+        if batch is not None:
+            self._ensure_mlx_pool_initialized()
+            return self._forward_batch_generation_mlx(batch)  # 内部调 async_forward_batch_generation_mlx() + finalize_mlx_result()`
           }
         ]
       }
@@ -4161,12 +4193,18 @@ class MlxTpModelWorker(TpModelWorker):
 
     const hoverCodeEl = document.getElementById('canvas-hover-code');
     const HOVER_LOCK_MS = 600;
-    const HOVER_GRACE_MS = 220;
-    const HOVER_SWITCH_MS = 320;
+    const HOVER_UNLOCKED_GRACE_MS = 140;
+    const HOVER_LOCKED_BRIDGE_MS = 420;
+    const HOVER_AWAY_DISMISS_MS = 160;
+    const HOVER_POPOVER_LEAVE_MS = 200;
+    const HOVER_SWITCH_MS = 180;
     const hoverState = {
       nodeId: null,
+      anchorEl: null,
       locked: false,
+      pointerInAnchor: false,
       pointerInPopover: false,
+      awayFastClose: false,
       lockTimer: null,
       closeTimer: null,
       switchTimer: null
@@ -4181,12 +4219,28 @@ class MlxTpModelWorker(TpModelWorker):
       hoverState.switchTimer = null;
     }
 
+    function isPointInHoverBridge(x, y) {
+      if (!hoverCodeEl || hoverCodeEl.hidden || !hoverState.anchorEl || !hoverState.anchorEl.isConnected) {
+        return false;
+      }
+      const a = hoverState.anchorEl.getBoundingClientRect();
+      const p = hoverCodeEl.getBoundingClientRect();
+      if (x >= a.left && x <= a.right && y >= a.top && y <= a.bottom) return true;
+      if (x >= p.left && x <= p.right && y >= p.top && y <= p.bottom) return true;
+      const minX = Math.min(a.right, p.right) - 4;
+      const maxX = Math.max(a.left, p.left) + 4;
+      const bridgeTop = Math.min(a.top, p.top) - 12;
+      const bridgeBottom = Math.max(a.bottom, p.bottom) + 12;
+      return x >= minX && x <= maxX && y >= bridgeTop && y <= bridgeBottom;
+    }
+
     function lockHoverCodePopover() {
       if (!hoverCodeEl || hoverCodeEl.hidden || !hoverState.nodeId) return;
       clearTimeout(hoverState.lockTimer);
       clearTimeout(hoverState.closeTimer);
       hoverState.lockTimer = null;
       hoverState.closeTimer = null;
+      hoverState.awayFastClose = false;
       hoverState.locked = true;
       hoverCodeEl.classList.remove('is-locking');
       hoverCodeEl.classList.add('is-locked');
@@ -4196,28 +4250,36 @@ class MlxTpModelWorker(TpModelWorker):
 
     function hideHoverCodePopover(force = true) {
       if (!hoverCodeEl) return;
-      if (!force && (hoverState.locked || hoverState.pointerInPopover)) return;
+      if (!force && (hoverState.pointerInAnchor || hoverState.pointerInPopover)) return;
       clearHoverTimers();
       hoverState.nodeId = null;
+      hoverState.anchorEl = null;
       hoverState.locked = false;
+      hoverState.pointerInAnchor = false;
       hoverState.pointerInPopover = false;
+      hoverState.awayFastClose = false;
       hoverCodeEl.classList.remove('is-locking', 'is-locked');
       hoverCodeEl.hidden = true;
     }
 
-    function scheduleHoverDismiss() {
+    function scheduleHoverDismiss(delayMs) {
       clearTimeout(hoverState.switchTimer);
       hoverState.switchTimer = null;
-      if (hoverState.locked || hoverState.pointerInPopover) return;
-      clearTimeout(hoverState.lockTimer);
-      hoverState.lockTimer = null;
-      if (hoverCodeEl) hoverCodeEl.classList.remove('is-locking');
+      if (hoverState.pointerInAnchor || hoverState.pointerInPopover) return;
+      if (!hoverState.locked) {
+        clearTimeout(hoverState.lockTimer);
+        hoverState.lockTimer = null;
+        if (hoverCodeEl) hoverCodeEl.classList.remove('is-locking');
+      }
+      const delay = typeof delayMs === 'number'
+        ? delayMs
+        : (hoverState.locked ? HOVER_LOCKED_BRIDGE_MS : HOVER_UNLOCKED_GRACE_MS);
       clearTimeout(hoverState.closeTimer);
       hoverState.closeTimer = setTimeout(() => {
-        if (!hoverState.pointerInPopover && !hoverState.locked) {
+        if (!hoverState.pointerInAnchor && !hoverState.pointerInPopover) {
           hideHoverCodePopover(true);
         }
-      }, HOVER_GRACE_MS);
+      }, delay);
     }
 
     function showHoverCodePopover(nodeId, anchorEl) {
@@ -4229,7 +4291,10 @@ class MlxTpModelWorker(TpModelWorker):
       }
       clearHoverTimers();
       hoverState.nodeId = nodeId;
+      hoverState.anchorEl = anchorEl;
       hoverState.locked = false;
+      hoverState.pointerInAnchor = true;
+      hoverState.awayFastClose = false;
       const { node, step, badgeText, callChain, file, summary, chips, code } = data;
       hoverCodeEl.classList.remove('is-locking', 'is-locked');
       hoverCodeEl.innerHTML = `
@@ -4285,11 +4350,15 @@ class MlxTpModelWorker(TpModelWorker):
       clearTimeout(hoverState.switchTimer);
       hoverState.closeTimer = null;
       hoverState.switchTimer = null;
+      hoverState.awayFastClose = false;
 
       if (!hoverCodeEl.hidden && hoverState.nodeId === nodeId) {
+        hoverState.pointerInAnchor = true;
+        hoverState.anchorEl = anchorEl;
         return;
       }
       if (!hoverCodeEl.hidden && hoverState.locked && hoverState.nodeId !== nodeId) {
+        hoverState.pointerInAnchor = false;
         hoverState.switchTimer = setTimeout(() => {
           if (!hoverState.pointerInPopover) {
             showHoverCodePopover(nodeId, anchorEl);
@@ -4307,6 +4376,7 @@ class MlxTpModelWorker(TpModelWorker):
         next = { kind: 'node', id: nodeCard.dataset.nodeCard };
         onNodeCardHover(nodeCard.dataset.nodeCard, nodeCard);
       } else {
+        hoverState.pointerInAnchor = false;
         scheduleHoverDismiss();
         const subCard = e.target.closest('[data-sub-card]');
         if (subCard && state.collapsedSubsystems.has(subCard.dataset.subCard)) {
@@ -4326,6 +4396,7 @@ class MlxTpModelWorker(TpModelWorker):
       }
     });
     planesRoot.addEventListener('mouseleave', () => {
+      hoverState.pointerInAnchor = false;
       scheduleHoverDismiss();
       if (state.hoveredTarget) {
         state.hoveredTarget = null;
@@ -4335,6 +4406,7 @@ class MlxTpModelWorker(TpModelWorker):
     if (hoverCodeEl) {
       hoverCodeEl.addEventListener('mouseenter', () => {
         hoverState.pointerInPopover = true;
+        hoverState.awayFastClose = false;
         clearTimeout(hoverState.closeTimer);
         clearTimeout(hoverState.switchTimer);
         hoverState.closeTimer = null;
@@ -4343,14 +4415,22 @@ class MlxTpModelWorker(TpModelWorker):
       });
       hoverCodeEl.addEventListener('mouseleave', () => {
         hoverState.pointerInPopover = false;
-        clearTimeout(hoverState.closeTimer);
-        hoverState.closeTimer = setTimeout(() => {
-          if (!hoverState.pointerInPopover) {
-            hideHoverCodePopover(true);
-          }
-        }, HOVER_GRACE_MS);
+        hoverState.awayFastClose = false;
+        if (!hoverState.pointerInAnchor) {
+          scheduleHoverDismiss(HOVER_POPOVER_LEAVE_MS);
+        }
       });
     }
+    window.addEventListener('mousemove', (e) => {
+      if (!hoverCodeEl || hoverCodeEl.hidden || !hoverState.locked) return;
+      if (hoverState.pointerInAnchor || hoverState.pointerInPopover) return;
+      if (!isPointInHoverBridge(e.clientX, e.clientY) && !hoverState.awayFastClose) {
+        hoverState.awayFastClose = true;
+        scheduleHoverDismiss(HOVER_AWAY_DISMISS_MS);
+      }
+    });
+    window.addEventListener('blur', () => hideHoverCodePopover(true));
+    document.documentElement.addEventListener('mouseleave', () => hideHoverCodePopover(true));
 
     let isPanning = false;
     let panStartX = 0;
@@ -4975,10 +5055,10 @@ def get_quant_config(model_config, load_config, ...):
             },
             {
               num: 4, nodeId: "q-online-cfg", label: "构图展开模型层 → 回调 get_quant_method + 创建权重/Runner",
-              file: "loader.py:311-338 · qwen3_5.py:1251-1391,1771-1806,2078 · qwen2_moe.py:284,348 · linear.py:244,271,415,431,447,468,489,1163 · fused_moe_triton/layer.py:383,548,608,624 · npu_mxfp4.py:76-129",
-              callChain: "_initialize_model() -> Qwen3_5MoeForCausalLM.__init__() -> make_pp_layers() -> DecoderLayer (QKVParallelLinear / ColumnParallelLinear & Qwen2MoeSparseMoeBlock -> FusedMoE) -> ColumnParallelLinear.__init__() -> _initialize_partition() -> super().__init__() -> LinearBase.__init__() -> quant_config.get_quant_method() -> (返回 _initialize_partition) -> create_weights() / create_moe_runner()",
+              file: "loader.py:311-338 · qwen3_5.py:1251-1391,1771-1806,2078 · qwen2_moe.py:284,348 · linear.py:244,271,447,468,489,1103,1163 · fused_moe_triton/layer.py:383,548,608,624 · npu_mxfp4.py:76-129",
+              callChain: "_initialize_model() -> Qwen3_5MoeForCausalLM.__init__() -> make_pp_layers() -> DecoderLayer (QKVParallelLinear & Qwen2MoeSparseMoeBlock -> FusedMoE) -> QKVParallelLinear.__init__() -> ColumnParallelLinear._initialize_partition() -> super().__init__() -> LinearBase.__init__() -> quant_config.get_quant_method() -> (返回 _initialize_partition) -> create_weights() / create_moe_runner()",
               chips: ["qkv_proj -> NPUMXFP4W4A8LinearMethod", "experts -> NPUW4A8MXFP4OnlineMoEMethod", "visual.fc2(4304) -> BF16"],
-              summary: "_initialize_model() 构造 Qwen3_5MoeForConditionalGeneration / Qwen3_5MoeForCausalLM：make_pp_layers() 为各 DecoderLayer 实例化 QKVParallelLinear（继承 ColumnParallelLinear）、RowParallelLinear、GatedDeltaNet 与 Qwen2MoeSparseMoeBlock（内含 FusedMoE）。Linear 子类严格按 __init__() -> _initialize_partition() -> super().__init__() -> LinearBase.__init__() 顺序回调 quant_config.get_quant_method() 绑定 self.quant_method，返回 _initialize_partition() 后再调 create_weights()；FusedMoE 则在自身 __init__() 中直接绑定并调 create_weights() 与 create_moe_runner()。",
+              summary: "_initialize_model() 构造 Qwen3_5MoeForConditionalGeneration / Qwen3_5MoeForCausalLM：make_pp_layers() 为各 DecoderLayer 实例化 QKVParallelLinear、RowParallelLinear、GatedDeltaNet 与 Qwen2MoeSparseMoeBlock（内含 FusedMoE）。QKVParallelLinear.__init__() 跳过 ColumnParallelLinear.__init__()，直接调 super()._initialize_partition() -> super().__init__() -> LinearBase.__init__() 回调 quant_config.get_quant_method() 绑定 self.quant_method，返回 _initialize_partition() 后再调 create_weights()；FusedMoE 则在自身 __init__() 中直接绑定并调 create_weights() 与 create_moe_runner()。",
               code: `# 1) 承接 Step 3 的 _initialize_model() (srt/model_loader/loader.py:311-338)
 def _initialize_model(model_config, load_config, quant_config=None):
     model = model_class(config=model_config.hf_config, quant_config=quant_config)  # ──▶ 调 #2: Qwen3_5MoeForConditionalGeneration / Qwen3_5MoeForCausalLM
@@ -4994,7 +5074,7 @@ class Qwen3_5MoeForCausalLM(Qwen3_5ForCausalLM):  # (VL 封装 Qwen3_5MoeForCond
 
 class Qwen3_5AttentionDecoderLayer(nn.Module):
     def __init__(self, config, layer_id, quant_config=None, prefix="", ...):
-        self.qkv_proj = QKVParallelLinear(..., quant_config=quant_config, prefix=...)  # 继承 ColumnParallelLinear ──▶ 调 #3
+        self.qkv_proj = QKVParallelLinear(..., quant_config=quant_config, prefix=...)  # ──▶ 调 #3
         self.o_proj = RowParallelLinear(..., quant_config=quant_config, prefix=...)
         self.mlp = Qwen2MoeSparseMoeBlock(config=config, quant_config=quant_config, ...)
 
@@ -5002,11 +5082,13 @@ class Qwen2MoeSparseMoeBlock(nn.Module):
     def __init__(self, config, quant_config=None, ...):
         self.experts = get_moe_impl_class(quant_config)(..., quant_config=quant_config)  # 第 348 行: 返回 FusedMoE ──▶ 调 #4
 
-# 3) Linear 分支严格调用顺序 (srt/layers/linear.py:415,431,447,468,489,244,271,1103,1163)
-class ColumnParallelLinear(LinearBase):  # (QKVParallelLinear.__init__ 第 1163 行同样调 super()._initialize_partition(...))
-    def __init__(self, ..., quant_config=None, prefix="", parallel_group=None):
-        self._initialize_partition(..., quant_config=quant_config, prefix=prefix, tp_group=_resolve_linear_group(parallel_group))  # 第 431 行
+# 3) Linear 分支严格调用顺序 (srt/layers/linear.py:1103,1163,447,468,489,244,271)
+class QKVParallelLinear(ColumnParallelLinear):
+    def __init__(self, ..., quant_config=None, prefix="", ...):
+        # 计算 Q/K/V 分片与 output_sizes 后，直接调父类 _initialize_partition（跳过 ColumnParallelLinear.__init__）
+        super()._initialize_partition(..., quant_config=quant_config, prefix=prefix, ...)  # 第 1163 行 ──▶ 进入下方 _initialize_partition
 
+class ColumnParallelLinear(LinearBase):
     def _initialize_partition(self, ..., quant_config=None, prefix="", tp_group=None):
         super().__init__(input_size, output_size, skip_bias_add, params_dtype, quant_config, prefix)  # 第 468 行 ──▶ 进入下方 LinearBase.__init__
         self.quant_method.create_weights(layer=self, ..., weight_loader=...)  # 第 489 行 ──▶ 返回后紧接调 create_weights() (Step 5 #1)
@@ -5092,23 +5174,28 @@ class NPUMXFP4W4A8LinearMethod(_NPULinearMethodBase):
             },
             {
               num: 6, nodeId: "q-npu-linear", label: "Linear 推理前向（ModelRunner → Linear → npu_quant_matmul）",
-              file: "model_runner.py:1984,2170,2268 · runner/eager_runner.py:199 · qwen3_5.py:1460 · linear.py:607-635 · linear_method_npu.py:476-517",
-              callChain: "ModelRunner.forward() -> _forward_raw() -> EagerRunner.execute() -> model.forward() -> Qwen3_5AttentionDecoderLayer -> ColumnParallelLinear.forward() -> NPUMXFP4W4A8LinearMethod.apply()",
+              file: "model_runner.py:1984,2170,2268 · runner/eager_runner.py:199,218,249 · qwen3_5.py:1567-1568,1586,1615,1642 · linear.py:607,621,635 · linear_method_npu.py:476-517",
+              callChain: "ModelRunner.forward() -> _forward_raw() -> EagerRunner.execute() -> _execute_decode/_execute_extend() -> model.forward() -> Qwen3_5AttentionDecoderLayer.forward() -> self_attention() -> _prepare_qkv_gate() -> forward_prepare_npu() -> ColumnParallelLinear.forward() -> NPUMXFP4W4A8LinearMethod.apply()",
               chips: ["动态 A8: e4m3fn", "W4: float4_e2m1fn_x2", "group_sizes=[0, 0, 32]"],
-              summary: "请求到达后由 ModelRunner.forward() -> _forward_raw() -> EagerRunner.execute() 调进 model.forward()；DecoderLayer 调 self.qkv_proj(hidden_states) 进入 ColumnParallelLinear.forward()，再调 self.quant_method.apply() 完成动态 A8 量化并与 FRACTAL_NZ FP4 权重相乘。",
-              code: `# 1) 推理前向入口: model_runner.py:1984, 2170, 2268 -> eager_runner.py:199 -> qwen3_5.py:1460
+              summary: "请求到达后由 ModelRunner.forward() -> _forward_raw() -> EagerRunner.execute() 分发至 _execute_decode/_execute_extend() 调 model.forward()；在 NPU 上 DecoderLayer 经 self_attention() -> _prepare_qkv_gate() -> forward_prepare_npu() 调 self.qkv_proj(hidden_states)（执行 ColumnParallelLinear.forward()），再调 self.quant_method.apply() 完成动态 A8 量化并与 FRACTAL_NZ FP4 权重相乘。",
+              code: `# 1) 推理前向入口: model_runner.py:1984,2170,2268 -> eager_runner.py:199,218,249 -> qwen3_5.py:1642,1615,1586,1567-1568
 class ModelRunner:
     def forward(self, forward_batch, ...):
-        return self._forward_raw(forward_batch, pp_proxy_tensors)  # 内部调 self.eager_runner.execute() -> self.model.forward()
+        return self._forward_raw(forward_batch, pp_proxy_tensors)  # 内部调 self.eager_runner.execute()
 
 class EagerRunner(BaseRunner):
     def execute(self, forward_batch, ...):
-        return self.model(...)  # 进入 Qwen3_5AttentionDecoderLayer -> qkv, _ = self.qkv_proj(hidden_states) (第 1460 行)
+        return self._execute_decode(forward_batch, pp_proxy_tensors)  # 内部调 model_runner.model.forward() -> 进 #2
 
-# 2) 进入各层 Linear.forward() (srt/layers/linear.py:607-635)
+class Qwen3_5AttentionDecoderLayer(nn.Module):
+    def forward_prepare_npu(self, positions, hidden_states, forward_batch):
+        qkv, _ = self.qkv_proj(hidden_states)  # 第 1568 行 ──▶ 进 #2 ColumnParallelLinear.forward()
+
+# 2) 进入各层 Linear.forward() (srt/layers/linear.py:607, 621, 635)
 class ColumnParallelLinear(LinearBase):
     def forward(self, input_):
         output_parallel = self.quant_method.apply(self, input_, bias)  # 第 621 行 ──▶ 调 #3 NPUMXFP4W4A8LinearMethod.apply()
+        output = tensor_model_parallel_all_gather(output_parallel) if self.gather_output else output_parallel
         return output, output_bias
 
 # 3) srt/hardware_backend/npu/quantization/linear_method_npu.py:476-517
@@ -5124,29 +5211,32 @@ class NPUMXFP4W4A8LinearMethod(_NPULinearMethodBase):
         return output.reshape(list(input_shape[:-1]) + [output.shape[-1]])`
             },
             {
-              num: 7, nodeId: "q-ascend-moe", label: "MoE 推理前向（FusedMoE → AscendRunnerCore → GMM1/GMM2）",
-              file: "qwen2_moe.py:284 · fused_moe_triton/layer.py:1707,1836 · unquant.py:1844,1889 · moe_runner/ascend.py:251-326 · moe_methods.py:297-376",
-              callChain: "Qwen2MoeSparseMoeBlock.forward() -> FusedMoE.forward() -> run_moe_core() -> UnquantizedFusedMoEMethod.apply() -> AscendRunnerCore.run() -> apply_fused_gmm1_swiglu() & w2_kernel.apply()",
+              num: 7, nodeId: "q-ascend-moe", label: "MoE 推理前向（FusedMoE → MoeRunner → AscendRunnerCore → GMM1/GMM2）",
+              file: "qwen2_moe.py:724,752,829,888 · fused_moe_triton/layer.py:1707,1756,1801,1836 · unquant.py:1844,1889 · moe_runner/runner.py:192,248-256 · moe_runner/ascend.py:251-326 · moe_methods.py:297-376",
+              callChain: "Qwen2MoeSparseMoeBlock.forward() -> _forward_router_experts() -> FusedMoE.forward() -> forward_impl() -> run_moe_core() -> UnquantizedFusedMoEMethod.apply() -> MoeRunner.run() -> pre_permute_func() -> AscendRunnerCore.run() -> apply_fused_gmm1_swiglu() & w2_kernel.apply()",
               chips: ["GroupedMatmulSwigluQuant", "npu_grouped_matmul(split_item=2, group_type=0)"],
-              summary: "同轮 model.forward() 进入 Qwen2MoeSparseMoeBlock.forward() -> FusedMoE.forward()，先做 token dispatch 再经 run_moe_core() 调 quant_method.apply()（继承自 UnquantizedFusedMoEMethod.apply）；内部驱动 Step 4 绑定的 AscendRunnerCore.run() 执行融合 GMM1+SwiGLU+FP8重定量 与 GMM2。",
-              code: `# 1) 同一轮 model.forward() 进入 MoE 层 (qwen2_moe.py -> fused_moe_triton/layer.py:1707, 1836)
+              summary: "同轮 model.forward() 进入 Qwen2MoeSparseMoeBlock.forward() -> _forward_router_experts() -> FusedMoE.forward() -> forward_impl()；先经 dispatcher.dispatch() 分发，再由 run_moe_core() -> UnquantizedFusedMoEMethod.apply() -> MoeRunner.run() 完成 pre_permute 转换为 AscendRunnerInput 后调用 AscendRunnerCore.run()，执行融合 GMM1+SwiGLU+FP8重定量 与 GMM2。",
+              code: `# 1) 同一轮 model.forward() 进入 MoE 层 (qwen2_moe.py:829,888,724,752 -> fused_moe_triton/layer.py:1707,1756,1801,1836)
 class Qwen2MoeSparseMoeBlock(nn.Module):
     def forward(self, hidden_states, ...):
-        final_hidden_states = self.experts(hidden_states=hidden_states, topk_output=topk_output)  # ──▶ FusedMoE.forward()
+        final_hidden_states = self._forward_router_experts(hidden_states, ...)  # 内部调 self.experts(hidden_states, topk_output) ──▶ FusedMoE.forward()
 
 class FusedMoE(torch.nn.Module):
     def forward(self, hidden_states, topk_output):
+        return self.forward_impl(hidden_states, topk_output)
+
+    def forward_impl(self, hidden_states, topk_output):
         dispatch_output = self.dispatcher.dispatch(...)
         combine_input = self.run_moe_core(dispatch_output=dispatch_output)
         return self.dispatcher.combine(combine_input=combine_input)
 
     def run_moe_core(self, dispatch_output: DispatchOutput) -> CombineInput:
-        return self.quant_method.apply(layer=self, dispatch_output=dispatch_output)  # 第 1836 行 ──▶ 调 #2
+        return self.quant_method.apply(layer=self, dispatch_output=dispatch_output)  # 第 1838 行 ──▶ 调 #2
 
-# 2) NPUW4A8MXFP4OnlineMoEMethod 继承 UnquantizedFusedMoEMethod.apply() (unquant.py:1844, 1889)
+# 2) NPUW4A8MXFP4OnlineMoEMethod 继承 UnquantizedFusedMoEMethod.apply() (unquant.py:1844, 1889 -> moe_runner/runner.py:192, 248-256)
 class UnquantizedFusedMoEMethod(FusedMoEMethodBase, BaseFusedOp):
     def apply(self, layer, dispatch_output):
-        return self.runner.run(dispatch_output, quant_info)  # 第 1889 行 ──▶ 调 #3 Step 4 绑定的 AscendRunnerCore.run()
+        return self.runner.run(dispatch_output, quant_info)  # MoeRunner.run() 经 pre_permute_func 转 runner_input ──▶ 调 #3
 
 # 3) srt/layers/moe/moe_runner/ascend.py:251-326 -> moe_methods.py:297, 327
 class AscendRunnerCore:
@@ -5231,10 +5321,10 @@ class DefaultModelLoader(BaseModelLoader):
             },
             {
               num: 3, nodeId: "q-modelslim-cfg", label: "构图展开模型层 → 按描述表挂载异构 Scheme",
-              file: "loader.py:335 · qwen3_5.py:1251-1391,1771-1806,2078 · qwen2_moe.py:284,348 · linear.py:271,415,431,468,489,1163 · fused_moe_triton/layer.py:548,608,624 · modelslim/modelslim.py:771-791",
-              callChain: "_initialize_model() -> Qwen3_5MoeForCausalLM.__init__() -> make_pp_layers() -> DecoderLayer (QKVParallelLinear / ColumnParallelLinear & Qwen2MoeSparseMoeBlock -> FusedMoE) -> ColumnParallelLinear.__init__() -> _initialize_partition() -> super().__init__() -> LinearBase.__init__() -> ModelSlimConfig.get_quant_method() -> (返回 _initialize_partition) -> create_weights() & create_moe_runner()",
+              file: "loader.py:335 · qwen3_5.py:1251-1391,1771-1806,2078 · qwen2_moe.py:284,348 · linear.py:244,271,447,468,489,1103,1163 · fused_moe_triton/layer.py:548,608,624 · modelslim/modelslim.py:771-791",
+              callChain: "_initialize_model() -> Qwen3_5MoeForCausalLM.__init__() -> make_pp_layers() -> DecoderLayer (QKVParallelLinear & Qwen2MoeSparseMoeBlock -> FusedMoE) -> QKVParallelLinear.__init__() -> ColumnParallelLinear._initialize_partition() -> super().__init__() -> LinearBase.__init__() -> ModelSlimConfig.get_quant_method() -> (返回 _initialize_partition) -> create_weights() & create_moe_runner()",
               chips: ["qkv -> MXFP8Scheme", "experts -> W4A8MXFP4MoE", "lm_head -> FLOAT"],
-              summary: "_initialize_model() 构造 Qwen3_5MoeForCausalLM 并展开各 DecoderLayer 的 QKVParallelLinear（ColumnParallelLinear 子类）与 Qwen2MoeSparseMoeBlock（含 FusedMoE）；Linear 严格按 __init__ -> _initialize_partition -> super().__init__ -> LinearBase.__init__ 回调 ModelSlimConfig.get_quant_method() 绑定 self.quant_method 与 Scheme 后再调 create_weights()；FusedMoE 在自身 __init__ 中绑定并调 create_weights() 与 create_moe_runner()。",
+              summary: "_initialize_model() 构造 Qwen3_5MoeForCausalLM 并展开各 DecoderLayer 的 QKVParallelLinear 与 Qwen2MoeSparseMoeBlock（含 FusedMoE）；QKVParallelLinear.__init__() 跳过 ColumnParallelLinear.__init__()，直接调 super()._initialize_partition() -> super().__init__() -> LinearBase.__init__() 回调 ModelSlimConfig.get_quant_method() 绑定 self.quant_method 与 Scheme 后再调 create_weights()；FusedMoE 在自身 __init__ 中绑定并调 create_weights() 与 create_moe_runner()。",
               code: `# 1) 承接 Step 2 的 _initialize_model() 展开模型层 (loader.py:335 -> qwen3_5.py:2078, 1771-1806, 1321 -> qwen2_moe.py:348)
 def _initialize_model(model_config, load_config, quant_config=None):
     model = model_class(config=model_config.hf_config, quant_config=quant_config)  # 构造 Qwen3_5MoeForCausalLM
@@ -5242,14 +5332,16 @@ def _initialize_model(model_config, load_config, quant_config=None):
 
 class Qwen3_5AttentionDecoderLayer(nn.Module):
     def __init__(self, config, layer_id, quant_config=None, prefix="", ...):
-        self.qkv_proj = QKVParallelLinear(..., quant_config=quant_config, prefix=...)       # 继承 ColumnParallelLinear ──▶ 调 #2
+        self.qkv_proj = QKVParallelLinear(..., quant_config=quant_config, prefix=...)       # ──▶ 调 #2
         self.mlp = Qwen2MoeSparseMoeBlock(config=config, quant_config=quant_config, ...)  # 内部 self.experts = FusedMoE(...) ──▶ 调 #2
 
-# 2) Linear 严格调用顺序 + FusedMoE.__init__ (linear.py:415,431,468,271,489 · fused_moe_triton/layer.py:548,608,624)
-class ColumnParallelLinear(LinearBase):  # (QKVParallelLinear.__init__ 第 1163 行同样调 super()._initialize_partition(...))
-    def __init__(self, ..., quant_config=None, prefix="", parallel_group=None):
-        self._initialize_partition(..., quant_config=quant_config, prefix=prefix, tp_group=_resolve_linear_group(parallel_group))  # 第 431 行
+# 2) Linear 严格调用顺序 + FusedMoE.__init__ (linear.py:1103,1163,447,468,489,244,271 · fused_moe_triton/layer.py:548,608,624)
+class QKVParallelLinear(ColumnParallelLinear):
+    def __init__(self, ..., quant_config=None, prefix="", ...):
+        # 跳过 ColumnParallelLinear.__init__()，直接调父类 _initialize_partition()
+        super()._initialize_partition(..., quant_config=quant_config, prefix=prefix, ...)  # 第 1163 行 ──▶ 进入下方 _initialize_partition
 
+class ColumnParallelLinear(LinearBase):
     def _initialize_partition(self, ..., quant_config=None, prefix="", tp_group=None):
         super().__init__(input_size, output_size, skip_bias_add, params_dtype, quant_config, prefix)  # 第 468 行 ──▶ 进入下方 LinearBase.__init__
         self.quant_method.create_weights(layer=self, ..., weight_loader=...)  # 第 489 行 ──▶ 返回后调 ModelSlimLinearMethod.create_weights() (Step 4 #1)
@@ -5277,14 +5369,19 @@ class ModelSlimConfig(QuantizationConfig):
             },
             {
               num: 4, nodeId: "q-offline-loader", label: "Packed 加载 + 返回外层 Loader 执行 postprocess 对齐共享布局",
-              file: "modelslim.py:1048-1075,1107-1109 · loader.py:1071-1145 · moe_utils.py:56-85",
-              callChain: "ModelSlimMethod.create_weights() -> (返回 DefaultModelLoader.load_model) -> load_weights_and_postprocess() -> load_weights_only() -> (返回) -> postprocess_weights() -> process_weights_after_loading() -> prepare_w4a8_mxfp_weight()",
+              file: "modelslim.py:1048-1075,1107-1140 · loader.py:1071-1145 · moe_utils.py:56-85",
+              callChain: "ModelSlimLinearMethod / ModelSlimFusedMoEMethod.create_weights() -> (返回 DefaultModelLoader.load_model) -> load_weights_and_postprocess() -> load_weights_only() -> (返回) -> postprocess_weights() -> process_weights_after_loading() -> prepare_w4a8_mxfp_weight()",
               chips: ["uint8 [out, in/2] 直接加载", "禁二次 pack", "prepare_w4a8_mxfp_weight()"],
-              summary: "create_weights() 委托 scheme 按磁盘 packed 格式创建参数后，构图返回 DefaultModelLoader.load_model()；load_weights_and_postprocess() 先调 load_weights_only() 把 packed uint8 写入参数，返回后再调 postprocess_weights() 逐模块触发 process_weights_after_loading() 经 prepare_w4a8_mxfp_weight() 转 FRACTAL_NZ。",
-              code: `# 1) 承接 Step 3 的 create_weights()，仍在 _initialize_model() 构图期 (modelslim.py:1051-1075)
+              summary: "Linear 与 MoE 的 create_weights() 分别委托各自 scheme 按磁盘 packed 格式创建参数后，构图返回 DefaultModelLoader.load_model()；load_weights_and_postprocess() 先调 load_weights_only() 把 packed uint8 写入参数，返回后再调 postprocess_weights() 对 Linear 与 MoE 逐层触发 process_weights_after_loading()。",
+              code: `# 1) 承接 Step 3 的 create_weights()，仍在 _initialize_model() 构图期 (modelslim.py:1051-1075, 1111-1140)
 class ModelSlimLinearMethod(_NPULinearMethodBase):
     def create_weights(self, layer, ..., params_dtype, **extra_weight_attrs):
         layer.scheme.create_weights(layer=layer, ..., weight_loader=extra_weight_attrs.get("weight_loader"))
+
+class ModelSlimFusedMoEMethod(FusedMoEMethodBase):
+    def create_weights(self, layer, ...):
+        layer.w13_scheme.create_weights(layer=layer, weight_prefix="w13", ...)
+        layer.w2_scheme.create_weights(layer=layer, weight_prefix="w2", ...)
         # _initialize_model() 全层构图完成后，控制权返回 DefaultModelLoader.load_model() (#2)
 
 # 2) 回到 DefaultModelLoader.load_weights_and_postprocess() (loader.py:1077-1145)
@@ -5297,9 +5394,13 @@ class DefaultModelLoader(BaseModelLoader):
     @staticmethod
     def postprocess_weights(model, target_device):
         for module, quant_method in _modules_with_quant_method(model):
-            quant_method.process_weights_after_loading(module)                # ──▶ 调 #3: 加载完成后统一重排格式
+            quant_method.process_weights_after_loading(module)                # ──▶ 调 #3: Linear/MoE 统一重排格式
 
 # 3) postprocess_weights() 回调 (modelslim.py:1048, 1107-1109 -> moe_utils.py:56)
+class ModelSlimLinearMethod(_NPULinearMethodBase):
+    def process_weights_after_loading(self, layer) -> None:
+        layer.scheme.process_weights_after_loading(layer)
+
 class ModelSlimFusedMoEMethod(FusedMoEMethodBase):
     def process_weights_after_loading(self, layer) -> None:
         layer.w13_scheme.process_weights_after_loading(layer)  # 内部调与在线共用的 prepare_w4a8_mxfp_weight() 转 FRACTAL_NZ
@@ -5307,40 +5408,46 @@ class ModelSlimFusedMoEMethod(FusedMoEMethodBase):
             },
             {
               num: 5, nodeId: "q-ascend-moe", label: "前向委托与在线路径汇合执行共享 NPU GMM",
-              file: "model_runner.py:1984,2170,2268 · runner/eager_runner.py:199 · linear.py:607,621 · fused_moe_triton/layer.py:1707,1836 · modelslim.py:1077-1093,1155-1174 · ascend.py:251-326",
-              callChain: "ModelRunner.forward() -> _forward_raw() -> EagerRunner.execute() -> model.forward() -> ColumnParallelLinear.forward() / FusedMoE.forward() -> run_moe_core() -> ModelSlimMethod.apply() -> scheme.apply_weights() / AscendRunnerCore.run()",
+              file: "model_runner.py:1984,2170,2268 · runner/eager_runner.py:199,218,249 · linear.py:607,621,635 · fused_moe_triton/layer.py:1707,1756,1801,1836 · modelslim.py:1077-1093,1155-1174 · moe_runner/runner.py:192,248-256 · ascend.py:251-326",
+              callChain: "ModelRunner.forward() -> _forward_raw() -> EagerRunner.execute() -> model.forward() -> ColumnParallelLinear.forward() / FusedMoE.forward() -> forward_impl() -> run_moe_core() -> ModelSlimMethod.apply() -> scheme.apply_weights() / MoeRunner.run() -> AscendRunnerCore.run()",
               chips: ["Shared Execution", "NPUW4A8MXFP4MoEMethod", "GroupedMatmulSwigluQuant"],
-              summary: "推理前向阶段 ModelRunner.forward() -> _forward_raw() -> EagerRunner.execute() 驱动 model.forward()：Linear 经 ColumnParallelLinear.forward() -> ModelSlimLinearMethod.apply() 调 layer.scheme.apply_weights()；MoE 经 FusedMoE.forward() -> run_moe_core() -> ModelSlimFusedMoEMethod.apply() 进入与在线 W4A8 完全一致的 AscendRunnerCore.run()。",
-              code: `# 1) ModelRunner.forward() -> Linear.forward() -> ModelSlimLinearMethod.apply() (model_runner.py:1984 -> linear.py:607,621 -> modelslim.py:1077-1093)
+              summary: "推理前向阶段 ModelRunner.forward() -> _forward_raw() -> EagerRunner.execute() 经 _execute_decode/_execute_extend 驱动 model.forward()：Linear 经 ColumnParallelLinear.forward() -> ModelSlimLinearMethod.apply() 调 layer.scheme.apply_weights()；MoE 经 FusedMoE.forward() -> forward_impl() -> run_moe_core() -> ModelSlimFusedMoEMethod.apply() -> MoeRunner.run() 进入与在线 W4A8 完全一致的 AscendRunnerCore.run()。",
+              code: `# 1) ModelRunner.forward() -> Linear.forward() -> ModelSlimLinearMethod.apply() (model_runner.py:1984 -> eager_runner.py:199,249 -> linear.py:607,621,635 -> modelslim.py:1077-1093)
 class ModelRunner:
     def forward(self, forward_batch, ...):
-        return self._forward_raw(forward_batch, pp_proxy_tensors)  # via self.eager_runner.execute() -> self.model.forward()
+        return self._forward_raw(forward_batch, pp_proxy_tensors)  # 调 eager_runner.execute() -> _execute_decode() -> model.forward()
 
 class ColumnParallelLinear(LinearBase):
     def forward(self, input_):
         output_parallel = self.quant_method.apply(self, input_, bias)  # 第 621 行 ──▶ ModelSlimLinearMethod.apply()
+        output = tensor_model_parallel_all_gather(output_parallel) if self.gather_output else output_parallel
+        return output, output_bias
 
 class ModelSlimLinearMethod(_NPULinearMethodBase):
     def apply(self, layer, x: torch.Tensor, bias=None):
         return layer.scheme.apply_weights(layer, x, bias=bias)
 
-# 2) 同轮 model.forward() -> FusedMoE.forward() -> run_moe_core() -> ModelSlimFusedMoEMethod.apply() (layer.py:1707,1836 -> modelslim.py:1155-1174)
+# 2) 同轮 model.forward() -> FusedMoE.forward() -> forward_impl() -> run_moe_core() -> ModelSlimFusedMoEMethod.apply() (layer.py:1707,1756,1801,1836 -> modelslim.py:1155-1174 -> runner.py:192,248-256)
 class FusedMoE(torch.nn.Module):
     def forward(self, hidden_states, topk_output):
+        return self.forward_impl(hidden_states, topk_output)
+
+    def forward_impl(self, hidden_states, topk_output):
+        dispatch_output = self.dispatcher.dispatch(...)
         combine_input = self.run_moe_core(dispatch_output=dispatch_output)
         return self.dispatcher.combine(combine_input=combine_input)
 
     def run_moe_core(self, dispatch_output: DispatchOutput) -> CombineInput:
-        return self.quant_method.apply(layer=self, dispatch_output=dispatch_output)
+        return self.quant_method.apply(layer=self, dispatch_output=dispatch_output)  # 第 1838 行 ──▶ ModelSlimFusedMoEMethod.apply()
 
 class ModelSlimFusedMoEMethod(FusedMoEMethodBase):
     def apply(self, layer, dispatch_output: StandardDispatchOutput):
         quant_info = AscendQuantInfo(w13_weight=layer.w13_weight, w2_weight=layer.w2_weight, ...)
-        return self.runner.run(dispatch_output, quant_info)  # ──▶ 进入与在线 W4A8 相同的 AscendRunnerCore.run() (#3)
+        return self.runner.run(dispatch_output, quant_info)  # MoeRunner.run() 经 pre_permute_func 转 runner_input ──▶ 调 #3
 
-# 3) srt/layers/moe/moe_runner/ascend.py:272-326
+# 3) srt/layers/moe/moe_runner/ascend.py:251-326
 class AscendRunnerCore:
-    def run(self, runner_input, quant_info, running_state, hooks=None):
+    def run(self, runner_input: AscendRunnerInput, quant_info: AscendQuantInfo, running_state, hooks=None):
         hidden_states, pertoken_scale = w13_kernel.apply_fused_gmm1_swiglu(quant_info, x, expert_tokens, ...)
         hidden_states = self.config.layer.w2_kernel.apply(quant_info, hidden_states, expert_tokens, pertoken_scale=pertoken_scale, ...)`
             }
@@ -5368,10 +5475,10 @@ def generate_cmd(args, unknown_args):
             },
             {
               num: 2, nodeId: "q-diff-cfg", label: "TransformerLoader 解析 mxfp4_npu 并构建 DiT 层",
-              file: "diffusion_generator.py:127,204 · composed_pipeline_base.py:512,732 · component_loader.py:1047,1082 · transformer_loader.py:355-437,583 · fsdp_load.py:261,326 · wanvideo.py:448,477-493,1376 · linear.py:271,415,431,468 · mxfp4_npu.py:67-72",
-              callChain: "DiffGenerator.from_pretrained() -> ComposedPipelineBase.load_modules() -> PipelineComponentLoader.load_component() -> TransformerLoader.load() -> load_state_dict_model() -> maybe_load_fsdp_model() -> initialize_model() -> WanTransformer3DModel -> WanTransformerBlock (ColumnParallelLinear.__init__ -> _initialize_partition -> super().__init__ -> LinearBase.__init__) -> NPUMXFP4Config.get_quant_method()",
+              file: "diffusion_generator.py:127,204 · composed_pipeline_base.py:512,732 · component_loader.py:1047,1082 · transformer_loader.py:355-437,583 · fsdp_load.py:261,326 · wanvideo.py:448,477-493,1376,1419,1551 · multimodal_gen/runtime/layers/linear.py:364,375,398,411,421,600,624,650,657 · mxfp4_npu.py:67-72",
+              callChain: "DiffGenerator.from_pretrained() -> ComposedPipelineBase.load_modules() -> PipelineComponentLoader.load_component() -> TransformerLoader.load() -> load_state_dict_model() -> maybe_load_fsdp_model() -> initialize_model() -> WanTransformer3DModel -> WanTransformerBlock (ColumnParallelLinear.__init__ -> ParallelLinear.__init__ -> LinearBase.__init__) -> NPUMXFP4Config.get_quant_method() -> ColumnParallelLinear.__init__ -> create_weights()",
               chips: ["'mxfp4_npu' -> NPUMXFP4Config", "supports_fsdp 校验", "NPUMXFP4DiffusionLinearMethod"],
-              summary: "DiffGenerator.from_pretrained() 拉起管线加载各组件，由 PipelineComponentLoader.load_component() 调起 TransformerLoader.load() 解析 NPUMXFP4Config 并校验 FSDP；随后 load_state_dict_model() -> maybe_load_fsdp_model() -> initialize_model() 构建 WanTransformer3DModel 与 WanTransformerBlock，block 中的 to_q/to_k/to_v (ColumnParallelLinear) 经 __init__ -> _initialize_partition -> LinearBase.__init__ 回调 NPUMXFP4Config.get_quant_method()。",
+              summary: "DiffGenerator.from_pretrained() 拉起管线加载各组件，由 PipelineComponentLoader.load_component() 调起 TransformerLoader.load() 解析 NPUMXFP4Config 并校验 FSDP；随后 load_state_dict_model() -> maybe_load_fsdp_model() -> initialize_model() 构建 WanTransformer3DModel 与 WanTransformerBlock，block 中的 to_q/to_k/to_v（multimodal_gen 自有的 ColumnParallelLinear，继承 ParallelLinear 而非 SRT _initialize_partition）经 __init__ -> ParallelLinear.__init__ -> LinearBase.__init__ 回调 NPUMXFP4Config.get_quant_method()，返回后在 ColumnParallelLinear.__init__ 第 657 行调 create_weights()。",
               code: `# 1) 承接 Step 1 的 DiffGenerator.from_pretrained() (diffusion_generator.py:127,204 -> composed_pipeline_base.py:512,732 -> component_loader.py:1047,1082 -> transformer_loader.py:355,433,583)
 class DiffGenerator:
     @classmethod
@@ -5384,29 +5491,27 @@ class TransformerLoader(OnlineQuantizationComponentLoader):
         init_params = {"config": dit_config, "hf_config": config, "quant_config": quant_spec.runtime_quant_config}
         model = self.load_state_dict_model(model_cls=model_cls, init_params=init_params, ...)  # ──▶ 调 #2 maybe_load_fsdp_model()
 
-# 2) multimodal_gen/runtime/loader/fsdp_load.py:261, 326 -> wanvideo.py:1376, 448, 477-493 -> linear.py:415,431,468,271
+# 2) fsdp_load.py:261,326 -> wanvideo.py:1376,1419,1551,448,477-493 -> multimodal_gen/runtime/layers/linear.py:600,624,650,657,411,421,364,375,398
 def maybe_load_fsdp_model(model_cls, init_params, ...):
-    model = initialize_model(model_cls, init_params, default_torch_dtype, torch.device("meta"))  # 构造 WanTransformer3DModel
+    model = initialize_model(model_cls, init_params, default_torch_dtype, torch.device("meta"))  # 构造 WanTransformer3DModel -> _make_block()
 
 class WanTransformerBlock(nn.Module):
     def __init__(self, ..., quant_config=None, ...):
         self.to_q = ColumnParallelLinear(..., quant_config=quant_config)  # 同理构造 to_k / to_v
 
-class ColumnParallelLinear(LinearBase):
-    def __init__(self, ...):
-        self._initialize_partition(...)  # 第 431 行
-
-    def _initialize_partition(self, ...):
-        super().__init__(...)            # 第 468 行 ──▶ 进入 LinearBase.__init__
+class ColumnParallelLinear(ParallelLinear):
+    def __init__(self, ..., quant_config=None, prefix="", ...):
+        super().__init__(input_size, output_size, skip_bias_add, params_dtype, quant_config, prefix)  # L650 -> ParallelLinear -> LinearBase.__init__
+        self.quant_method.create_weights(layer=self, ..., weight_loader=...)  # L657 ──▶ 拿回 quant_method 后调 Step 3 (#1)
 
 class LinearBase(torch.nn.Module):
     def __init__(self, ..., quant_config=None, prefix=""):
-        self.quant_method = quant_config.get_quant_method(self, prefix=prefix)  # 第 271 行 ──▶ 调 #3
+        self.quant_method = quant_config.get_quant_method(self, prefix=prefix)  # L398 ──▶ 调 #3
 
 # 3) multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:67-72
 class NPUMXFP4Config(QuantizationConfig):
     def get_quant_method(self, layer, prefix: str):
-        return NPUMXFP4DiffusionLinearMethod(self) if isinstance(layer, LinearBase) else None  # ──▶ 返回后在 _initialize_partition 调 create_weights() (Step 3)`
+        return NPUMXFP4DiffusionLinearMethod(self) if isinstance(layer, LinearBase) else None  # ──▶ 返回给 LinearBase.__init__`
             },
             {
               num: 3, nodeId: "q-diff-prep", label: "加载 BF16 权重 → 返回 maybe_load_fsdp_model 执行 post-load 双级量化",
@@ -5438,21 +5543,29 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
             },
             {
               num: 4, nodeId: "q-diff-apply", label: "generator.generate() 驱动管线 Stage 与 DiT 前向",
-              file: "generate.py:218 · diffusion_generator.py:247,342 · composed_pipeline_base.py:1190-1225 · stages/denoising.py:2035 · wanvideo.py · linear.py:607,621 · mxfp4_npu.py:153-171",
-              callChain: "generator.generate() -> _send_to_scheduler_and_wait_for_response() -> ComposedPipelineBase.forward() -> executor.execute_with_profiling() -> DenoisingStage.forward() -> WanTransformer3DModel.forward() -> WanTransformerBlock.forward() -> ColumnParallelLinear.forward() -> NPUMXFP4DiffusionLinearMethod.apply()",
+              file: "generate.py:218 · diffusion_generator.py:247,342 · composed_pipeline_base.py:1190-1225 · stages/denoising.py:2035,2073,2647,2670 · wanvideo.py:733,983,1035,1594 · multimodal_gen/runtime/layers/linear.py:428,434,440 · mxfp4_npu.py:153-171",
+              callChain: "generator.generate() -> _send_to_scheduler_and_wait_for_response() -> ComposedPipelineBase.forward() -> executor.execute_with_profiling() -> DenoisingStage.forward() -> _run_denoising_loop() -> _predict_noise() -> WanTransformer3DModel.forward() -> WanTransformerBlock.forward() -> _project_qkv() -> ParallelLinear.forward() -> apply_quant_method() -> NPUMXFP4DiffusionLinearMethod.apply()",
               chips: ["DenoisingStage 多步循环", "动态双级 A4 量化"],
-              summary: "DiffGenerator.from_pretrained() 返回 generator 到 generate_cmd() 第 218 行，DiffGenerator.generate() 经 Scheduler 驱动 ComposedPipelineBase.forward() -> DenoisingStage.forward() 执行多步去噪；每步调 WanTransformer3DModel -> WanTransformerBlock -> ColumnParallelLinear.forward()，触发 NPUMXFP4DiffusionLinearMethod.apply() 对激活做动态双级量化。",
-              code: `# 1) 承接 Step 1 generate_cmd() 第 218 行 -> diffusion_generator.py:247,342 -> composed_pipeline_base.py:1190-1225 -> stages/denoising.py:2035
+              summary: "DiffGenerator.from_pretrained() 返回 generator 到 generate_cmd() 第 218 行，DiffGenerator.generate() 经 Scheduler 驱动 ComposedPipelineBase.forward() -> DenoisingStage.forward() -> _run_denoising_loop() -> _predict_noise() 执行多步去噪；每步调 WanTransformer3DModel.forward() -> WanTransformerBlock.forward() -> _project_qkv() -> ParallelLinear.forward() -> apply_quant_method()，触发 NPUMXFP4DiffusionLinearMethod.apply() 对激活做动态双级量化。",
+              code: `# 1) 承接 Step 1 generate_cmd() -> diffusion_generator.py:247,342 -> composed_pipeline_base.py:1190-1225 -> stages/denoising.py:2035,2073,2647,2670
 class DiffGenerator:
     def generate(self, ...):
         output_batch = self._send_to_scheduler_and_wait_for_response(...)  # ──▶ 触发 Worker 侧 ComposedPipelineBase.forward()
 
 class ComposedPipelineBase:
     def forward(self, batch: Req, server_args: ServerArgs) -> OutputBatch:
-        return self.executor.execute_with_profiling(self.stages, batch, server_args)  # TextEncoding -> DenoisingStage -> Decoding
-        # DenoisingStage.forward() 去噪步内调用 self.transformer(...) -> WanTransformer3DModel -> WanTransformerBlock -> ColumnParallelLinear.forward() (#2)
+        return self.executor.execute_with_profiling(self.stages, batch, server_args)  # -> DenoisingStage._run_denoising_loop() -> _predict_noise()
 
-# 2) multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:153-171
+# 2) wanvideo.py:1594,983,1035,733 -> multimodal_gen/runtime/layers/linear.py:440,428,434
+class WanTransformerBlock(nn.Module):
+    def _project_qkv(self, norm_hidden_states):
+        query, _ = self.to_q(norm_hidden_states)  # ColumnParallelLinear 继承自 ParallelLinear.forward()
+
+class ParallelLinear(LinearBase):
+    def forward(self, input: torch.Tensor):
+        output_parallel, output_bias = self.apply_quant_method(input_parallel, self.bias)  # L442 -> L434 调 quant_method.apply() ──▶ 调 #3
+
+# 3) multimodal_gen/runtime/layers/quantization/mxfp4_npu.py:153-171
 class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
     def apply(self, layer, x: torch.Tensor, bias=None):
         x_2d = x.reshape(-1, x.shape[-1])
@@ -5928,12 +6041,18 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
       }
 
       const HOVER_LOCK_MS = 600;
-      const HOVER_GRACE_MS = 220;
-      const HOVER_SWITCH_MS = 320;
+      const HOVER_UNLOCKED_GRACE_MS = 140;
+      const HOVER_LOCKED_BRIDGE_MS = 420;
+      const HOVER_AWAY_DISMISS_MS = 160;
+      const HOVER_POPOVER_LEAVE_MS = 200;
+      const HOVER_SWITCH_MS = 180;
       const hoverState = {
         nodeId: null,
+        anchorEl: null,
         locked: false,
+        pointerInAnchor: false,
         pointerInPopover: false,
+        awayFastClose: false,
         lockTimer: null,
         closeTimer: null,
         switchTimer: null
@@ -5948,12 +6067,28 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         hoverState.switchTimer = null;
       }
 
+      function isPointInHoverBridge(x, y) {
+        if (!hoverCodeEl || hoverCodeEl.hidden || !hoverState.anchorEl || !hoverState.anchorEl.isConnected) {
+          return false;
+        }
+        const a = hoverState.anchorEl.getBoundingClientRect();
+        const p = hoverCodeEl.getBoundingClientRect();
+        if (x >= a.left && x <= a.right && y >= a.top && y <= a.bottom) return true;
+        if (x >= p.left && x <= p.right && y >= p.top && y <= p.bottom) return true;
+        const minX = Math.min(a.right, p.right) - 4;
+        const maxX = Math.max(a.left, p.left) + 4;
+        const bridgeTop = Math.min(a.top, p.top) - 12;
+        const bridgeBottom = Math.max(a.bottom, p.bottom) + 12;
+        return x >= minX && x <= maxX && y >= bridgeTop && y <= bridgeBottom;
+      }
+
       function lockHoverCode() {
         if (hoverCodeEl.hidden || !hoverState.nodeId) return;
         clearTimeout(hoverState.lockTimer);
         clearTimeout(hoverState.closeTimer);
         hoverState.lockTimer = null;
         hoverState.closeTimer = null;
+        hoverState.awayFastClose = false;
         hoverState.locked = true;
         hoverCodeEl.classList.remove("is-locking");
         hoverCodeEl.classList.add("is-locked");
@@ -5962,28 +6097,36 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
       }
 
       function hideHoverCode(force = true) {
-        if (!force && (hoverState.locked || hoverState.pointerInPopover)) return;
+        if (!force && (hoverState.pointerInAnchor || hoverState.pointerInPopover)) return;
         clearHoverTimers();
         hoverState.nodeId = null;
+        hoverState.anchorEl = null;
         hoverState.locked = false;
+        hoverState.pointerInAnchor = false;
         hoverState.pointerInPopover = false;
+        hoverState.awayFastClose = false;
         hoverCodeEl.classList.remove("is-locking", "is-locked");
         hoverCodeEl.hidden = true;
       }
 
-      function scheduleHoverDismiss() {
+      function scheduleHoverDismiss(delayMs) {
         clearTimeout(hoverState.switchTimer);
         hoverState.switchTimer = null;
-        if (hoverState.locked || hoverState.pointerInPopover) return;
-        clearTimeout(hoverState.lockTimer);
-        hoverState.lockTimer = null;
-        hoverCodeEl.classList.remove("is-locking");
+        if (hoverState.pointerInAnchor || hoverState.pointerInPopover) return;
+        if (!hoverState.locked) {
+          clearTimeout(hoverState.lockTimer);
+          hoverState.lockTimer = null;
+          hoverCodeEl.classList.remove("is-locking");
+        }
+        const delay = typeof delayMs === "number"
+          ? delayMs
+          : (hoverState.locked ? HOVER_LOCKED_BRIDGE_MS : HOVER_UNLOCKED_GRACE_MS);
         clearTimeout(hoverState.closeTimer);
         hoverState.closeTimer = setTimeout(() => {
-          if (!hoverState.pointerInPopover && !hoverState.locked) {
+          if (!hoverState.pointerInAnchor && !hoverState.pointerInPopover) {
             hideHoverCode(true);
           }
-        }, HOVER_GRACE_MS);
+        }, delay);
       }
 
       function showHoverCode(nodeId, anchorEl) {
@@ -5992,7 +6135,10 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         if (!data || !anchorEl) return;
         clearHoverTimers();
         hoverState.nodeId = nodeId;
+        hoverState.anchorEl = anchorEl;
         hoverState.locked = false;
+        hoverState.pointerInAnchor = true;
+        hoverState.awayFastClose = false;
         const { node, step, badgeText, callChain, file, summary, contracts, code } = data;
         hoverCodeEl.classList.remove("is-locking", "is-locked");
         hoverCodeEl.innerHTML = `
@@ -6047,11 +6193,15 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         clearTimeout(hoverState.switchTimer);
         hoverState.closeTimer = null;
         hoverState.switchTimer = null;
+        hoverState.awayFastClose = false;
 
         if (!hoverCodeEl.hidden && hoverState.nodeId === nodeId) {
+          hoverState.pointerInAnchor = true;
+          hoverState.anchorEl = anchorEl;
           return;
         }
         if (!hoverCodeEl.hidden && hoverState.locked && hoverState.nodeId !== nodeId) {
+          hoverState.pointerInAnchor = false;
           hoverState.switchTimer = setTimeout(() => {
             if (!hoverState.pointerInPopover) {
               showHoverCode(nodeId, anchorEl);
@@ -6206,6 +6356,7 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
           }
           onNodeCardHover(id, card);
         } else {
+          hoverState.pointerInAnchor = false;
           if (state.hoveredNodeId) {
             state.hoveredNodeId = null;
             renderEdges();
@@ -6214,6 +6365,7 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
         }
       });
       planesRoot.addEventListener("mouseleave", () => {
+        hoverState.pointerInAnchor = false;
         if (state.hoveredNodeId) {
           state.hoveredNodeId = null;
           renderEdges();
@@ -6222,6 +6374,7 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
       });
       hoverCodeEl.addEventListener("mouseenter", () => {
         hoverState.pointerInPopover = true;
+        hoverState.awayFastClose = false;
         clearTimeout(hoverState.closeTimer);
         clearTimeout(hoverState.switchTimer);
         hoverState.closeTimer = null;
@@ -6230,13 +6383,21 @@ class NPUMXFP4DiffusionLinearMethod(LinearMethodBase):
       });
       hoverCodeEl.addEventListener("mouseleave", () => {
         hoverState.pointerInPopover = false;
-        clearTimeout(hoverState.closeTimer);
-        hoverState.closeTimer = setTimeout(() => {
-          if (!hoverState.pointerInPopover) {
-            hideHoverCode(true);
-          }
-        }, HOVER_GRACE_MS);
+        hoverState.awayFastClose = false;
+        if (!hoverState.pointerInAnchor) {
+          scheduleHoverDismiss(HOVER_POPOVER_LEAVE_MS);
+        }
       });
+      window.addEventListener("mousemove", (e) => {
+        if (hoverCodeEl.hidden || !hoverState.locked) return;
+        if (hoverState.pointerInAnchor || hoverState.pointerInPopover) return;
+        if (!isPointInHoverBridge(e.clientX, e.clientY) && !hoverState.awayFastClose) {
+          hoverState.awayFastClose = true;
+          scheduleHoverDismiss(HOVER_AWAY_DISMISS_MS);
+        }
+      });
+      window.addEventListener("blur", () => hideHoverCode(true));
+      document.documentElement.addEventListener("mouseleave", () => hideHoverCode(true));
 
       let isPanning = false, panStartX = 0, panStartY = 0, startPanX = 0, startPanY = 0;
       canvasViewport.addEventListener("mousedown", (e) => {
