@@ -13,7 +13,7 @@ _Avoid_: post-load 量化、笼统称“在线量化”
 _Avoid_: 笼统称“在线量化”
 
 **Offline Quantized Checkpoint（离线预量化权重）**:
-磁盘上已按低比特与量化元数据序列化的模型产物，涵盖 ModelSlim、ModelOpt、compressed-tensors 与 MLX 预量化等格式。
+磁盘上已按低比特与量化元数据序列化的模型产物，涵盖 ModelSlim、ModelOpt、GGUF、compressed-tensors 与 MLX 预量化等格式。
 _Avoid_: 仅用“ModelSlim 权重”代指全部离线量化
 
 **Step-Precision Schedule（步级混精调度）**:

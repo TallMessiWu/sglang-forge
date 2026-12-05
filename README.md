@@ -18,6 +18,7 @@
 | 领域词汇表与架构决策记录 | [GLOSSARY.md](GLOSSARY.md)、[docs/adr/](docs/adr/) |
 | Worktree 约定与归档恢复 tag | [分支与归档](docs/branches.md) |
 | 格式与源码路径 | [量化概览](docs/quantization-overview.md) |
+| 全景与量化交互式架构图 | [交互式架构图](docs/sglang-architecture-explorer.html) |
 | 加载、布局与部署故障机制 | [已知陷阱](docs/known-pitfalls.md) |
 | 配套 910/950 kernel wheel | [构建说明](docs/sgl-kernel-npu-build.md) |
 
@@ -39,4 +40,4 @@
 
 [AGENTS.md](AGENTS.md) 维护操作与发布规则。
 
-[项目技能](.agents/skills/) 聚焦可执行工作流：`sglang-quant-lookup`（量化路径查找、调用链追踪、API 契约与跨仓对照）、`sgl-kernel-npu-dev`（kernel worktree/wheel 构建与验证），以及 `gitmoji-commit`（按任务范围提交与发布）。格式边界与避坑清单统一维护在 `docs/`。
+[项目技能](.agents/skills/) 聚焦可执行工作流：常用包括 `sglang-quant-lookup`（量化路径查找、调用链追踪、API 契约与跨仓对照）、`callchain-walkthrough`（源码调用链走读）、`sgl-kernel-npu-dev`（kernel worktree/wheel 构建与验证）、`pr-review-comment`（上游 PR 行内评审评论打包）以及 `gitmoji-commit`（按任务范围提交与发布），完整清单见 `.agents/skills/`。格式边界与避坑清单统一维护在 `docs/`。

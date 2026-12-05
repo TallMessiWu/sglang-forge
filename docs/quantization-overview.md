@@ -12,7 +12,7 @@
 | Diffusion MXFP8 | `--quantization mxfp8` | ModelSlim MXFP8 | Linear 与 MXFP8 attention 独立选择；attention 需实际日志确认 |
 | Diffusion MXFP4 | `--quantization mxfp4_npu` | ModelSlim 导出描述 | 以具体 exporter 的单级/双级格式为准，不按位宽猜 scale |
 
-- 在线权重在初始化期间准备：通常在 post-load；当前在线 W4A8 还在逻辑权重加载完成时立即量化、释放浮点 backing。**推理时动态量化的是 activation，不是重新量化 checkpoint。**
+- 在线权重在初始化期间准备：通常在 post-load；当前在线 W4A8（`#43739`）与在线 MoE W4A4（`#32602`）还在逻辑权重加载完成时立即量化、释放浮点 backing。**推理时动态量化的是 activation，不是重新量化 checkpoint。**
 - 离线通常不必显式传 `--quantization modelslim`；由 `quant_model_description.json` 检测。packed FP4 为 `uint8 [out,in/2]`，不二次打包。
 - Qwen3/Qwen3.5 复用底层 Linear/MoE 方法；专家、attention、共享 MLP、视觉塔的实际精度应按各自配置报告，不能简称“全模型 W4”。
 - 具体 NPU API、CANN/torch_npu、kernel wheel/target 和 TP 后 shape 决定支持范围；不提供脱离版本的最低版本或整代际通用保证。
@@ -46,6 +46,6 @@
 ## 参考来源
 
 - LLM 优先对照 `vllm-ascend/vllm_ascend/quantization/`，Diffusion 优先 `MindIE-SD/mindiesd/`。
-- 离线格式以当前 `msmodelslim/` exporter 和真实 checkpoint 描述为准；本仓 `*_quant_descriptions/` 只是样例，不是完整模型配置。
+- 离线格式以当前 `msmodelslim/` exporter 和真实 checkpoint 描述为准；历史量化描述样例已从工作区移除，按需从 Git 取回，不作为完整模型配置。
 - [双级量化 API 摘录](npu-api/)用于理解 shape，不能替代安装版本的签名/硬件验证。
 - 普通运行见 [LLM](../llm/README.md)、[Diffusion](../diffusion/README.md)；不要把旧诊断补丁作为启动前置。

@@ -18,6 +18,7 @@ Cross-hardware R&D, evaluation, and upstream-incubation workbench for SGLang acr
 | Domain vocabulary & ADRs | [GLOSSARY.md](GLOSSARY.md) & [docs/adr/](docs/adr/) |
 | Worktree conventions and archive tags | [Branches](docs/branches.md) |
 | Formats and code paths | [Quantization overview](docs/quantization-overview.md) |
+| Interactive architecture & quantization explorer | [Architecture explorer](docs/sglang-architecture-explorer.html) |
 | Layout/loading/deployment failure mechanisms | [Known pitfalls](docs/known-pitfalls.md) |
 | Build the matching 910/950 kernel wheel | [Kernel build guide](docs/sgl-kernel-npu-build.md) |
 
@@ -39,4 +40,4 @@ Hardware support depends on the exact operator, format, TP shape and CANN/torch_
 
 [AGENTS.md](AGENTS.md) defines workflow and publication rules.
 
-Project skills in [.agents/skills/](.agents/skills/) focus on executable workflows: `sglang-quant-lookup` (lookup, tracing, API contracts, and reference comparisons), `sgl-kernel-npu-dev` (kernel worktree/wheel build and validation), and `gitmoji-commit` (task-scoped commits and push). Format checklists and pitfalls live in `docs/`.
+Project skills in [.agents/skills/](.agents/skills/) focus on executable workflows, including `sglang-quant-lookup` (lookup, tracing, API contracts, and reference comparisons), `callchain-walkthrough` (source call-chain walkthroughs), `sgl-kernel-npu-dev` (kernel worktree/wheel build and validation), `pr-review-comment` (batched inline upstream PR review comments), and `gitmoji-commit` (task-scoped commits and push); see `.agents/skills/` for the full catalog. Format checklists and pitfalls live in `docs/`.

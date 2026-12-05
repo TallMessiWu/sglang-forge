@@ -96,4 +96,4 @@ PRE_COMMIT_HOME="<repo-root>/tmp/pre-commit-cache" \
 - **squash 合入按内容核实。** 原 head 不是 main 祖先不代表功能未合入；检查 PR 的 merge commit，并比较相关 diff/blob，必要时辅助用 patch-id。删除重复实现前核对语义，不能只看标题或提交哈希。
 - **注册测试会随 main 漂移。** 长期分支曾因 `kernels/` 目录与 CPU suite 不匹配，只在 CI 合并最新 main 后失败。按当前 `scripts/lint/check_registered_tests.py`、CI registry 和 workflow 检查目录、注册项及实际收集；本地旧 checker 通过或测试文件存在都不证明 CI 会执行。
 
-当前状态只更新 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)；本节不保存每次检查计数，也不授权重开、改标签或触发 CI。
+当前状态只更新 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) 与 [跨硬件演进总纲 #13](https://github.com/TallMessiWu/sglang-forge/issues/13)；本节不保存每次检查计数，也不授权重开、改标签或触发 CI。

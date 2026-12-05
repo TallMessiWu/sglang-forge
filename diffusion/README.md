@@ -15,6 +15,7 @@ bash ./npu/i2v_offline_mxfp8.sh 0
 | `ti2v_bf16.sh`、`ti2v_online_mxfp4.sh`、`ti2v_online_mxfp8.sh` | 原始 Wan2.2-TI2V-5B-Diffusers |
 | `ti2v_offline_mxfp4.sh`、`ti2v_offline_mxfp8.sh`、`ti2v_int8.sh` | 对应预量化 TI2V checkpoint |
 | `i2v_offline_mxfp8.sh` | 现成 Wan2.2-I2V-A14B-Diffusers-MXFP8-G2，自动 MXFP8 FA 验证 |
+| `probe_npu_graph_mxfp.py` | Ascend NPU Graph + MXFP8/MXFP4/FA 算子入图可行性探针（R4.1） |
 
 默认全部权重路径指向 `/mnt/share/weight/...`，所有入口均支持 `MODEL_PATH` 覆盖与 `EXTRA_ARGS` 透传（按空白分词、不执行 shell 表达式）；prompt、尺寸和步数直接写在各脚本中，修改前核对实际权重。在线必须用原始 BF16/FP16 权重；离线以描述自动检测 scheme。TI2V BF16 与 I2V 入口传入 `assets/gyro.jpg`；其余现有 TI2V 入口未传图片，是该模型的文本生成模式，不能与图片输入结果直接比较。
 
@@ -40,6 +41,6 @@ python3 ./npu/wait_npu_profile.py ./outputs_i2v_profile/实际运行目录/trace
 
 多卡采集时向 `i2v_profile.sh` 传入多个卡号，并将等待工具的 `--expected-ranks` 改成实际卡数。短步数视频不用于画质验收，开启 profiling 的耗时不作为性能结论。
 
-普通脚本已移除过时的裸 `--warmup` 参数（需要预热时可通过 `EXTRA_ARGS="--warmup-mode request --warmup-steps 2"` 传入）；运行成功、视频观感、数值与性能不是同一结论。原 G2 已报告场景及新 head 未测范围见 [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)。本轮将 TI2V BF16 改为原生 `sglang generate` 并删除重复 Python 包装器；只做 CPU/mock 参数回归，尚无此入口迁移后的 NPU 生成结果。
+普通脚本已移除过时的裸 `--warmup` 参数（需要预热时可通过 `EXTRA_ARGS="--warmup-mode request --warmup-steps 2"` 传入）；运行成功、视频观感、数值与性能不是同一结论。原 G2 已报告场景及新 head 未测范围见 [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)。TI2V BF16 已改为原生 `sglang generate` 并删除重复 Python 包装器；目前仅做 CPU/mock 参数回归，尚无此入口迁移后的 NPU 生成结果。
 
 旧的未导出 Cache-DiT shell 赋值已移除，不自动启用缓存；需要时由用户显式配置环境。图片素材集中在 `assets/`；旧 PR 草稿、Python `DiffGenerator` 包装器、独立离线解析脚本 `analyze_npu_profile.py` 与量化描述样例 `diffusion_quant_descriptions/` 已删除，历史可从 Git 取回，不作为部署前置。

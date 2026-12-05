@@ -1,6 +1,6 @@
 # 分支与归档约定
 
-更新：2026-11-28。本页维护 `sglang/`、`sgl-kernel-npu/` 与参考子模块的仓库/worktree 约定及**永久恢复 tag**；活跃 PR 的实时状态、阻塞依赖与当前推进记录已迁至 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)。本地当前 worktree 与分支以命令输出为准，不在本文维护易漂移的 HEAD 快照表。
+更新：2026-12-06。本页维护 `sglang/`、`sgl-kernel-npu/` 与参考子模块的仓库/worktree 约定及**永久恢复 tag**；活跃 PR 的实时状态、阻塞依赖与当前推进记录已迁至 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) 与 [跨硬件演进总纲 #13](https://github.com/TallMessiWu/sglang-forge/issues/13)。本地当前 worktree 与分支以命令输出为准，不在本文维护易漂移的 HEAD 快照表。
 
 ## 仓库关系
 

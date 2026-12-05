@@ -28,6 +28,12 @@
 - Linear 量化与 MXFP8 attention 是两个开关/路径。出现 SDPA 或没有 rotation key 不自动证明 Linear 量化失败。
 - 自动 FA 验收要看到 `Using MXFP8 quantized Ascend Flash Attention.`，不能仅凭后端名 `fa` 或视频生成成功判断。图片缩放后 token 数、对齐和后端限制要按实际 shape 检查；不要把某张图的对齐尺寸推广到所有图片。
 
+### Ascend Diffusion BreakableNPUGraph 边界
+
+- 捕获失败（`entries` 为空）或驱逐清空 `entries` 后，必须重置 `self._pool = None`，避免复现 `NPUCachingAllocator.cpp:2208`（`use_count > 0`）断言崩溃。
+- 对比 BCG 与 Eager 的 `torch.npu.max_memory_reserved()` 易受 BCG warmup 后 `runner._empty_cache()` 清空加载/量化空闲块的干扰，不可直接宣称为 BCG 稳态显存节省。
+- Ascend 950（`torch_npu 2.10.0.post7` / CANN `9.2.0`）compute-bound 单卡场景 `entry.graph.replay()` 占 ~99%，ACLGraph 调度本身略慢于热身 Eager；显著提速集中在 host-bound 与多卡 SP 路径，因此 NPU BCG 保持 opt-in（`--enable-breakable-cuda-graph true`）。
+
 <a id="mxfp-shared-execution-adapters"></a>
 
 ## 权重、scale 与执行契约
@@ -58,7 +64,7 @@ MX block 为 32，pair 按 2 个 block 组织。K=4304 需要 `ceil(K/32)=135` �
 
 处理：先解析实际 process device，等价设备不搬运、不改 storage/stride/offset/alias；真正跨设备 offload 仍需恢复。不要用改 ND/contiguous、改量化参数掩盖问题。回归应穿过外层 context 并检查 hook 异常不被额外 copy 掩盖，不能只测试量化方法内部。
 
-来源：10-26 用户加载结束后的报错及对应 CPU/mock 回归；不把 mock 的禁止 copy 当作 NPU 验收，后续证据见目标计划。
+来源：10-26 用户加载结束后的报错及对应 CPU/mock 回归；不把 mock 的禁止 copy 当作 NPU 验收，后续证据见 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)。
 
 <a id="modelslim-mixed-gate-up"></a>
 
