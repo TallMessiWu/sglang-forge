@@ -17,6 +17,20 @@
 
 本次约定从 2026-11-19 起试用。后续五个收到人工实质评审的 PR 齐备后，从原 review 看哪些需要重新分层、哪些漏掉关键边界、哪些被追问首版就可提供的证据。
 
+## 提交前 Lint 检查
+
+向 `sglang/<worktree>/` 提交并推送改动前，先对本次修改的文件跑一遍上游 `.pre-commit-config.yaml` 检查（覆盖 `ruff`、`ruff-format`、`isort`、`codespell`、`check-chinese-characters`、空白符及导入/注册测试约束等）：
+
+```bash
+cd sglang/<worktree> && \
+PRE_COMMIT_HOME="<repo-root>/tmp/pre-commit-cache" \
+"<repo-root>/.venv/bin/pre-commit" run --files <changed-files...>
+```
+
+- 缓存固定放主仓 `tmp/pre-commit-cache`（已 `.gitignore`），不写系统缓存目录；首次初始化 hook 环境需联网。
+- 若当前环境无法跑完整 `pre-commit`，至少用主仓 `.venv` 对改动文件执行对应项：`.venv/bin/ruff check`（按上游 `.pre-commit-config.yaml` 规则集）、`.venv/bin/ruff format --check`、`.venv/bin/isort --check-only --settings-path sglang/<worktree>/.isort.cfg` 与 `.venv/bin/codespell --config sglang/<worktree>/.codespellrc`，并明确说明未覆盖的项。
+- 若 hook 自动修改了文件，须复查 diff 并重跑相关单测后再提交。
+
 ## 对外文本的芯片命名
 
 **规则**：凡是我们作者并交给上游的文本，用正式 Ascend 芯片名。
