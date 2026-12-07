@@ -26,8 +26,13 @@ File issues only into `TallMessiWu/sglang-forge`. Never file local tracking issu
 - **操作原则**：先通过 `gh issue view <number> --json body --jq .body` 读取原文，只改对应条目及状态区，保留其余内容，再用 `gh issue edit <number> --body-file ...` 写回。
 - **三级同步动作**：
   1. **子 Issue（如 `#16`–`#23`）**：更新正文 `Acceptance criteria` 勾选框与 `## Status`（上游 PR 链接、分支/最新 SHA、实测摘要），必要时补一条简短评论；上游 PR 合入后先 `gh issue comment` 再 `gh issue close`。
-  2. **父追踪 Issue（RFC `#9`–`#12` 或 `#2`）**：更新对应分项条目的状态括注（子 Issue、上游 PR 链接与关键结论）；仅在 PR 已合入时将 `[ ]` 改为 `[x]`。
-  3. **演进总纲 `#13`**（凡属 RFC-01 ~ RFC-04 任务）：同步刷新 `> **近期进度（YYYY-MM-DD）**：` 的日期与摘要。
+  2. **Triage 标签联动**（按 [triage-labels.md](triage-labels.md)）：
+     - 开发与本地验证完成、已提交 PR 等待上游评审 / 人工触发 CI / 决策（如 Draft 转 Ready）→ 移除 `可交付agent`，添加 `需人工处理`；
+     - 上游评审给出明确可由 agent 直接执行的修改任务 → 视需要切回 `可交付agent`；
+     - 上游 PR 已合入关闭子 Issue 前 → 移除进行中 triage 标签（`待梳理` / `待补信息` / `可交付agent` / `需人工处理`），保留类别标签（`bug` / `enhancement`）；
+     - 归属不确定时保留原标签并在汇报中提示。
+  3. **父追踪 Issue（RFC `#9`–`#12` 或 `#2`）**：更新对应分项条目的状态括注（子 Issue、上游 PR 链接与关键结论）；仅在 PR 已合入时将 `[ ]` 改为 `[x]`。
+  4. **演进总纲 `#13`**（凡属 RFC-01 ~ RFC-04 任务）：同步刷新 `> **近期进度（YYYY-MM-DD）**：` 的日期与摘要。
 - **完成判据**：向用户汇报 PR 创建、状态变更或合入前，所有受影响层级的 Issue 正文均已落盘，并在回复中附上更新链接。
 
 ## Pull requests as a triage surface
