@@ -77,6 +77,7 @@
 - **SGLang 上游 PR 标题**按本仓约定使用 `[Type] [Hardware] scope: :gitmoji_code: English title`（硬件标签可省略），例如 `[Feat] [Ascend] quantization: :sparkles: Support online W4A8 MoE`。Gitmoji 使用文本 code，只放在 `scope:` 后，不能放在整条标题或 scope 前；commit message 格式不变。细则见 [PR 标题约定](docs/agents/upstream-conventions.md#sglang-pr-标题)。
 - **上游 PR 评审评论**默认使用 `pr-review-comment` skill 起草、预览并单次打包提交（除整体架构级建议外采用行内选中代码块评论，单条自带完整上下文）。
 - 功能与修复先在当前对话写[开工计划](docs/agents/upstream-conventions.md#开工与送审)。每个 PR 只担一个职责，可分离的移植由用户点名后另开 PR。
+- **跨仓 Issue 联动**：每次在上游创建 Draft PR、PR 转 Ready、PR 合入/关闭，或完成子任务里程碑验证后，立即按 [跨仓 Issue 同步规则](docs/agents/issue-tracker.md#跨仓-pr--issue-三级同步) 同步更新 `TallMessiWu/sglang-forge` 的子 Issue 正文、父追踪 Issue（RFC `#9`–`#12` / `#2`）与总纲 `#13`，无需等待提醒。
 - SGLang 改动在对应 `sglang/<worktree>/` 中提交并推到 `origin`；主仓无需更新 SGLang 指针。
 - `sgl-kernel-npu/` 与 `sglang/` 一样被主仓忽略，按 `sgl-kernel-npu/<worktree>/` 管理（`sgl-kernel-npu/main/` 持有共享 `.git` 并追踪 `upstream/main`）；改动在对应功能 worktree 中提交并推到 `origin`，主仓不记录 gitlink。
 - 不主动覆盖、重置或清理用户的分支、worktree、子模块改动。

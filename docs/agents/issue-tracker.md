@@ -18,6 +18,18 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 
 File issues only into `TallMessiWu/sglang-forge`. Never file local tracking issues into `mattpocock/skills` or upstream `sgl-project/sglang` / `sgl-project/sgl-kernel-npu` unless explicitly asked. Before the first `gh issue create` of a session, verify the target with `gh repo view --json nameWithOwner`.
 
+## 跨仓 PR / Issue 三级同步
+
+本仓采用“**代码/PR 在上游（`sgl-project/sglang`、`sgl-project/sgl-kernel-npu`），进度追踪在本仓 GitHub Issues**”的模式；GitHub 不会跨仓自动关单或勾选任务列表，须由 agent 在关键节点主动同步。
+
+- **触发时机**：在上游创建 Draft PR、PR 转 Ready for Review、PR 合入或关闭，以及完成阶段性真机基准/验收结论时立即执行，无需等待用户提醒。
+- **操作原则**：先通过 `gh issue view <number> --json body --jq .body` 读取原文，只改对应条目及状态区，保留其余内容，再用 `gh issue edit <number> --body-file ...` 写回。
+- **三级同步动作**：
+  1. **子 Issue（如 `#16`–`#23`）**：更新正文 `Acceptance criteria` 勾选框与 `## Status`（上游 PR 链接、分支/最新 SHA、实测摘要），必要时补一条简短评论；上游 PR 合入后先 `gh issue comment` 再 `gh issue close`。
+  2. **父追踪 Issue（RFC `#9`–`#12` 或 `#2`）**：更新对应分项条目的状态括注（子 Issue、上游 PR 链接与关键结论）；仅在 PR 已合入时将 `[ ]` 改为 `[x]`。
+  3. **演进总纲 `#13`**（凡属 RFC-01 ~ RFC-04 任务）：同步刷新 `> **近期进度（YYYY-MM-DD）**：` 的日期与摘要。
+- **完成判据**：向用户汇报 PR 创建、状态变更或合入前，所有受影响层级的 Issue 正文均已落盘，并在回复中附上更新链接。
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
