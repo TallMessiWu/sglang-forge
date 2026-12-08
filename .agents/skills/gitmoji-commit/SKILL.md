@@ -1,46 +1,46 @@
 ---
 name: gitmoji-commit
-description: Review task-scoped changes in the main repo (Chinese commit messages), sglang/<worktree>/, or sgl-kernel-npu/<worktree>/ (English commit messages), create a Gitmoji commit using official text codes, and publish with a normal push when authorized. Does not cover GitHub PR titles.
+description: 审查主仓（中文 commit 信息）、sglang/<worktree>/ 或 sgl-kernel-npu/<worktree>/（英文 commit 信息）中本次任务范围内的改动，使用官方 Gitmoji 文本 code 创建提交，并在获得授权后执行普通推送。不适用于 GitHub PR 标题。
 ---
 
-# Gitmoji commits
+# Gitmoji 提交规范
 
-## Select the changes
+## 选择要提交的改动
 
-1. Check the target checkout, branch, remote, and [repository publication rules](../../../AGENTS.md#提交与发布). Inspect `git status --short`, `git diff`, and `git diff --cached` to identify the task's changes and any existing staged work.
-2. If the index is empty, stage the authorized paths with `git add -- <paths>`. Use `git add -p` when a file also contains unrelated unstaged changes. Read the staged diff before committing.
-3. If unrelated work is already staged, leave it in place. When the task owns the entire selected files, stage any new files by exact path so Git knows about them, then review `git diff HEAD -- <paths>` and commit with `git commit --only -m "…" -- <paths>`. This records the working-tree versions of those paths and preserves other paths in the index. If a path includes unrelated staged hunks, clarify the intended split before touching those hunks.
+1. 检查目标 checkout、分支、remote 以及[仓库发布规则](../../../AGENTS.md#提交与发布)。运行 `git status --short`、`git diff` 与 `git diff --cached`，识别本次任务的改动及暂存区已有内容。
+2. 若暂存区为空，使用 `git add -- <paths>` 暂存授权路径；当同一文件混有不相关的未暂存改动时，改用 `git add -p`。提交前须通读已暂存的 diff。
+3. 若暂存区已有不相关的改动，保留不动。当本次任务独占所选文件的全部内容时，先按精确路径暂存新增文件让 Git 跟踪，复核 `git diff HEAD -- <paths>`，再使用 `git commit --only -m "…" -- <paths>` 提交——这会提交这些路径的工作区版本，同时保留暂存区中的其他路径。若某文件内部混有不相关的已暂存 hunk，动这些 hunk 前须先确认拆分意图。
 
-## Write and publish the commit
+## 编写并发布提交
 
-Use `:gitmoji_code: type(scope): subject`, choosing the commit language by repository:
+统一采用 `:gitmoji_code: type(scope): subject` 格式，并按仓库选择提交语言：
 
-- **Main repo (`sglang-forge`)**: Write the subject and optional body in **Chinese** (concise imperative/action summary). Example: `:memo: docs(repo): 切换主仓默认中文 README 与语言规范`.
-- **Upstream repos (`sglang/<worktree>/` and `sgl-kernel-npu/<worktree>/`)**: Write the subject in **English**, start it with an imperative verb, and limit the subject to 50 characters. Add an English body only when the reasoning needs one. Example: `:bug: fix(loader): preserve scale offsets across ranks`.
+- **主仓（`sglang-forge`）**：subject 与可选 body 使用**中文**（简明祈使/动作摘要）。示例：`:memo: docs(repo): 切换主仓默认中文 README 与语言规范`。
+- **上游仓库（`sglang/<worktree>/` 与 `sgl-kernel-npu/<worktree>/`）**：subject 使用**英文**，以祈使动词开头，长度不超过 50 字符；仅在需要阐明原因时补充英文 body。示例：`:bug: fix(loader): preserve scale offsets across ranks`。
 
-- **Always** write a Gitmoji text code (for example `:bug:`). **Never** output raw Unicode emoji characters, and **never** invent codes outside the tables.
-- For upstream repos (`sglang/` and `sgl-kernel-npu/`), check commit messages and new user-facing text against [official Ascend chip naming](../../../docs/agents/upstream-conventions.md#对外文本的芯片命名) (e.g., `Ascend 950` / `950`, not `A5`).
+- **始终**使用 Gitmoji 文本 code（例如 `:bug:`）。**严禁**输出原始 Unicode emoji 字符，也**严禁**杜撰表外 code。
+- 面向**上游仓库（`sglang/` 与 `sgl-kernel-npu/`）**提交前，按[官方昇腾芯片命名](../../../docs/agents/upstream-conventions.md#对外文本的芯片命名)核对 commit 信息与新增对外文本（例如写 `Ascend 950` / `950`，而非 `A5`）。
 
-After an authorized commit, push normally to the intended remote branch unless the user asked for a local-only commit. Report the branch and the push result. Follow repository rules for any extra version checks. If the push is rejected, inspect the reason. Rewriting published history, including with `--force-with-lease`, requires explicit confirmation.
+完成授权提交后，除非用户明确要求仅本地提交，否则直接向目标远端分支执行普通 push，并汇报目标分支与推送结果。按仓库规则执行其他额外版本检查。若 push 被拒绝，先排查原因；任何改写已发布历史的操作（包括 `--force-with-lease`）都必须先获得明确确认。
 
-## Common Gitmoji Codes
+## 常用 Gitmoji Code
 
-| Code | Description |
+| Code | 说明 |
 | :--- | :--- |
-| `:sparkles:` | Introduce new features. |
-| `:bug:` | Fix a bug. |
-| `:recycle:` | Refactor code. |
-| `:zap:` | Improve performance. |
-| `:memo:` | Add or update documentation. |
-| `:white_check_mark:` | Add, update, or pass tests. |
-| `:wrench:` | Add or update configuration files. |
-| `:hammer:` | Add or update development scripts. |
-| `:fire:` | Remove code or files. |
-| `:truck:` | Move or rename resources (e.g.: files, paths, routes). |
-| `:twisted_rightwards_arrows:` | Merge branches. |
-| `:rewind:` | Revert changes. |
-| `:construction:` | Work in progress. |
-| `:package:` | Add or update compiled files or packages. |
-| `:robot:` | (Custom extension) Agent/automation related changes. |
+| `:sparkles:` | 引入新功能。 |
+| `:bug:` | 修复 bug。 |
+| `:recycle:` | 重构代码。 |
+| `:zap:` | 提升性能。 |
+| `:memo:` | 新增或更新文档。 |
+| `:white_check_mark:` | 新增、更新或通过测试。 |
+| `:wrench:` | 新增或更新配置文件。 |
+| `:hammer:` | 新增或更新开发脚本。 |
+| `:fire:` | 移除代码或文件。 |
+| `:truck:` | 移动或重命名资源（如文件、路径、路由）。 |
+| `:twisted_rightwards_arrows:` | 合并分支。 |
+| `:rewind:` | 回滚改动。 |
+| `:construction:` | 进行中的工作（WIP）。 |
+| `:package:` | 新增或更新编译产物或依赖包。 |
+| `:robot:` | （本仓自定义扩展）Agent 或自动化相关改动。 |
 
-If the change does not match any code in the common table above, read [references/gitmoji-table.md](references/gitmoji-table.md) and select the matching official code instead of guessing or inventing one.
+若当前改动不匹配上方常用表中的任何条目，请查阅 [references/gitmoji-table.md](references/gitmoji-table.md) 选用对应的官方 code，切勿凭空猜测或杜撰。

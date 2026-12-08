@@ -1,22 +1,22 @@
-# Issue tracker: GitHub
+# Issue 追踪器：GitHub
 
-Issues and specs for this repo live as GitHub issues in `TallMessiWu/sglang-forge`. Use the `gh` CLI for all operations. Issue titles, bodies, and comments in `TallMessiWu/sglang-forge` default to **Chinese**, while PRs and issues in upstream `sgl-project/sglang` and `sgl-project/sgl-kernel-npu` remain in **English**.
+本仓的 Issue 与规格文档统一存放在 `TallMessiWu/sglang-forge` 的 GitHub Issues 中，所有操作均通过 `gh` CLI 完成。`TallMessiWu/sglang-forge` 中的 Issue 标题、正文与评论默认使用**中文**；上游 `sgl-project/sglang` 与 `sgl-project/sgl-kernel-npu` 的 PR 和 Issue 保持**英文**。
 
-## Conventions
+## 操作约定
 
-- **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
-- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
-- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>` (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
-- **Count open blockers**: `gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by` (open blockers only; 0 means startable). `gh issue view <n> --json blockedBy` also lists closed blockers, so filter it: `--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`.
-- **Comment on an issue**: `gh issue comment <number> --body "..."`
-- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
+- **创建 Issue**：`gh issue create --title "..." --body "..."`。多行正文使用 heredoc。
+- **查看 Issue**：`gh issue view <number> --json number,title,body,labels,comments`。
+- **列出 Issue**：`gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'`，按需配合 `--label` 与 `--state` 过滤。
+- **关联父子 Issue（Sub-issue）**：使用 `gh issue create --parent <parent> ...`，或在创建后执行 `gh issue edit <parent> --add-sub-issue <child>`（需 `gh` 2.94+）。旧版 `gh` 可调用 `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>`（数据库 ID，获取方式见下方**阻塞依赖**）。若未启用 sub-issues，则在子 Issue 正文顶部写入 `Part of #<parent>`。
+- **阻塞依赖（Blocking）**：使用 GitHub **原生 Issue 依赖（native issue dependencies）**作为规范且在 UI 可见的表示方式。通过 `gh issue create --blocked-by <n>,<n> ...` 或 `gh issue edit <child> --add-blocked-by <blocker>` 添加依赖边（需 `gh` 2.94+）。旧版 `gh` 可调用 `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`，其中 `<blocker-db-id>` 为阻塞项的数值型 **database id**（通过 `gh api repos/<owner>/<repo>/issues/<n> --jq .id` 获取，_不是_ `#number` 或 `node_id`）。若原生依赖不可用，则退回到在子 Issue 正文顶部写入 `Blocked by: #<n>, #<n>` 行。当全部阻塞项关闭后，该工单即解除阻塞。
+- **统计未关闭的阻塞项**：`gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by`（仅统计 open 状态的阻塞项；为 `0` 表示可立即开工）。`gh issue view <n> --json blockedBy` 也会包含已关闭的阻塞项，因此需配合过滤：`--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`。
+- **评论 Issue**：`gh issue comment <number> --body "..."`。
+- **增删标签**：`gh issue edit <number> --add-label "..."` / `--remove-label "..."`。
+- **关闭 Issue**：先通过 `gh issue comment <number> --body "..."` 发布说明，再执行 `gh issue close <number>`。对已关闭的 Issue 执行 `gh issue close --comment` 会静默丢弃评论且仍返回退出码 0，因此不要依赖该写法。
 
-Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
+目标仓库由 `git remote -v` 推断；在本地 clone 目录内执行时 `gh` 会自动识别。
 
-File issues only into `TallMessiWu/sglang-forge`. Never file local tracking issues into `mattpocock/skills` or upstream `sgl-project/sglang` / `sgl-project/sgl-kernel-npu` unless explicitly asked. Before the first `gh issue create` of a session, verify the target with `gh repo view --json nameWithOwner`.
+仅向 `TallMessiWu/sglang-forge` 提交 Issue。除非明确要求，切勿向 `mattpocock/skills` 或上游 `sgl-project/sglang` / `sgl-project/sgl-kernel-npu` 创建本地追踪 Issue。每次会话首次执行 `gh issue create` 前，先运行 `gh repo view --json nameWithOwner` 核对目标仓库。
 
 ## 跨仓 PR / Issue 三级同步
 
@@ -35,33 +35,33 @@ File issues only into `TallMessiWu/sglang-forge`. Never file local tracking issu
   4. **演进总纲 `#13`**（凡属 RFC-01 ~ RFC-04 任务）：同步刷新 `> **近期进度（YYYY-MM-DD）**：` 的日期与摘要。
 - **完成判据**：向用户汇报 PR 创建、状态变更或合入前，所有受影响层级的 Issue 正文均已落盘，并在回复中附上更新链接。
 
-## Pull requests as a triage surface
+## PR 分诊入口（Pull requests as a triage surface）
 
-**PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
+**PRs as a request surface: no.** _（若本仓将外部 PR 视作需求入口则改为 `yes`；`/triage` 会读取此标记。）_
 
-When set to `yes`, PRs run through the same labels and states as issues, using the `gh pr` equivalents:
+当设置为 `yes` 时，PR 沿用与 Issue 相同的标签与状态，操作换用对应的 `gh pr` 命令：
 
-- **Read a PR**: `gh pr view <number>`, then `gh pr view <number> --comments` (off a TTY, `--comments` prints only the comments, not the body), and `gh pr diff <number>` for the diff.
-- **List external PRs for triage**: `gh api --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | {number, title, author: .user.login, author_association, labels: [.labels[].name]}'`.
-- **Comment / label / close**: `gh pr comment`, `gh pr edit --add-label`/`--remove-label`, `gh pr close`.
+- **查看 PR**：先 `gh pr view <number>`，再 `gh pr view <number> --comments`（非 TTY 环境下 `--comments` 仅输出评论而不含正文），查看改动用 `gh pr diff <number>`。
+- **列出待分诊的外部 PR**：`gh api --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | {number, title, author: .user.login, author_association, labels: [.labels[].name]}'`。
+- **评论 / 标签 / 关闭**：`gh pr comment`、`gh pr edit --add-label`/`--remove-label`、`gh pr close`。
 
-GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
+GitHub 的 Issue 与 PR 共享同一编号空间，单独出现的 `#42` 可能是其中任意一种：先用 `gh pr view 42` 解析，失败再回退到 `gh issue view 42`。
 
-## When a skill says "publish to the issue tracker"
+## 当 Skill 要求 "publish to the issue tracker" 时
 
-Create a GitHub issue in `TallMessiWu/sglang-forge`.
+在 `TallMessiWu/sglang-forge` 中创建 GitHub Issue。
 
-## When a skill says "fetch the relevant ticket"
+## 当 Skill 要求 "fetch the relevant ticket" 时
 
-Read it as in **Read an issue** above.
+按上方**查看 Issue** 约定读取。
 
-## Wayfinding operations
+## Wayfinding 操作（Wayfinding operations）
 
-Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
+供 `/wayfinder` 使用。**map** 是单个主 Issue，各个工单是其**子 Issue（child issues）**。
 
-- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
-- **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
-- **Blocking**: see **Blocking** under Conventions.
-- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (see **Count open blockers**, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
-- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
-- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+- **Map**：带 `wayfinder:map` 标签的单个 Issue，正文维护 `Notes` / `Decisions-so-far` / `Fog` 分节。命令：`gh issue create --label wayfinder:map`。
+- **Child ticket**：作为 GitHub sub-issue 关联到 map（见上方**关联父子 Issue**）。若未启用 sub-issues，则将该子工单加入 map 正文的任务列表，并在子工单正文顶部写入 `Part of #<map>`。标签使用 `wayfinder:<type>`（`research`/`prototype`/`grilling`/`task`）。工单认领后指派给负责推进的开发者。
+- **Blocking**：见上方操作约定中的**阻塞依赖（Blocking）**。
+- **Frontier query**：列出 map 下所有 open 状态的 child ticket（`gh issue list --state open`，范围限定在 map 的 sub-issues / 任务列表内），剔除存在未关闭阻塞项（见**统计未关闭的阻塞项**，或 `Blocked by` 行中仍有 open Issue）以及已有 assignee 的工单；按 map 中的先后顺序取第一条。
+- **Claim**：`gh issue edit <n> --add-assignee @me`，作为会话的首次写入操作。
+- **Resolve**：先 `gh issue comment <n> --body "<answer>"`，再 `gh issue close <n>`，随后向 map 正文的 `Decisions-so-far` 追加上下文指针（gist + 链接）。
