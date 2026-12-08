@@ -42,12 +42,10 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 
 ### 5. 发送前预览并获取明确确认
 
-在调用任何 GitHub 写入 API 之前，向用户完整展示：
-- 目标 PR 与 `headRefOid`；
-- review event（`COMMENT` / `REQUEST_CHANGES`）与总结 `body`；
-- 每条计划发送的行内评论的文件路径、行号范围和完整正文。
-
-仅在用户明确确认后才发送。
+在调用任何 GitHub 写入 API 之前，向用户完整展示可直接在终端核对的预览（仅在用户明确确认后发送）：
+- 目标 PR、`headRefOid`、review event（`COMMENT` / `REQUEST_CHANGES`）与总结 `body`；
+- 每条行内评论的文件路径、行号范围与**锚定 diff 片段**（`start_line`–`line` 对应的带行号 diff 行）；
+- 每条评论的完整正文；若正文包含独立成行的 GitHub Permalink（`.../blob/<sha>/<path>#L<start>-L<end>`），在整份预览顶部统一加一句说明（实际提交仍发送独立裸 Permalink 由 GitHub 自动渲染卡片），正文内将该 Permalink 渲染为短文本 Markdown 链接（`` [`<path>#L<start>-L<end>`](<permalink>) ``，避免终端折行截断链接），并紧跟下方就地展开对应 commit 下的带行号源码（≤ 15 行完整展示；超过 15 行保留关键行并以 `... (Lxxx-Lyyy omitted)` 省略无关行），不在每条链接下重复提示语。
 
 ### 6. 单次批量提交并验证
 
