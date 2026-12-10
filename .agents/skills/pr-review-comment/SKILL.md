@@ -34,7 +34,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
   - 示例（对齐模式 + 合并补测/验证诉求）：
     > Could we mirror `process_weights_after_loading` by dispatching per prefix to both `w13_kernel` and `w2_kernel`?
     >
-    > Could you also add a CPU unit test covering this and verify it with NPU Graph enabled?
+    > Also, could you add a CPU unit test covering this and verify it with NPU Graph enabled?
 - **隐蔽 bug / 跨文件非显而易见的故障链**：用 1–2 句点出触发条件与具体后果，并引入关键远距离代码：
   - 独立成行的同仓 GitHub **Permalink**，带精确 commit SHA 与 `#L<start>-L<end>`（如 `https://github.com/<owner>/<repo>/blob/<commit_sha>/<path>#L64-L72`，GitHub 自动渲染为内嵌代码卡片）；或
   - 略超出 diff hunk 的几行时，使用带显式行号的简短代码摘录（`# path/to/file.py (lines 64-72)`）。
@@ -43,7 +43,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 
 ### 4. 语气、准确度与命名规范
 
-- **极简直入主题**：明确改法用 `Could you ...?` / `Could we ...?`，可选或防御性建议用 `Also, consider adding ...`，省去客套夸奖和复述 PR 描述。
+- **极简自然直入主题**：明确改法用 `Could you ...?` / `Could we ...?`，续接第二条请求用 `Also, could you ...?` / `Also, consider adding ...` 错开句首，省去客套夸奖和复述 PR 描述。
 - **零范围夸大**：所有计数、受影响路径与冷/热路径判断均对照实时 diff 核实（例如写 `~23 calls`，不把 init/weight-load 路径标成 `hot-path`）。
 - **昇腾芯片命名**：对外英文文本严格使用官方昇腾芯片名称（`Ascend 950`、`Ascend 910B`、`Ascend 910C`、`Ascend 310P`），详见[官方芯片命名](../../../docs/agents/upstream-conventions.md#对外文本的芯片命名)。
 
