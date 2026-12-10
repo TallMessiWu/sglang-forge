@@ -1877,30 +1877,31 @@
         id: 'plane-6',
         code: 'Plane 6',
         title: '底层厂商运行时与参考对齐生态',
-        subtitle: 'CANN/torch_npu · CUDA/CUTLASS/FlashInfer · Metal/MLX · vllm-ascend / MindIE-SD / msmodelslim',
+        subtitle: 'CANN/torch_npu · CUDA/CUTLASS/FlashInfer · Metal/MLX · vllm-ascend / MindIE-SD / msmodelslim / ops-transformer',
         accent: 'var(--chart-6)',
         fullRow: true,
         subsystems: [
           {
             id: 'sub-vendor-refs',
             title: '厂商算力底座与语义对齐参考子模块',
-            path: 'vllm-ascend/ · MindIE-SD/ · msmodelslim/',
+            path: 'vllm-ascend/ · MindIE-SD/ · msmodelslim/ · ops-transformer/',
             nodes: [
               {
                 id: 'n-ref-ascend',
                 title: 'Ascend CANN + 参考子模块契约源',
-                path: 'vllm-ascend/ · MindIE-SD/ · msmodelslim/',
-                summary: 'SRT MXFP 对齐 vllm-ascend；Diffusion 对齐 MindIE-SD；离线格式与描述 JSON 以 msmodelslim 为准。',
+                path: 'vllm-ascend/ · MindIE-SD/ · msmodelslim/ · ops-transformer/',
+                summary: 'SRT MXFP 对齐 vllm-ascend；Diffusion 对齐 MindIE-SD；离线格式与描述 JSON 以 msmodelslim 为准；CANN 底层 Transformer 算子源码与约束对照 ops-transformer。',
                 tags: ['Ascend CANN', 'References'],
                 lenses: ['all'],
                 files: [
                   'vllm-ascend/vllm_ascend/quantization/ (含 w4a8_mxfp4.py)',
                   'MindIE-SD/mindiesd/',
                   'msmodelslim/ (quant_model_description.json 权威导出格式)',
+                  'ops-transformer/ (CANN Attention/MoE/GMM/MC2/Mamba 算子源码与文档)',
                   'docs/npu-api/ (DualLevelQuantBatchMatmul, DynamicDualLevelMxQuant)'
                 ],
                 symbols: ['DualLevelQuantBatchMatmul', 'DynamicDualLevelMxQuant'],
-                details: 'sglang-forge 工作台将三大官方参考仓库作为按需初始化的 git submodule（5080/H20 机器可不拉取），确保 SGLang NPU 的算子参数、layout 与离线权重描述严格对齐上游生态标准。',
+                details: 'sglang-forge 工作台将四大官方参考仓库作为按需初始化的 git submodule（5080/H20 机器可不拉取），确保 SGLang NPU 的算子参数、底层实现约束、layout 与离线权重描述严格对齐上游生态标准。',
                 pitfalls: ['仓库内 *_quant_descriptions/ 只是样例文件，真实模型格式以 msmodelslim 导出代码和实际 checkpoint 为准。']
               },
               {
@@ -2454,13 +2455,14 @@ def __getattr__(name: str):
     return value`
       },
       'n-ref-ascend': {
-        file: 'vllm-ascend/ · MindIE-SD/ · msmodelslim/',
-        callChain: 'vllm-ascend(SRT NPU 语义) & MindIE-SD(Diffusion 参考) & msmodelslim(quant_model_description.json)',
+        file: 'vllm-ascend/ · MindIE-SD/ · msmodelslim/ · ops-transformer/',
+        callChain: 'vllm-ascend(SRT NPU 语义) & MindIE-SD(Diffusion 参考) & msmodelslim(quant_model_description.json) & ops-transformer(CANN 算子源码)',
         code: `# 仓内 Ascend 参考子模块契约源 (AGENTS.md 约定):
 def verify_ascend_contracts():
     # 1) msmodelslim/: 真实权重为 uint8 [out, in/2] + quant_model_description.json
     # 2) vllm-ascend/: 对齐 LLM SRT MXFP8 / MXFP4 NPU API 契约 (torch.ops.npu.*)
-    # 3) MindIE-SD/: Diffusion multimodal_gen 双级 W4A4 与 SP/Cache 优化参考`
+    # 3) MindIE-SD/: Diffusion multimodal_gen 双级 W4A4 与 SP/Cache 优化参考
+    # 4) ops-transformer/: CANN Attention / MoE / GMM / MC2 / Mamba 算子源码与硬件约束参考`
       },
       'n-vendor-gpu-apple': {
         file: 'External Runtimes: NVIDIA CUDA / ModelOpt · Apple Metal / MLX',

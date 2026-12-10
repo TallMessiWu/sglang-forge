@@ -36,12 +36,13 @@
 | `sglang/<worktree>/` | `TallMessiWu/sglang` | `sgl-project/sglang` | 本地 worktree，主仓忽略 |
 | `sgl-kernel-npu/<worktree>/` | `TallMessiWu/sgl-kernel-npu` | `sgl-project/sgl-kernel-npu` | 本地 worktree，主仓忽略 |
 | `vllm-ascend/` | 以本地 remote 为准 | `vllm-project/vllm-ascend` | 参考子模块 |
-| `MindIE-SD/`、`msmodelslim/` | 以 `.gitmodules` 为准 | 以本地 remote 为准 | 参考子模块 |
+| `MindIE-SD/`、`msmodelslim/`、`ops-transformer/` | 以 `.gitmodules` 为准 | 以本地 remote 为准 | 参考子模块 |
 
 - SGLang 与 `sgl-kernel-npu` fork 的 `main` 只作上游镜像，不在其上开发；功能改动放独立分支。同步遇到 fork 独有提交时先确认处置方式，未经授权不得强推丢弃。
 - LLM serving (`srt`) 的 MXFP8/MXFP4 实现优先对齐 `vllm-ascend` 的语义和 NPU API 契约。
 - Diffusion (`multimodal_gen`) 优先参考 `MindIE-SD`。
 - 离线 checkpoint 的真实存储格式以当前 `msmodelslim` 导出代码和 `quant_model_description.json` 为准。
+- CANN Transformer 算子（Attention、MoE、GMM、MC2、Mamba 等）的底层实现与硬件约束（含 Ascend 910/950）可对照 `ops-transformer/`。
 - Qwen3 与 Qwen3.5 共用底层 Linear/MoE 量化算子；不要为模型名复制一套量化实现。
 
 ## 量化开发约定

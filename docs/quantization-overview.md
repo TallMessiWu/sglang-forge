@@ -45,7 +45,7 @@
 
 ## 参考来源
 
-- LLM 优先对照 `vllm-ascend/vllm_ascend/quantization/`，Diffusion 优先 `MindIE-SD/mindiesd/`。
+- LLM 优先对照 `vllm-ascend/vllm_ascend/quantization/`，Diffusion 优先 `MindIE-SD/mindiesd/`；CANN 底层算子实现与硬件约束（Attention、GMM、MoE、MC2 等）可对照 `ops-transformer/`。
 - 离线格式以当前 `msmodelslim/` exporter 和真实 checkpoint 描述为准；历史量化描述样例已从工作区移除，按需从 Git 取回，不作为完整模型配置。
 - [双级量化 API 摘录](npu-api/)用于理解 shape，不能替代安装版本的签名/硬件验证。
 - 普通运行见 [LLM](../llm/README.md)、[Diffusion](../diffusion/README.md)；不要把旧诊断补丁作为启动前置。

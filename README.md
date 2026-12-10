@@ -26,7 +26,7 @@
 
 `sglang/` 是被 Git 忽略的独立 worktree 容器，**不是子模块**。`sglang/main/` 持有共享 `.git` 并追踪 `upstream/main`，不能删除；每个修改分支都要有直属独立 worktree。
 
-`sgl-kernel-npu/` 同样是被 Git 忽略的独立 worktree 容器（`sgl-kernel-npu/main/` 持有共享 `.git` 并追踪 `upstream/main`）。`vllm-ascend/`、`MindIE-SD/`、`msmodelslim/` 是参考子模块，实际 checkout 与主仓 gitlink 分开管理，清理不顺手记录版本变化。
+`sgl-kernel-npu/` 同样是被 Git 忽略的独立 worktree 容器（`sgl-kernel-npu/main/` 持有共享 `.git` 并追踪 `upstream/main`）。`vllm-ascend/`、`MindIE-SD/`、`msmodelslim/`、`ops-transformer/` 是参考子模块，实际 checkout 与主仓 gitlink 分开管理，清理不顺手记录版本变化。
 
 顶层 `llm/`、`diffusion/` 保留跨硬件通用的评测、客户端工具与图片素材（`assets/`），Ascend NPU 专属启动与辅助工具归入 `llm/npu/` 与 `diffusion/npu/`。退出使用的补丁、重复 Python 启动器、一次性诊断脚本、量化描述样例和历史演示由 Git 恢复，不继续作为另一套运行说明。
 

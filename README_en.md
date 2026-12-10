@@ -26,7 +26,7 @@ Cross-hardware R&D, evaluation, and upstream-incubation workbench for SGLang acr
 
 `sglang/` is a gitignored container of independent worktrees, **not a submodule**. `sglang/main/` owns the shared `.git` and tracks `upstream/main`; never delete it. Each modified SGLang branch needs its own direct-child worktree.
 
-`sgl-kernel-npu/` is also a gitignored container of independent worktrees (`sgl-kernel-npu/main/` owns the shared `.git` and tracks `upstream/main`). `vllm-ascend/`, `MindIE-SD/` and `msmodelslim/` are reference submodules; their checkout revisions are independent of the parent gitlinks and cleanup must not silently stage version changes.
+`sgl-kernel-npu/` is also a gitignored container of independent worktrees (`sgl-kernel-npu/main/` owns the shared `.git` and tracks `upstream/main`). `vllm-ascend/`, `MindIE-SD/`, `msmodelslim/` and `ops-transformer/` are reference submodules; their checkout revisions are independent of the parent gitlinks and cleanup must not silently stage version changes.
 
 Top-level `llm/` and `diffusion/` keep hardware-agnostic evaluation tools, clients and image assets (`assets/`), while Ascend NPU launchers and utilities live under `llm/npu/` and `diffusion/npu/`. Retired patches, duplicated Python launchers, one-off diagnostic scripts, sample quantization descriptions and historical presentations are recoverable through Git rather than maintained as competing instructions.
 
