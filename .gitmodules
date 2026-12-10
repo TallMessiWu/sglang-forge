@@ -10,3 +10,7 @@
 	path = vllm-ascend
 	url = https://github.com/vllm-project/vllm-ascend.git
 	branch = main
+[submodule "ops-transformer"]
+	path = ops-transformer
+	url = https://gitcode.com/cann/ops-transformer.git
+	branch = master
