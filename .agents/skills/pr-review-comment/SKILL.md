@@ -39,11 +39,11 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
   - 独立成行的同仓 GitHub **Permalink**，带精确 commit SHA 与 `#L<start>-L<end>`（如 `https://github.com/<owner>/<repo>/blob/<commit_sha>/<path>#L64-L72`，GitHub 自动渲染为内嵌代码卡片）；或
   - 略超出 diff hunk 的几行时，使用带显式行号的简短代码摘录（`# path/to/file.py (lines 64-72)`）。
   - 本文件已导入的常规 helper 直接点名即可，仅对非显而易见的远距离模式或调用链附 Permalink。
-- **紧凑选区与同类问题去重**：在 hunk 内只框选紧邻主触发点（可多带 1–2 行门控上下文，保持 ```` ```suggestion ```` 可直接应用）；同类模式在最具代表性的位置写透一条并简短点出其余位置（`and similarly in ...`），单文件多处零散问题可用文件级评论（`subject_type: "file"`）。
+- **紧凑选区与同类问题去重**：在 hunk 内只框选紧邻主触发点（可多带 1–2 行门控上下文，保持 ```` ```suggestion ```` 可直接应用）；同类模式只在其余位置容易漏改时才简短点出（`and similarly in ...`），单文件多处零散问题可用文件级评论（`subject_type: "file"`）。
 
-### 4. 语气、准确度与命名规范
+### 4. 语气、用词与命名规范
 
-- **极简自然直入主题**：明确改法用 `Could you ...?` / `Could we ...?`，续接第二条请求用 `Also, could you ...?` / `Also, consider adding ...` 错开句首，省去客套夸奖和复述 PR 描述。
+- **极简平实、直入主题**：用直白具体的工程英语陈述可观察事实（如 `probes expert IDs that do not exist in the checkpoint`），不用隐喻或学术腔词汇（如 `phantom`、`vacuously`）；跳过不言自明的推论，也不在正文复述 ```` ```suggestion ```` 里已体现的细节（如 fallback 写法）。明确改法用 `Could you ...?` / `Could we ...?`，续接第二条请求用 `Also, could you ...?` / `Also, consider adding ...` 错开句首，省去客套夸奖和复述 PR 描述。
 - **零范围夸大**：所有计数、受影响路径与冷/热路径判断均对照实时 diff 核实（例如写 `~23 calls`，不把 init/weight-load 路径标成 `hot-path`）。
 - **昇腾芯片命名**：对外英文文本严格使用官方昇腾芯片名称（`Ascend 950`、`Ascend 910B`、`Ascend 910C`、`Ascend 310P`），详见[官方芯片命名](../../../docs/agents/upstream-conventions.md#对外文本的芯片命名)。
 
