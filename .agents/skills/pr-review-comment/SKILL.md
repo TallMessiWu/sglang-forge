@@ -21,12 +21,20 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 - **按规模决定是否写 Summary `body`**：
   - 仅 1–2 条常规 `COMMENT` 行内建议时，留空 `body: ""`，避免重复行内内容；
   - `REQUEST_CHANGES`、评论 ≥ 3 条、或有跨文件整体定性结论时，才配 1–2 句极简 Summary（如 `Thanks for the PR. ...`）。
-- **优先用 ```` ```suggestion ```` 展示锚定行的改后形态**：只要建议修改的是当前锚定行本身，默认直接附带对齐缩进的 ```` ```suggestion ```` 块（若需在另一文件做配套修改，在正文用半句话或括号点明即可）。仅在展示**非当前锚定文件**的代码示例时使用普通代码块，并在首行注明文件路径（`# path/to/file.py`）。
+- **优先用 ```` ```suggestion ```` 展示锚定行的改后形态**：只要建议修改的是当前锚定行本身，默认直接附带对齐缩进的 ```` ```suggestion ```` 块；正文只陈述目标形态，把配套的基类/子类签名调整留给作者自行处理（仅在存在非显而易见的隐蔽陷阱时才点出）。仅在展示**非当前锚定文件**的代码示例时使用普通代码块，并在首行注明文件路径（`# path/to/file.py`）。
 - **顶层 PR 评论仅用于跨文件架构反馈**：只适用于无法自然锚定到具体代码块的整体设计建议。
 
 ### 3. 按场景控制篇幅与上下文
 
-- **显性改法 / 对齐已有模式 / 补测与验证请求**：直接 1 句提诉求 + ```` ```suggestion ````，让代码和 suggestion 自己说话。跳过复述 diff 现状、展开本文件已导入 helper 的内部细节或说明测试/验证的常规写法；相邻小诉求（如补单测 + 验证特定模式）合并成一句话（例如 `Could you also add a CPU unit test covering this and verify it with NPU Graph enabled?`）。
+- **显性改法 / 对齐已有模式 / 补测与验证请求**：直接 1 句提诉求 + ```` ```suggestion ````，每句只做一件事，保持单句紧凑。点到即止，省去复述 diff 现状、展开同文件已导入 helper 的细节、括号嵌套实现指导或防御性守卫后的 `in case ...` 长从句；相邻小诉求合并成一句。
+  - 示例（复用已有 helper + 防御性守卫）：
+    > Could you use the `npu_format_cast` helper already imported at the top of this file instead of calling `torch.ops.npu.npu_format_cast` directly?
+    >
+    > Also, consider adding a guard for `weight.numel() > 0`.
+  - 示例（对齐模式 + 合并补测/验证诉求）：
+    > Could we mirror `process_weights_after_loading` by dispatching per prefix to both `w13_kernel` and `w2_kernel`?
+    >
+    > Could you also add a CPU unit test covering this and verify it with NPU Graph enabled?
 - **隐蔽 bug / 跨文件非显而易见的故障链**：用 1–2 句点出触发条件与具体后果，并引入关键远距离代码：
   - 独立成行的同仓 GitHub **Permalink**，带精确 commit SHA 与 `#L<start>-L<end>`（如 `https://github.com/<owner>/<repo>/blob/<commit_sha>/<path>#L64-L72`，GitHub 自动渲染为内嵌代码卡片）；或
   - 略超出 diff hunk 的几行时，使用带显式行号的简短代码摘录（`# path/to/file.py (lines 64-72)`）。
@@ -35,7 +43,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 
 ### 4. 语气、准确度与命名规范
 
-- **极简直入主题**：优先使用礼貌直接的请求句式（`Could you ...?` / `Could we ...?`），省去客套夸奖和复述 PR 描述。
+- **极简直入主题**：明确改法用 `Could you ...?` / `Could we ...?`，可选或防御性建议用 `Also, consider adding ...`，省去客套夸奖和复述 PR 描述。
 - **零范围夸大**：所有计数、受影响路径与冷/热路径判断均对照实时 diff 核实（例如写 `~23 calls`，不把 init/weight-load 路径标成 `hot-path`）。
 - **昇腾芯片命名**：对外英文文本严格使用官方昇腾芯片名称（`Ascend 950`、`Ascend 910B`、`Ascend 910C`、`Ascend 310P`），详见[官方芯片命名](../../../docs/agents/upstream-conventions.md#对外文本的芯片命名)。
 
