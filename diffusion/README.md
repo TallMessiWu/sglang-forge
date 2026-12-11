@@ -16,6 +16,7 @@ bash ./npu/i2v_offline_mxfp8.sh 0
 | `ti2v_offline_mxfp4.sh`、`ti2v_offline_mxfp8.sh`、`ti2v_int8.sh` | 对应预量化 TI2V checkpoint |
 | `i2v_offline_mxfp8.sh` | 现成 Wan2.2-I2V-A14B-Diffusers-MXFP8-G2，自动 MXFP8 FA 验证 |
 | `probe_npu_graph_mxfp.py` | Ascend NPU Graph + MXFP8/MXFP4/FA 算子入图可行性探针（R4.1） |
+| `probe_npu_sp_comm_quant.py` | Ascend 多卡 Ulysses SP 低比特通信量化微基准探针（R4.2，支持 `--cpu-smoke`） |
 
 默认全部权重路径指向 `/mnt/share/weight/...`，所有入口均支持 `MODEL_PATH` 覆盖与 `EXTRA_ARGS` 透传（按空白分词、不执行 shell 表达式）；prompt、尺寸和步数直接写在各脚本中，修改前核对实际权重。在线必须用原始 BF16/FP16 权重；离线以描述自动检测 scheme。TI2V BF16 与 I2V 入口传入 `assets/gyro.jpg`；其余现有 TI2V 入口未传图片，是该模型的文本生成模式，不能与图片输入结果直接比较。
 

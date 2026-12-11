@@ -40,4 +40,4 @@
 
 [AGENTS.md](AGENTS.md) 维护操作与发布规则。
 
-[项目技能](.agents/skills/) 聚焦可执行工作流：常用包括 `sglang-quant-lookup`（量化路径查找、调用链追踪、API 契约与跨仓对照）、`callchain-walkthrough`（源码调用链走读）、`sgl-kernel-npu-dev`（kernel worktree/wheel 构建与验证）、`pr-review-comment`（上游 PR 行内评审评论打包）以及 `gitmoji-commit`（按任务范围提交与发布），完整清单见 `.agents/skills/`。格式边界与避坑清单统一维护在 `docs/`。
+[项目技能](.agents/skills/) 聚焦可执行工作流：常用包括 `sglang-quant-lookup`（量化路径查找、调用链追踪、API 契约与跨仓对照）、`callchain-walkthrough`（源码调用链走读）、`sgl-kernel-npu-dev`（kernel worktree/wheel 构建与验证）、`pr-review-comment` / `pr-review-reply`（上游 PR 评审评论打包与作者回复）以及 `gitmoji-commit`（按任务范围提交与发布），完整清单见 `.agents/skills/`。格式边界与避坑清单统一维护在 `docs/`。
