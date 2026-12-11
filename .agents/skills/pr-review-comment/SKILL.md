@@ -9,11 +9,12 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 
 ## 工作流
 
-### 1. 检查 PR 实时状态
+### 1. 检查 PR 实时状态与核验
 
-1. 拉取最新的 PR 标题与正文、`headRefOid`、完整 diff 及已有评审评论（`gh pr view <pr> --repo <owner>/<repo> --json title,body,headRefOid,comments,reviews` 和 `gh pr diff`）。
+1. 运行 `python3 .agents/skills/pr-review-comment/scripts/pr_context.py <owner>/<repo> <pr>`，一次性落盘实时元数据与 `headRefOid`（`summary.md`）、含 `resolved`/`outdated`/回复链的 GraphQL review threads（`threads.md`）以及带精确右侧行号的 diff（`pr.numbered.diff`）到 `tmp/pr<pr>/`。
 2. 需要查阅 PR 完整源码或跨文件引用时，优先在主 clone 执行只读拉取 `git -C <main-clone> fetch upstream pull/<pr>/head --no-tags`，随后一律按步骤 1 拿到的固定 `<headRefOid>` 检索（`git show <headRefOid>:<path>` / `git grep ... <headRefOid>`），避开共享 `.git/FETCH_HEAD` 在多 worktree 并发 fetch 下的竞态。
-3. 直接根据 diff hunk 计算精确的右侧（`+` / 未修改行）行号。
+3. 直接读取 `pr.numbered.diff` 中的右侧行号确定 `start_line` / `line`。
+4. **先证伪再起草运行时结论**：凡涉及运行时崩溃、缓存过期或上下文状态（如 `inference_mode` / `no_grad` / graph capture / 默认开关）的问题，先追完真实入口调用链与默认配置/环境变量以区分「默认主路径必现」与「防御性边界」；涉及 Python/PyTorch 语义时，直接用本机 `./.venv/bin/python` 跑最小复现验证失败与修复，并优先对比消费/写入侧能否 1 行原地修复而非重写分配侧。
 
 ### 2. 选择评论形式
 
@@ -56,7 +57,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 ### 5. 介绍 PR 概览并预览确认
 
 在调用任何 GitHub 写入 API 之前，先向用户交代 PR 背景，再展示可直接在终端核对的完整预览（仅在用户明确确认后发送）：
-- **PR 概览与跨文件佐证（仅本地面向用户，不写入 GitHub）**：在给出具体修改建议前，先用简明中文介绍该 PR 要解决的问题、核心改动思路与主要涉及的文件/模块，并概括本次评审发现的问题主线；若某条意见依赖**跨文件对照**（如其他同类路径已处理、当前路径遗漏）或**非显而易见的安全性前提**（如原地修改不 alias 输入张量），附带精简的关键对照源码帮助用户快速核验，同时保持英文评论正文极简；若同一对话中已介绍过该 PR 且 `headRefOid` 未变，后续微调草稿时跳过重复介绍。
+- **PR 概览与跨文件佐证（仅本地面向用户，不写入 GitHub）**：在给出具体修改建议前，先用简明中文介绍该 PR 要解决的问题、核心改动思路与主要涉及的文件/模块，并概括本次评审发现的问题主线；若某条意见依赖**跨文件对照**（如其他同类路径已处理、当前路径遗漏）、**同文件 hunk 外的关联方法/调用点**或**非显而易见的安全性前提**（如原地修改不 alias 输入张量），附带精简的关键对照源码帮助用户快速核验，同时保持英文评论正文极简；若同一对话中已介绍过该 PR 且 `headRefOid` 未变，后续微调草稿时跳过重复介绍。
 - **Review 元信息**：目标 PR（编号与标题）、`headRefOid`、review event（`COMMENT` / `REQUEST_CHANGES`）与总结 `body`（为空时标明为空）；
 - **每条行内评论**：文件路径、行号范围与**锚定 diff 片段**（`start_line`–`line` 对应的带行号 diff 行）；
 - **每条评论正文**：完整英文正文；若正文包含独立成行的 GitHub Permalink（`.../blob/<sha>/<path>#L<start>-L<end>`），在整份预览顶部统一加一句说明（实际提交仍发送独立裸 Permalink 由 GitHub 自动渲染卡片），正文内将该 Permalink 渲染为短文本 Markdown 链接（`` [`<path>#L<start>-L<end>`](<permalink>) ``，避免终端折行截断链接），并紧跟下方就地展开对应 commit 下的带行号源码（≤ 15 行完整展示；超过 15 行保留关键行并以 `... (Lxxx-Lyyy omitted)` 省略无关行），不在每条链接下重复提示语。
@@ -65,7 +66,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 
 1. 将 JSON payload 写入仓内 gitignored 的 `tmp/` 目录，用 `python3 -m json.tool` 校验格式后，通过 `gh api repos/<owner>/<repo>/pulls/<pr>/reviews --method POST --input tmp/<payload>.json` 一次提交。
 2. 核对返回 JSON 的 `id` 与 `state`，再通过 `gh api repos/<owner>/<repo>/pulls/<pr>/comments --jq '.[] | select(.pull_request_review_id == <review_id>) | {id, path, start_line, line, side, html_url}'` 确认每条评论落点准确、上下文可读（`/reviews/<id>/comments` 子端点可能省略 `line`/`start_line`）。
-3. 删除 `tmp/` 下的临时 payload 文件，向用户汇报 review 链接与摘要。
+3. 删除 `tmp/` 下的临时 payload 与抓取目录，向用户汇报 review 链接与摘要。
 
 ## GitHub API Payload 清单
 
