@@ -11,7 +11,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 
 ### 1. 检查 PR 实时状态
 
-1. 拉取最新的 `headRefOid`、完整 diff 及已有评审评论（`gh pr view <pr> --repo <owner>/<repo> --json headRefOid,comments,reviews` 和 `gh pr diff`）。
+1. 拉取最新的 PR 标题与正文、`headRefOid`、完整 diff 及已有评审评论（`gh pr view <pr> --repo <owner>/<repo> --json title,body,headRefOid,comments,reviews` 和 `gh pr diff`）。
 2. 需要查阅 PR 完整源码或跨文件引用时，优先在主 clone 执行只读拉取 `git -C <main-clone> fetch upstream pull/<pr>/head --no-tags`，再用 `git show FETCH_HEAD:<path>` / `git grep ... FETCH_HEAD` 检索（比 `gh api .../contents/` 更稳且不改动任何本地分支与工作区）。
 3. 直接根据 diff hunk 计算精确的右侧（`+` / 未修改行）行号。
 
@@ -47,12 +47,13 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 - **零范围夸大**：所有计数、受影响路径与冷/热路径判断均对照实时 diff 核实（例如写 `~23 calls`，不把 init/weight-load 路径标成 `hot-path`）。
 - **昇腾芯片命名**：对外英文文本严格使用官方昇腾芯片名称（`Ascend 950`、`Ascend 910B`、`Ascend 910C`、`Ascend 310P`），详见[官方芯片命名](../../../docs/agents/upstream-conventions.md#对外文本的芯片命名)。
 
-### 5. 发送前预览并获取明确确认
+### 5. 介绍 PR 概览并预览确认
 
-在调用任何 GitHub 写入 API 之前，向用户完整展示可直接在终端核对的预览（仅在用户明确确认后发送）：
-- 目标 PR、`headRefOid`、review event（`COMMENT` / `REQUEST_CHANGES`）与总结 `body`（为空时标明为空）；
-- 每条行内评论的文件路径、行号范围与**锚定 diff 片段**（`start_line`–`line` 对应的带行号 diff 行）；
-- 每条评论的完整正文；若正文包含独立成行的 GitHub Permalink（`.../blob/<sha>/<path>#L<start>-L<end>`），在整份预览顶部统一加一句说明（实际提交仍发送独立裸 Permalink 由 GitHub 自动渲染卡片），正文内将该 Permalink 渲染为短文本 Markdown 链接（`` [`<path>#L<start>-L<end>`](<permalink>) ``，避免终端折行截断链接），并紧跟下方就地展开对应 commit 下的带行号源码（≤ 15 行完整展示；超过 15 行保留关键行并以 `... (Lxxx-Lyyy omitted)` 省略无关行），不在每条链接下重复提示语。
+在调用任何 GitHub 写入 API 之前，先向用户交代 PR 背景，再展示可直接在终端核对的完整预览（仅在用户明确确认后发送）：
+- **PR 概览（仅本地面向用户，不写入 GitHub）**：在给出具体修改建议前，先用简明中文介绍该 PR 要解决的问题、核心改动思路与主要涉及的文件/模块，并概括本次评审发现的问题主线，让用户先看懂 PR 再审阅评论；若同一对话中已介绍过该 PR 且 `headRefOid` 未变，后续微调草稿时跳过重复介绍。
+- **Review 元信息**：目标 PR（编号与标题）、`headRefOid`、review event（`COMMENT` / `REQUEST_CHANGES`）与总结 `body`（为空时标明为空）；
+- **每条行内评论**：文件路径、行号范围与**锚定 diff 片段**（`start_line`–`line` 对应的带行号 diff 行）；
+- **每条评论正文**：完整英文正文；若正文包含独立成行的 GitHub Permalink（`.../blob/<sha>/<path>#L<start>-L<end>`），在整份预览顶部统一加一句说明（实际提交仍发送独立裸 Permalink 由 GitHub 自动渲染卡片），正文内将该 Permalink 渲染为短文本 Markdown 链接（`` [`<path>#L<start>-L<end>`](<permalink>) ``，避免终端折行截断链接），并紧跟下方就地展开对应 commit 下的带行号源码（≤ 15 行完整展示；超过 15 行保留关键行并以 `... (Lxxx-Lyyy omitted)` 省略无关行），不在每条链接下重复提示语。
 
 ### 6. 单次批量提交并验证
 
