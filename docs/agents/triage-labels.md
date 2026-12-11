@@ -12,6 +12,8 @@
 
 类别角色沿用本仓现有的 GitHub 标签：`bug` 与 `enhancement`。
 
+长期父追踪与 RFC 蓝图 Issue（如演进总纲、各 RFC 父单、重构总跟踪）标记 `tracking` 标签，不挂上述 5 个状态标签，也不纳入 `/triage` 的待分诊队列；实际排期与分诊仅针对其拆出的具体子 Issue 进行。
+
 当某个 skill 提及分诊角色时（例如 `"apply the AFK-ready triage label"`），请使用上表中对应的本仓标签字符串。
 
 若本仓调整了实际使用的标签词汇，直接修改上表的“本仓标签”列即可。
