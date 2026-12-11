@@ -12,26 +12,32 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 ### 1. 检查 PR 实时状态
 
 1. 拉取最新的 PR 标题与正文、`headRefOid`、完整 diff 及已有评审评论（`gh pr view <pr> --repo <owner>/<repo> --json title,body,headRefOid,comments,reviews` 和 `gh pr diff`）。
-2. 需要查阅 PR 完整源码或跨文件引用时，优先在主 clone 执行只读拉取 `git -C <main-clone> fetch upstream pull/<pr>/head --no-tags`，再用 `git show FETCH_HEAD:<path>` / `git grep ... FETCH_HEAD` 检索（比 `gh api .../contents/` 更稳且不改动任何本地分支与工作区）。
+2. 需要查阅 PR 完整源码或跨文件引用时，优先在主 clone 执行只读拉取 `git -C <main-clone> fetch upstream pull/<pr>/head --no-tags`，随后一律按步骤 1 拿到的固定 `<headRefOid>` 检索（`git show <headRefOid>:<path>` / `git grep ... <headRefOid>`），避开共享 `.git/FETCH_HEAD` 在多 worktree 并发 fetch 下的竞态。
 3. 直接根据 diff hunk 计算精确的右侧（`+` / 未修改行）行号。
 
 ### 2. 选择评论形式
 
 - **默认单次批量行内评论**：将代码级反馈锚定到目标 diff 行，通过一次 `POST /repos/<owner>/<repo>/pulls/<pr>/reviews` 提交（`EVENT` 取 `COMMENT` 或 `REQUEST_CHANGES`）。
+- **只提净新增意见**：对照步骤 1 拉取的已有 `comments` 与 `reviews`，跳过其他评审者已提出且无新增信息的点，仅就尚未覆盖的问题发评论。
 - **按规模决定是否写 Summary `body`**：
-  - 仅 1–2 条常规 `COMMENT` 行内建议时，留空 `body: ""`，避免重复行内内容；
-  - `REQUEST_CHANGES`、评论 ≥ 3 条、或有跨文件整体定性结论时，才配 1–2 句极简 Summary（如 `Thanks for the PR. ...`）。
+  - 仅 1–2 条常规 `COMMENT` 行内建议时，留空 `body: ""`；
+  - `REQUEST_CHANGES`、评论 ≥ 3 条、或有跨文件整体定性结论时，配 **1 句极简路标**（如 `Thx for the updates. Just a couple more places to fix.`），具体问题留给行内评论。
 - **优先用 ```` ```suggestion ```` 展示锚定行的改后形态**：只要建议修改的是当前锚定行本身，默认直接附带对齐缩进的 ```` ```suggestion ```` 块；正文只陈述目标形态，把配套的基类/子类签名调整留给作者自行处理（仅在存在非显而易见的隐蔽陷阱时才点出）。仅在展示**非当前锚定文件**的代码示例时使用普通代码块，并在首行注明文件路径（`# path/to/file.py`）。
 - **顶层 PR 评论仅用于跨文件架构反馈**：只适用于无法自然锚定到具体代码块的整体设计建议。
 
 ### 3. 按场景控制篇幅与上下文
 
-- **显性改法 / 对齐已有模式 / 补测与验证请求**：直接 1 句提诉求 + ```` ```suggestion ````，每句只做一件事，保持单句紧凑。点到即止，省去复述 diff 现状、展开同文件已导入 helper 的细节、括号嵌套实现指导或防御性守卫后的 `in case ...` 长从句；相邻小诉求合并成一句。
+- **Permalink 自带证据时一句话点题**：当独立 Permalink 已直接呈现相关实现或关键行时，正文只写 **1 句自然直接的英文**，让 Permalink 承担代码证据，省去括号复述调用链、`Nonblocking:` 标签与例行性补测追问（仅在存在明确未覆盖风险时才提补测）：
+  - 示例（漏改覆写 + Permalink）：
+    > I think you forgot to override `fuse_routed_scaling_factor_in_topk = True` for `CompressedTensorsW4A16Mxfp4MoE`?
+  - 示例（原地优化 + Permalink + suggestion）：
+    > We can scale in-place here to avoid allocating an extra output tensor on every call cuz `out_hidden_states` is already newly assigned.
+- **显性改法 / 对齐已有模式**：直接 1 句提诉求 + ```` ```suggestion ````，每句只做一件事，保持单句紧凑。点到即止，省去复述 diff 现状、展开同文件已导入 helper 的细节或括号嵌套实现指导；相邻小诉求合并成一句。
   - 示例（复用已有 helper + 防御性守卫）：
     > Could you use the `npu_format_cast` helper already imported at the top of this file instead of calling `torch.ops.npu.npu_format_cast` directly?
     >
     > Also, consider adding a guard for `weight.numel() > 0`.
-  - 示例（对齐模式 + 合并补测/验证诉求）：
+  - 示例（对齐模式，确需验证时再附验证诉求）：
     > Could we mirror `process_weights_after_loading` by dispatching per prefix to both `w13_kernel` and `w2_kernel`?
     >
     > Also, could you add a CPU unit test covering this and verify it with NPU Graph enabled?
@@ -50,7 +56,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 ### 5. 介绍 PR 概览并预览确认
 
 在调用任何 GitHub 写入 API 之前，先向用户交代 PR 背景，再展示可直接在终端核对的完整预览（仅在用户明确确认后发送）：
-- **PR 概览（仅本地面向用户，不写入 GitHub）**：在给出具体修改建议前，先用简明中文介绍该 PR 要解决的问题、核心改动思路与主要涉及的文件/模块，并概括本次评审发现的问题主线，让用户先看懂 PR 再审阅评论；若同一对话中已介绍过该 PR 且 `headRefOid` 未变，后续微调草稿时跳过重复介绍。
+- **PR 概览与跨文件佐证（仅本地面向用户，不写入 GitHub）**：在给出具体修改建议前，先用简明中文介绍该 PR 要解决的问题、核心改动思路与主要涉及的文件/模块，并概括本次评审发现的问题主线；若某条意见依赖**跨文件对照**（如其他同类路径已处理、当前路径遗漏）或**非显而易见的安全性前提**（如原地修改不 alias 输入张量），附带精简的关键对照源码帮助用户快速核验，同时保持英文评论正文极简；若同一对话中已介绍过该 PR 且 `headRefOid` 未变，后续微调草稿时跳过重复介绍。
 - **Review 元信息**：目标 PR（编号与标题）、`headRefOid`、review event（`COMMENT` / `REQUEST_CHANGES`）与总结 `body`（为空时标明为空）；
 - **每条行内评论**：文件路径、行号范围与**锚定 diff 片段**（`start_line`–`line` 对应的带行号 diff 行）；
 - **每条评论正文**：完整英文正文；若正文包含独立成行的 GitHub Permalink（`.../blob/<sha>/<path>#L<start>-L<end>`），在整份预览顶部统一加一句说明（实际提交仍发送独立裸 Permalink 由 GitHub 自动渲染卡片），正文内将该 Permalink 渲染为短文本 Markdown 链接（`` [`<path>#L<start>-L<end>`](<permalink>) ``，避免终端折行截断链接），并紧跟下方就地展开对应 commit 下的带行号源码（≤ 15 行完整展示；超过 15 行保留关键行并以 `... (Lxxx-Lyyy omitted)` 省略无关行），不在每条链接下重复提示语。
@@ -58,7 +64,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 ### 6. 单次批量提交并验证
 
 1. 将 JSON payload 写入仓内 gitignored 的 `tmp/` 目录，用 `python3 -m json.tool` 校验格式后，通过 `gh api repos/<owner>/<repo>/pulls/<pr>/reviews --method POST --input tmp/<payload>.json` 一次提交。
-2. 核对返回 JSON 的 `state`，并查看 `gh api repos/<owner>/<repo>/pulls/<pr>/comments`（检查 `path`、`start_line`、`line`、`diff_hunk`）确认每条评论落点准确、上下文可读。
+2. 核对返回 JSON 的 `id` 与 `state`，再通过 `gh api repos/<owner>/<repo>/pulls/<pr>/comments --jq '.[] | select(.pull_request_review_id == <review_id>) | {id, path, start_line, line, side, html_url}'` 确认每条评论落点准确、上下文可读（`/reviews/<id>/comments` 子端点可能省略 `line`/`start_line`）。
 3. 删除 `tmp/` 下的临时 payload 文件，向用户汇报 review 链接与摘要。
 
 ## GitHub API Payload 清单
