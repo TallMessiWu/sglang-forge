@@ -25,6 +25,8 @@ DEFAULT_CHUNK_SIZE = 512
 DEFAULT_DECODE_STEPS = 16
 DEFAULT_KV_DTYPES = ("auto", "mlx_q8", "mlx_q4")
 SUPPORTED_KV_DTYPES = frozenset(DEFAULT_KV_DTYPES)
+DEFAULT_NIAH_DEPTHS = (0.1, 0.5, 0.9)
+DEFAULT_PAGED_PPL_STEPS = 512
 DEFAULT_REPORT_PATH = "../tmp/r35-impl/bench/r35d_m5_report.md"
 
 
@@ -107,6 +109,22 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Comma-separated KV cache dtypes to benchmark (default: auto,mlx_q8,mlx_q4).",
     )
     parser.add_argument(
+        "--niah-lengths",
+        default=None,
+        help="Optional comma-separated NIAH context lengths (default: auto 32768,seq_len).",
+    )
+    parser.add_argument(
+        "--niah-depths",
+        default=",".join(str(d) for d in DEFAULT_NIAH_DEPTHS),
+        help="Comma-separated NIAH needle depths in [0,1] (default: 0.1,0.5,0.9).",
+    )
+    parser.add_argument(
+        "--paged-ppl-steps",
+        type=int,
+        default=DEFAULT_PAGED_PPL_STEPS,
+        help="Max teacher-forced Metal paged decode steps for PPL (default: 512).",
+    )
+    parser.add_argument(
         "--report",
         default=DEFAULT_REPORT_PATH,
         help="Markdown report output path (default: ../tmp/r35-impl/bench/r35d_m5_report.md).",
@@ -123,7 +141,28 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         raise ValueError(f"--chunk-size must be positive, got {args.chunk_size}")
     if args.decode_steps <= 0:
         raise ValueError(f"--decode-steps must be positive, got {args.decode_steps}")
+    if args.paged_ppl_steps <= 0:
+        raise ValueError(
+            f"--paged-ppl-steps must be positive, got {args.paged_ppl_steps}"
+        )
     args.kv_dtypes = parse_kv_dtypes(args.kv_dtypes)
+    if args.niah_lengths is not None:
+        parsed_lens = [
+            int(item.strip()) for item in args.niah_lengths.split(",") if item.strip()
+        ]
+        if not parsed_lens or any(length <= 0 for length in parsed_lens):
+            raise ValueError(
+                f"--niah-lengths must be positive integers, got {args.niah_lengths!r}"
+            )
+        args.niah_lengths = parsed_lens
+    parsed_depths = [
+        float(item.strip()) for item in args.niah_depths.split(",") if item.strip()
+    ]
+    if not parsed_depths or any(not 0.0 <= d <= 1.0 for d in parsed_depths):
+        raise ValueError(
+            f"--niah-depths must be floats in [0.0, 1.0], got {args.niah_depths!r}"
+        )
+    args.niah_depths = parsed_depths
     return args
 
 
@@ -616,6 +655,8 @@ def _fmt_gib(num_bytes: int) -> str:
 def render_markdown_report(report: BenchmarkReport) -> str:
     """Render structured Markdown report with explicit Tier 2 vs Tier 3 separation."""
     meta = report.metadata
+    model_name = Path(str(meta.get("model_path", "unknown"))).name
+    max_pos = meta.get("max_position_embeddings", 40960)
     lines: list[str] = [
         "# R3.5d Apple Silicon (M5 48 GiB) 64K+ MLX Quantized KV Evaluation Report",
         "",
@@ -625,11 +666,11 @@ def render_markdown_report(report: BenchmarkReport) -> str:
         f"- **Working Set Budget**: {meta.get('working_set_budget_gib', 0.0):.2f} GiB (`max_recommended_working_set_size`)",
         f"- **OS / MLX**: macOS {meta.get('macos_version', 'unknown')}, MLX {meta.get('mlx_version', 'unknown')}",
         f"- **Worktree Commit**: `{meta.get('worktree_commit', 'unknown')}` (`junlin/mlx-quantized-kv-pool`)",
-        f"- **Tier 3 Model**: `{meta.get('model_path', 'unknown')}` (`max_position_embeddings={meta.get('max_position_embeddings', 'unknown')}`)",
+        f"- **Tier 3 Model**: `{meta.get('model_path', 'unknown')}` (`max_position_embeddings={max_pos}`)",
         f"- **Sweep Config**: `seq_len={meta.get('seq_len', 65536)}`, `chunk_size={meta.get('chunk_size', 512)}`, `decode_steps={meta.get('decode_steps', 16)}`",
-        "- **Scope Boundary**: `Qwen3-0.6B-4bit` runs constitute **Tier 3** end-to-end functional/accuracy/memory verification; the 64-layer 32B-geometry 64K pool + Metal paged decode benchmark constitutes **Tier 2** kernel/pool residency evidence. Full 27B–35B Offline Quantized Checkpoint Tier 3/4 end-to-end evaluation awaits local 27B–35B checkpoint selection/download.",
+        f"- **Scope Boundary**: `{model_name}` runs constitute **Tier 3** end-to-end functional/accuracy/memory verification across 27B–35B / 0.6B targets; any 64-layer 32B-geometry 64K pool + Metal paged decode section constitutes **Tier 2** kernel/pool residency evidence.",
         "",
-        "## 1. Tier 3: 64K End-to-End Chunked Prefill + Metal Paged Decode (`Qwen3-0.6B-4bit`)",
+        f"## 1. Tier 3: 64K End-to-End Chunked Prefill + Metal Paged Decode (`{model_name}`)",
         "",
         "| KV Dtype | Bytes/Slot | Pool Size | Active Mem | Peak Mem | WSB % | Pageouts Δ | Swapouts Δ | Swap Δ (MB) | Single-Copy 1x | Prefill (tok/s) | Decode (tok/s) |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: |",
@@ -651,7 +692,7 @@ def render_markdown_report(report: BenchmarkReport) -> str:
             "",
             "Evaluated over the deterministic multi-topic technical corpus (`Prefill-SDPA` across all prompt transitions, plus `Metal Paged-Decode` teacher-forced steps via `MlxModelRunner` + `MlxLogprobSpec`).",
             "",
-            "> Note on `Qwen3-0.6B-4bit` 4-bit KV sensitivity: `Prefill-SDPA` uses `mlx_lm`'s native `quantized_scaled_dot_product_attention` (`mx.quantize(..., group_size=64)`), so comparing `Prefill-SDPA` and `Metal Paged-Decode` separates model-level 4-bit quantization sensitivity (e.g. outlier channels in `Qwen3-0.6B-4bit`) from Metal kernel fidelity.",
+            f"> Note on `{model_name}` 4-bit KV sensitivity: `Prefill-SDPA` uses `mlx_lm`'s native `quantized_scaled_dot_product_attention` (`mx.quantize(..., group_size=64)`), so comparing `Prefill-SDPA` and `Metal Paged-Decode` separates model-level 4-bit quantization sensitivity from Metal kernel fidelity.",
             "",
             "| KV Dtype | Prefill Tokens | Prefill PPL | Prefill Δ vs `auto` | Metal Paged Steps | Metal Paged PPL | Paged Δ vs `auto` | Peak Mem | Swapouts Δ |",
             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -671,7 +712,7 @@ def render_markdown_report(report: BenchmarkReport) -> str:
             "",
             "## 3. Tier 3: Multi-Depth Needle-in-a-Haystack (NIAH) Passkey Retrieval",
             "",
-            f"> Note: `Qwen3-0.6B-4bit` has `max_position_embeddings={meta.get('max_position_embeddings', 40960)}` without YaRN; `65536`-token cases are context-extrapolation stress tests where `mlx_q8` / `mlx_q4` retrieval accuracy is compared directly against the `auto` 16-bit baseline.",
+            f"> Note: `{model_name}` has `max_position_embeddings={max_pos}` (`Extrapolation` flags lengths exceeding native context; `mlx_q8` / `mlx_q4` accuracy is compared directly against `auto` 16-bit).",
             "",
             "| Seq Len | Context Regime | Depth | KV Dtype | Passkey | Result | Preview | Peak Mem | Swapouts Δ |",
             "| ---: | --- | ---: | --- | --- | :---: | --- | ---: | ---: |",
@@ -679,9 +720,9 @@ def render_markdown_report(report: BenchmarkReport) -> str:
     )
     for row in report.niah:
         regime = (
-            "Extrapolation (>40960)"
+            f"Extrapolation (>{max_pos})"
             if row.exceeds_native_context
-            else "Native (<=40960)"
+            else f"Native (<={max_pos})"
         )
         preview = row.response_preview.replace("\n", "\\n").replace("|", "\\|")[:48]
         lines.append(
@@ -724,14 +765,48 @@ class PrefillDecodeRun:
     single_copy_verified: bool
 
 
-def _verify_single_copy_cache(caches: list[object], expected_offset: int) -> bool:
+def _verify_single_copy_cache(
+    caches: list[object],
+    expected_offset: int,
+    full_layer_indices: Sequence[int] | None = None,
+) -> bool:
+    selected = (
+        [caches[idx] for idx in full_layer_indices]
+        if full_layer_indices is not None
+        else caches
+    )
     return all(
         getattr(c, "keys", "missing") is None
         and getattr(c, "values", "missing") is None
         and getattr(c, "_materialized_offset", -1) == 0
         and getattr(c, "offset", -1) == expected_offset
-        for c in caches
+        for c in selected
     )
+
+
+def _make_mock_req(kv_allocated_len: int) -> tuple[SimpleNamespace, SimpleNamespace]:
+    kv_info = SimpleNamespace(
+        kv_allocated_len=kv_allocated_len,
+        kv_committed_len=kv_allocated_len,
+        mamba_last_track_seqlen=None,
+        mamba_ping_pong_track_buffer=None,
+    )
+    sampling_params = SimpleNamespace(
+        temperature=1.0,
+        top_k=1,
+        top_p=1.0,
+        min_p=0.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        repetition_penalty=1.0,
+        sampling_seed=None,
+    )
+    req = SimpleNamespace(
+        kv=kv_info,
+        sampling_params=sampling_params,
+        mamba_branching_seqlen=None,
+    )
+    return kv_info, req
 
 
 def run_chunked_prefill_and_decode(
@@ -754,22 +829,7 @@ def run_chunked_prefill_and_decode(
     slots = list(range(1, total_slots + 1))
     r2t_setter(req_pool_idx, slots)
 
-    kv_info = SimpleNamespace(
-        kv_allocated_len=seq_len,
-        kv_committed_len=seq_len,
-        mamba_last_track_seqlen=None,
-    )
-    sampling_params = SimpleNamespace(
-        temperature=1.0,
-        top_k=1,
-        top_p=1.0,
-        min_p=0.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        repetition_penalty=1.0,
-        sampling_seed=None,
-    )
-    req = SimpleNamespace(kv=kv_info, sampling_params=sampling_params)
+    kv_info, req = _make_mock_req(seq_len)
 
     first_end = min(chunk_size, seq_len)
     t_prefill_start = time.perf_counter()
@@ -794,7 +854,11 @@ def run_chunked_prefill_and_decode(
     prefill_time_s = time.perf_counter() - t_prefill_start
 
     caches = runner._req_caches[req_id]
-    single_copy = _verify_single_copy_cache(caches, seq_len)
+    layout = getattr(runner, "_cache_layout", None)
+    full_layer_indices = getattr(layout, "full_attention_layer_indices", None)
+    single_copy = _verify_single_copy_cache(
+        caches, seq_len, full_layer_indices=full_layer_indices
+    )
 
     generated = [int(next_tok)]
     eos_set = set(eos_ids)
@@ -811,7 +875,9 @@ def run_chunked_prefill_and_decode(
     decode_time_s = time.perf_counter() - t_decode_start
 
     single_copy = single_copy and _verify_single_copy_cache(
-        caches, seq_len + actual_decode_steps
+        caches,
+        seq_len + actual_decode_steps,
+        full_layer_indices=full_layer_indices,
     )
     runner.remove_request(req_id)
     return PrefillDecodeRun(
@@ -958,6 +1024,7 @@ def _run_ppl_for_dtype(
     kv_dtype: str,
     tokens: list[int],
     chunk_size: int,
+    paged_ppl_steps: int = DEFAULT_PAGED_PPL_STEPS,
 ) -> tuple[float, float, int, int, RunMemoryDelta]:
     import mlx.core as mx
     from sglang.srt.hardware_backend.mlx.sampling import MlxLogprobSpec
@@ -988,28 +1055,13 @@ def _run_ppl_for_dtype(
 
     prefill_ppl = compute_ppl_from_nll(total_nll, n_transitions)
 
-    # 2) Metal Paged-Decode teacher-forced NLL over the final 512 tokens.
-    paged_steps = min(512, max(n_transitions // 4, 64))
+    # 2) Metal Paged-Decode teacher-forced NLL over the final paged_steps tokens.
+    paged_steps = min(paged_ppl_steps, max(n_transitions // 4, 64))
     prefix_len = n_transitions - paged_steps
     slots = list(range(1, len(tokens) + 1))
     r2t_setter(0, slots)
 
-    kv_info = SimpleNamespace(
-        kv_allocated_len=prefix_len,
-        kv_committed_len=prefix_len,
-        mamba_last_track_seqlen=None,
-    )
-    sampling_params = SimpleNamespace(
-        temperature=1.0,
-        top_k=1,
-        top_p=1.0,
-        min_p=0.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        repetition_penalty=1.0,
-        sampling_seed=None,
-    )
-    req = SimpleNamespace(kv=kv_info, sampling_params=sampling_params)
+    kv_info, req = _make_mock_req(prefix_len)
 
     first_end = min(chunk_size, prefix_len)
     runner.prefill(
@@ -1279,21 +1331,37 @@ def _detect_macos_version() -> str:
         return platform.mac_ver()[0] or "unknown"
 
 
+def extract_max_position_embeddings(config: dict[str, object]) -> int:
+    """Resolve max_position_embeddings across flat and nested text_config dicts."""
+    text_cfg = config.get("text_config")
+    if isinstance(text_cfg, dict) and "max_position_embeddings" in text_cfg:
+        return int(text_cfg["max_position_embeddings"])
+    return int(config.get("max_position_embeddings", 40960))
+
+
 def run_benchmark_suite(args: argparse.Namespace) -> BenchmarkReport:
     """Execute the full R3.5d M5 Pro benchmark & accuracy evaluation suite."""
     import mlx.core as mx
+    from sglang.srt.runtime_context import get_context
     from transformers import AutoTokenizer
 
     model_path = args.model_path
     config_path = Path(model_path) / "config.json"
     config = json.loads(config_path.read_text()) if config_path.is_file() else {}
-    max_position_embeddings = int(config.get("max_position_embeddings", 40960))
+    text_cfg = (
+        config.get("text_config")
+        if isinstance(config.get("text_config"), dict)
+        else config
+    )
+    max_position_embeddings = extract_max_position_embeddings(config)
 
     tokenizer = AutoTokenizer.from_pretrained(model_path, local_files_only=True)
     eos_ids = [
         tok_id
         for tok_id in (
             getattr(tokenizer, "eos_token_id", None),
+            config.get("eos_token_id"),
+            text_cfg.get("eos_token_id") if isinstance(text_cfg, dict) else None,
             tokenizer.convert_tokens_to_ids("<|im_end|>"),
             tokenizer.convert_tokens_to_ids("<|endoftext|>"),
         )
@@ -1302,10 +1370,14 @@ def run_benchmark_suite(args: argparse.Namespace) -> BenchmarkReport:
 
     ppl_corpus_tokens = _encode_no_special(tokenizer, build_ppl_corpus_text())
     seed_tokens = ppl_corpus_tokens[:512]
-    niah_lengths = sorted({min(32768, args.seq_len), args.seq_len})
-    if 32768 not in niah_lengths and args.seq_len >= 32768:
-        niah_lengths.insert(0, 32768)
-    niah_depths = (0.1, 0.5, 0.9)
+    if getattr(args, "niah_lengths", None) is not None:
+        niah_lengths = list(args.niah_lengths)
+    else:
+        niah_lengths = sorted({min(32768, args.seq_len), args.seq_len})
+        if 32768 not in niah_lengths and args.seq_len >= 32768:
+            niah_lengths.insert(0, 32768)
+    niah_depths = tuple(getattr(args, "niah_depths", DEFAULT_NIAH_DEPTHS))
+    paged_ppl_steps = int(getattr(args, "paged_ppl_steps", DEFAULT_PAGED_PPL_STEPS))
 
     max_tokens = (
         max(args.seq_len, max(niah_lengths), len(ppl_corpus_tokens))
@@ -1336,82 +1408,86 @@ def run_benchmark_suite(args: argparse.Namespace) -> BenchmarkReport:
     raw_ppl: list[tuple[str, float, float, int, int, RunMemoryDelta]] = []
     niah_results: list[NiahCaseResult] = []
 
-    for kv_dtype in args.kv_dtypes:
-        print(f"[R3.5d] Initializing MlxModelRunner ({kv_dtype})...", flush=True)
-        runner, r2t = _create_runner(model_path, kv_dtype, max_tokens)
-        r2t_setter = _make_r2t_setter(r2t)
-        try:
-            _warmup_runner(runner, r2t_setter)
+    with get_context().override_server_args(model_path=model_path, page_size=1):
+        for kv_dtype in args.kv_dtypes:
+            print(f"[R3.5d] Initializing MlxModelRunner ({kv_dtype})...", flush=True)
+            runner, r2t = _create_runner(model_path, kv_dtype, max_tokens)
+            r2t_setter = _make_r2t_setter(r2t)
+            try:
+                _warmup_runner(runner, r2t_setter)
 
-            print(
-                f"[R3.5d] [A] E2E {args.seq_len} chunked prefill + decode ({kv_dtype})...",
-                flush=True,
-            )
-            e2e_res = _run_e2e_for_dtype(
-                runner=runner,
-                r2t_setter=r2t_setter,
-                kv_dtype=kv_dtype,
-                seq_len=args.seq_len,
-                chunk_size=args.chunk_size,
-                decode_steps=args.decode_steps,
-                seed_tokens=seed_tokens,
-            )
-            e2e_results.append(e2e_res)
-            print(
-                f"[R3.5d] [A] {kv_dtype}: prefill={e2e_res.prefill_tok_per_s:.1f} tok/s, "
-                f"decode={e2e_res.decode_tok_per_s:.1f} tok/s, "
-                f"peak={e2e_res.memory.peak_bytes / 1024**3:.2f} GiB, "
-                f"swapouts_delta={e2e_res.memory.swapouts_delta}, "
-                f"single_copy={e2e_res.single_copy_verified}",
-                flush=True,
-            )
+                print(
+                    f"[R3.5d] [A] E2E {args.seq_len} chunked prefill + decode ({kv_dtype})...",
+                    flush=True,
+                )
+                e2e_res = _run_e2e_for_dtype(
+                    runner=runner,
+                    r2t_setter=r2t_setter,
+                    kv_dtype=kv_dtype,
+                    seq_len=args.seq_len,
+                    chunk_size=args.chunk_size,
+                    decode_steps=args.decode_steps,
+                    seed_tokens=seed_tokens,
+                )
+                e2e_results.append(e2e_res)
+                print(
+                    f"[R3.5d] [A] {kv_dtype}: prefill={e2e_res.prefill_tok_per_s:.1f} tok/s, "
+                    f"decode={e2e_res.decode_tok_per_s:.1f} tok/s, "
+                    f"peak={e2e_res.memory.peak_bytes / 1024**3:.2f} GiB, "
+                    f"swapouts_delta={e2e_res.memory.swapouts_delta}, "
+                    f"single_copy={e2e_res.single_copy_verified}",
+                    flush=True,
+                )
 
-            print(f"[R3.5d] [B] PPL ({kv_dtype})...", flush=True)
-            prefill_ppl, paged_ppl, n_tok, paged_steps, ppl_mem = _run_ppl_for_dtype(
-                runner=runner,
-                r2t_setter=r2t_setter,
-                kv_dtype=kv_dtype,
-                tokens=ppl_corpus_tokens,
-                chunk_size=args.chunk_size,
-            )
-            raw_ppl.append(
-                (kv_dtype, prefill_ppl, paged_ppl, n_tok, paged_steps, ppl_mem)
-            )
-            print(
-                f"[R3.5d] [B] {kv_dtype}: prefill_ppl={prefill_ppl:.4f}, "
-                f"paged_ppl={paged_ppl:.4f}, swapouts_delta={ppl_mem.swapouts_delta}",
-                flush=True,
-            )
-
-            for ctx_len in niah_lengths:
-                for depth in niah_depths:
-                    print(
-                        f"[R3.5d] [C] NIAH len={ctx_len} depth={int(depth * 100)}% ({kv_dtype})...",
-                        flush=True,
-                    )
-                    case = _run_niah_case(
+                print(f"[R3.5d] [B] PPL ({kv_dtype})...", flush=True)
+                prefill_ppl, paged_ppl, n_tok, paged_steps, ppl_mem = (
+                    _run_ppl_for_dtype(
                         runner=runner,
                         r2t_setter=r2t_setter,
-                        tokenizer=tokenizer,
-                        eos_ids=eos_ids,
                         kv_dtype=kv_dtype,
-                        seq_len=ctx_len,
-                        depth=depth,
+                        tokens=ppl_corpus_tokens,
                         chunk_size=args.chunk_size,
-                        decode_steps=args.decode_steps,
-                        max_position_embeddings=max_position_embeddings,
+                        paged_ppl_steps=paged_ppl_steps,
                     )
-                    niah_results.append(case)
-                    print(
-                        f"[R3.5d] [C] {kv_dtype} len={ctx_len} depth={int(depth * 100)}%: "
-                        f"{'PASS' if case.passed else 'FAIL'} ({case.response_preview!r})",
-                        flush=True,
-                    )
-        finally:
-            runner.clear()
-            del runner, r2t
-            gc.collect()
-            mx.clear_cache()
+                )
+                raw_ppl.append(
+                    (kv_dtype, prefill_ppl, paged_ppl, n_tok, paged_steps, ppl_mem)
+                )
+                print(
+                    f"[R3.5d] [B] {kv_dtype}: prefill_ppl={prefill_ppl:.4f}, "
+                    f"paged_ppl={paged_ppl:.4f}, swapouts_delta={ppl_mem.swapouts_delta}",
+                    flush=True,
+                )
+
+                for ctx_len in niah_lengths:
+                    for depth in niah_depths:
+                        print(
+                            f"[R3.5d] [C] NIAH len={ctx_len} depth={int(depth * 100)}% ({kv_dtype})...",
+                            flush=True,
+                        )
+                        case = _run_niah_case(
+                            runner=runner,
+                            r2t_setter=r2t_setter,
+                            tokenizer=tokenizer,
+                            eos_ids=eos_ids,
+                            kv_dtype=kv_dtype,
+                            seq_len=ctx_len,
+                            depth=depth,
+                            chunk_size=args.chunk_size,
+                            decode_steps=args.decode_steps,
+                            max_position_embeddings=max_position_embeddings,
+                        )
+                        niah_results.append(case)
+                        print(
+                            f"[R3.5d] [C] {kv_dtype} len={ctx_len} depth={int(depth * 100)}%: "
+                            f"{'PASS' if case.passed else 'FAIL'} ({case.response_preview!r})",
+                            flush=True,
+                        )
+            finally:
+                runner.clear()
+                del runner, r2t
+                gc.collect()
+                mx.clear_cache()
 
     base_prefill_ppl = next(
         (row[1] for row in raw_ppl if row[0] == "auto"), raw_ppl[0][1]

@@ -41,6 +41,9 @@ class BenchKvQuantCliAndMemoryTests(unittest.TestCase):
         self.assertEqual(args.decode_steps, 16)
         self.assertEqual(args.kv_dtypes, ["auto", "mlx_q8", "mlx_q4"])
         self.assertEqual(args.report, "../tmp/r35-impl/bench/r35d_m5_report.md")
+        self.assertIsNone(args.niah_lengths)
+        self.assertEqual(args.niah_depths, [0.1, 0.5, 0.9])
+        self.assertEqual(args.paged_ppl_steps, 512)
         self.assertFalse(args.skip_32b_geometry)
 
         with patch.dict(os.environ, {"SGLANG_MLX_MODEL_PATH": "../tmp/custom_model"}):
@@ -54,6 +57,12 @@ class BenchKvQuantCliAndMemoryTests(unittest.TestCase):
                     "8",
                     "--kv-dtypes",
                     "auto,mlx_q4",
+                    "--niah-lengths",
+                    "65536",
+                    "--niah-depths",
+                    "0.25,0.75",
+                    "--paged-ppl-steps",
+                    "128",
                     "--report",
                     "../tmp/r35-impl/bench/custom.md",
                     "--skip-32b-geometry",
@@ -64,11 +73,43 @@ class BenchKvQuantCliAndMemoryTests(unittest.TestCase):
         self.assertEqual(env_args.chunk_size, 256)
         self.assertEqual(env_args.decode_steps, 8)
         self.assertEqual(env_args.kv_dtypes, ["auto", "mlx_q4"])
+        self.assertEqual(env_args.niah_lengths, [65536])
+        self.assertEqual(env_args.niah_depths, [0.25, 0.75])
+        self.assertEqual(env_args.paged_ppl_steps, 128)
         self.assertEqual(env_args.report, "../tmp/r35-impl/bench/custom.md")
         self.assertTrue(env_args.skip_32b_geometry)
 
         with self.assertRaises(ValueError):
             mod.parse_args(["--kv-dtypes", "auto,fp8"])
+
+    def test_extract_max_position_embeddings_and_hybrid_single_copy_check(self):
+        mod = _load_module()
+        self.assertEqual(
+            mod.extract_max_position_embeddings({"max_position_embeddings": 40960}),
+            40960,
+        )
+        self.assertEqual(
+            mod.extract_max_position_embeddings(
+                {"text_config": {"max_position_embeddings": 262144}}
+            ),
+            262144,
+        )
+
+        class _AuxCache:
+            pass
+
+        class _FullCache:
+            def __init__(self, offset: int):
+                self.keys = None
+                self.values = None
+                self._materialized_offset = 0
+                self.offset = offset
+
+        hybrid_caches = [_AuxCache(), _FullCache(128), _AuxCache(), _FullCache(128)]
+        self.assertTrue(
+            mod._verify_single_copy_cache(hybrid_caches, 128, full_layer_indices=(1, 3))
+        )
+        self.assertFalse(mod._verify_single_copy_cache(hybrid_caches, 128))
 
     def test_vm_stat_and_swapusage_parsing_and_delta(self):
         mod = _load_module()
@@ -362,6 +403,9 @@ class BenchKvQuantDriverContractTests(unittest.TestCase):
             def __init__(self):
                 self._req_caches = {}
                 self._removed = []
+                self._cache_layout = mod.SimpleNamespace(
+                    full_attention_layer_indices=(0,)
+                )
 
             def prefill(
                 self,
