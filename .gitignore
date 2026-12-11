@@ -10,6 +10,12 @@
 /.cache/
 /.pi/
 /tmp/
+
+# Personal manual-only agent skills and their local runtime state.
+/.agents/skills/pr-ci-watch/
+/.agents/skills/sglang-codeowner-review/
+/.agents/skills/repo-housekeeping/
+/.agents/skills/weekly-report/
 artifacts/
 outputs_*/
 llm/fia_bench/
