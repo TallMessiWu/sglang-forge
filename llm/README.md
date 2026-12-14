@@ -1,6 +1,6 @@
 # LLM 启动、评测与诊断
 
-**命令默认在 `llm/` 运行**（避免主仓同名 `sglang/` 遮蔽安装包）；跨硬件通用客户端与评测脚本位于 `llm/`，NPU 专属服务启动与清理工具位于 `llm/npu/`。用户手动选择并安装目标 SGLang checkout；脚本不 fetch、切分支或改 PYTHONPATH。不额外粘贴整套缓存环境变量。
+**命令默认在 `llm/` 运行**（避免主仓同名 `sglang/` 遮蔽安装包）；跨硬件通用客户端与评测脚本位于 `llm/`，NPU 专属服务启动与清理工具位于 `llm/npu/`，Apple Silicon MLX 长上下文量化 KV 评测工具位于 `llm/mlx/`。用户手动选择并安装目标 SGLang checkout；脚本不 fetch、切分支或改 PYTHONPATH。不额外粘贴整套缓存环境变量。
 
 ## 普通使用
 
@@ -109,6 +109,7 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
 - FIA mixed split：`benchmarks/` 与 `npu/a5_fia_mixed_split_serve.sh`；只在对应分支按需运行。
+- Apple Silicon MLX 64K 量化 KV 基准与 PPL/NIAH 评测：`bash ./mlx/run_kv_quant_eval.sh`（封装 `mlx/bench_kv_quant_64k.py`），对应单测见 `tests/test_bench_kv_quant_64k.py`。
 - 图片素材：`assets/`，由 `curl.sh` 使用。
 - AIS Bench 配置写入 `.ais_bench_configs/`，FIA 结果写入 `fia_bench/`；均为本地产物。
 - 已删除旧 text-patch 工具、G2 验收框架、暂停的 G6 微基准/profiling 工具、加载显存记录器、一次性单算子诊断脚本、MoE LoRA 验证目录与量化描述样例，历史均可从 Git 恢复。**不重新安排性能测试**；结论与恢复版本见 [G6](../docs/known-pitfalls.md#g6-performance-archive)。

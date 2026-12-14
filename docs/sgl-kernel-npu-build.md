@@ -1,6 +1,6 @@
 # sgl-kernel-npu 构建与 target wheel
 
-本文记录当前开发 fork、上游同步方式，以及 910/950 target wheel 的构建和验证边界。活跃 PR 状态见 [GitHub Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)，worktree 与归档约定见 [branches.md](branches.md)。Agent 执行此类任务时使用 [`$sgl-kernel-npu-dev`](../.agents/skills/sgl-kernel-npu-dev/SKILL.md) skill。
+本文记录当前开发 fork、上游同步方式，以及 910/950 target wheel 的构建和验证边界。活跃 PR 状态见 [上游 PR 全景看板 #41](https://github.com/TallMessiWu/sglang-forge/issues/41)（Ascend MXFP 重构目标见 [Tracking Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)），worktree 与归档约定见 [branches.md](branches.md)。Agent 执行此类任务时使用 [`$sgl-kernel-npu-dev`](../.agents/skills/sgl-kernel-npu-dev/SKILL.md) skill。
 
 ## 仓库与远程
 

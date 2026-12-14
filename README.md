@@ -14,7 +14,8 @@
 | 启动与评测 LLM | [llm/README.md](llm/README.md)，默认在 `llm/` 运行 |
 | 视频生成 | [diffusion/README.md](diffusion/README.md) |
 | 跨硬件演进蓝图（RFC-01 ~ RFC-04） | [GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13)（子任务 [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12)） |
-| Ascend MXFP 目标、PR 状态与验收 | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
+| 上游 PR 全景跟踪（按设备分组） | [GitHub Issue #41](https://github.com/TallMessiWu/sglang-forge/issues/41) |
+| Ascend MXFP 重构目标（G1–G6）与验收 | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
 | 领域词汇表与架构决策记录 | [GLOSSARY.md](GLOSSARY.md)、[docs/adr/](docs/adr/) |
 | Worktree 约定与归档恢复 tag | [分支与归档](docs/branches.md) |
 | 格式与源码路径 | [量化概览](docs/quantization-overview.md) |
@@ -28,7 +29,7 @@
 
 `sgl-kernel-npu/` 同样是被 Git 忽略的独立 worktree 容器（`sgl-kernel-npu/main/` 持有共享 `.git` 并追踪 `upstream/main`）。`vllm-ascend/`、`MindIE-SD/`、`msmodelslim/`、`ops-transformer/` 是参考子模块，实际 checkout 与主仓 gitlink 分开管理，清理不顺手记录版本变化。
 
-顶层 `llm/`、`diffusion/` 保留跨硬件通用的评测、客户端工具与图片素材（`assets/`），Ascend NPU 专属启动与辅助工具归入 `llm/npu/` 与 `diffusion/npu/`。退出使用的补丁、重复 Python 启动器、一次性诊断脚本、量化描述样例和历史演示由 Git 恢复，不继续作为另一套运行说明。
+顶层 `llm/`、`diffusion/` 保留跨硬件通用的评测、客户端工具与图片素材（`assets/`），Ascend NPU 专属启动与辅助工具归入 `llm/npu/` 与 `diffusion/npu/`，Apple Silicon MLX 长上下文量化 KV 评测工具归入 `llm/mlx/`。退出使用的补丁、重复 Python 启动器、一次性诊断脚本、量化描述样例和历史演示由 Git 恢复，不继续作为另一套运行说明。
 
 ## 量化与验证
 

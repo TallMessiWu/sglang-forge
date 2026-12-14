@@ -14,7 +14,8 @@ Cross-hardware R&D, evaluation, and upstream-incubation workbench for SGLang acr
 | Run or benchmark LLMs | [llm/README.md](llm/README.md) — run commands from `llm/` |
 | Generate videos | [diffusion/README.md](diffusion/README.md) |
 | Cross-hardware RFC roadmap | [GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13) (`RFC-01`–`04`: [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12)) |
-| Ascend MXFP goals & PR tracking | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
+| Upstream PR tracker (by hardware) | [GitHub Issue #41](https://github.com/TallMessiWu/sglang-forge/issues/41) |
+| Ascend MXFP refactoring goals (G1–G6) | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
 | Domain vocabulary & ADRs | [GLOSSARY.md](GLOSSARY.md) & [docs/adr/](docs/adr/) |
 | Worktree conventions and archive tags | [Branches](docs/branches.md) |
 | Formats and code paths | [Quantization overview](docs/quantization-overview.md) |
@@ -28,7 +29,7 @@ Cross-hardware R&D, evaluation, and upstream-incubation workbench for SGLang acr
 
 `sgl-kernel-npu/` is also a gitignored container of independent worktrees (`sgl-kernel-npu/main/` owns the shared `.git` and tracks `upstream/main`). `vllm-ascend/`, `MindIE-SD/`, `msmodelslim/` and `ops-transformer/` are reference submodules; their checkout revisions are independent of the parent gitlinks and cleanup must not silently stage version changes.
 
-Top-level `llm/` and `diffusion/` keep hardware-agnostic evaluation tools, clients and image assets (`assets/`), while Ascend NPU launchers and utilities live under `llm/npu/` and `diffusion/npu/`. Retired patches, duplicated Python launchers, one-off diagnostic scripts, sample quantization descriptions and historical presentations are recoverable through Git rather than maintained as competing instructions.
+Top-level `llm/` and `diffusion/` keep hardware-agnostic evaluation tools, clients and image assets (`assets/`), while Ascend NPU launchers and utilities live under `llm/npu/` and `diffusion/npu/`, and Apple Silicon MLX quantized-KV benchmarks live under `llm/mlx/`. Retired patches, duplicated Python launchers, one-off diagnostic scripts, sample quantization descriptions and historical presentations are recoverable through Git rather than maintained as competing instructions.
 
 ## Quantization and evidence
 
