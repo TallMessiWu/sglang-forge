@@ -3,7 +3,7 @@
 本仓库（`sglang-forge`）是面向 **Ascend NPU**、**NVIDIA GPU（RTX 5080 `SM120` / H20 `SM90`）** 与 **Apple Silicon（Mac M5）** 的 SGLang 跨硬件研发、量化与评测工作台，覆盖 Diffusion `multimodal_gen`、LLM `srt` 与原生算子生态。
 
 - SGLang fork：<https://github.com/TallMessiWu/sglang>
-- 关联 Issue：[Diffusion #14424](https://github.com/sgl-project/sglang/issues/14424)、[LLM #21584](https://github.com/sgl-project/sglang/issues/21584)
+- 上游核心 RFC / Roadmap（索引见 [docs/quantization-overview.md](docs/quantization-overview.md#上游架构-rfc-与路线图索引)）：[NPU Quant Q2 #14424](https://github.com/sgl-project/sglang/issues/14424)、[A5 MXFP #21584](https://github.com/sgl-project/sglang/issues/21584)、[Quant H2 #31783](https://github.com/sgl-project/sglang/issues/31783)、[A5 MXFP Tracking #34559](https://github.com/sgl-project/sglang/issues/34559)、[Cross-Gen #35709](https://github.com/sgl-project/sglang/issues/35709)、[Ascend MoE #50795](https://github.com/sgl-project/sglang/issues/50795)
 - 跨硬件 RFC 蓝图与进度：[GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13)、[GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)（Ascend MXFP）
 - 领域词汇与架构决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr/](docs/adr/)
 - worktree / remote 约定与归档恢复 tag：[docs/branches.md](docs/branches.md)

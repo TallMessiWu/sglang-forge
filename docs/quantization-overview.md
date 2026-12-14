@@ -43,6 +43,19 @@
 4. weight/scale transpose、ND/NZ、L0/L1、COUNT/CUMSUM 与输出 dtype 都属于 API 契约；不要从 rank 或方法名猜布局。
 5. CPU importability、加载完成、真实 NPU 数值、graph replay 与 serving 性能分别验证。详见 [已知陷阱](known-pitfalls.md)。
 
+## 上游架构 RFC 与路线图索引
+
+以下为 `sgl-project/sglang` 量化与 Ascend 架构设计的核心上游 Issue（仅记录长期架构约定与职责边界，实时状态与在途 PR 以 GitHub 当前页面为准）：
+
+| Issue | 标题 | 作者 | 核心架构约定与用途 |
+| --- | --- | --- | --- |
+| [`#14424`](https://github.com/sgl-project/sglang/issues/14424) | `[NPU] [Roadmap] NPU quantization 2026 Q2 Roadmap` | `@OrangeRedeng` | 早期 NPU 量化重构路线图：解耦权重加载/量化框架（ModelSlim 等）与推理 Kernel，确立 ModelSlim 自动配置检测。 |
+| [`#21584`](https://github.com/sgl-project/sglang/issues/21584) | `[RFC][NPU] Ascend NPU A5 Support for MXFP8/MXFP4 Quantization` | `@YChange01` | Ascend A5 MXFP8/MXFP4 分阶段 RFC，定义 Diffusion / LLM（Dense & MoE）/ VLM 的 W8A8、W4A8、W4A4 覆盖蓝图。 |
+| [`#31783`](https://github.com/sgl-project/sglang/issues/31783) | `[Roadmap] Quantization 2026 H2` | `@OrangeRedeng` | 社区统一量化分层 **`Config → Method → Scheme → Kernel`**（整合 `#14424`/`#21584`）；明确 `--quantization` 用于离线预量化、`--online-quantization` 用于运行时在线量化，统一 `process_weights_after_loading` 与 RL 权重更新契约。 |
+| [`#34559`](https://github.com/sgl-project/sglang/issues/34559) | `[NPU][Tracking] Ascend A5 MXFP8/MXFP4 Capability and Model Coverage` | `@wangyao-i` | 沿用 `#31783` 与 `#35709`，明确**不新造 `AscendQuantOps` 框架、不新造第二套量化专用 `DeviceOperator`**；将 KV/Indexer 缓存与 Linear/MoE 量化解耦，要求新模型优先复用现有 Scheme/Kernel。 |
+| [`#35709`](https://github.com/sgl-project/sglang/issues/35709) | `[RFC][NPU] Ascend Cross-Generation Device Adaptation` | `@wangyao-i` | Ascend 跨代际双层适配模型：单算子与 provider/ABI 差异收口在 `sgl-kernel-npu`（构建期 target wheel / 稳定 API，禁静默回退）；跨算子运行时 dtype/layout/metadata 契约规划归 SGLang `DeviceOperator`，禁止在业务代码写运行时代际分支。 |
+| [`#50795`](https://github.com/sgl-project/sglang/issues/50795) | `[NPU] [Roadmap] Ascend MoE 2026 Roadmap` | `@OrangeRedeng` | Ascend MoE 演进路线图：沿用 `AscendRunnerCore`（routing / quant / matmul / activation / finalize 解耦）、per-projection 混合量化、格式无关 NPU EPLB（`#47574` / `#49701`）、共享专家与 MegaMoE/融合核验收口径。 |
+
 ## 参考来源
 
 - LLM 优先对照 `vllm-ascend/vllm_ascend/quantization/`，Diffusion 优先 `MindIE-SD/mindiesd/`；CANN 底层算子实现与硬件约束（Attention、GMM、MoE、MC2 等）可对照 `ops-transformer/`。
