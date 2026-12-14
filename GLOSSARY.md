@@ -4,9 +4,17 @@
 
 ## Language
 
+**Runtime Weight Quantization（运行时权重量化）**:
+在服务启动或权重加载阶段于内存中将模型权重转换为低比特执行格式的过程，涵盖流式的 **Online Load Quantization** 与加载后整层转换。
+_Avoid_: 笼统称“在线量化”、与 **Dynamic Activation Quantization** 混称
+
 **Online Load Quantization（加载期流式量化）**:
-从全精度权重加载时，在单层逻辑参数集齐瞬间转为低比特并释放源缓冲的过程。
+从全精度权重加载时，在单层逻辑参数集齐瞬间转为低比特并释放源缓冲的过程，是 **Runtime Weight Quantization** 的流式形态。
 _Avoid_: post-load 量化、笼统称“在线量化”
+
+**Online Requantization（在线重转换）**:
+在加载阶段将 **Offline Quantized Checkpoint** 重新量化为另一种低比特执行格式的 **Runtime Weight Quantization** 形态。
+_Avoid_: 二次量化、隐式覆盖离线格式
 
 **Dynamic Activation Quantization（推理期动态激活量化）**:
 前向推理过程中按 token 或 block 实时量化激活张量的过程。
