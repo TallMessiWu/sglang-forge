@@ -108,7 +108,7 @@
 
 ### Triage labels
 
-5 个状态角色使用中文标签：`待梳理` / `待补信息` / `可交付agent` / `需人工处理` / `不予处理`。详见 [docs/agents/triage-labels.md](docs/agents/triage-labels.md)。
+除 `bug` 外标签统一使用中文：5 个状态标签（`待梳理` / `待补信息` / `可交付agent` / `需人工处理` / `不予处理`）、类别标签（`bug` / `功能`）与父追踪标签（`追踪`）。详见 [docs/agents/triage-labels.md](docs/agents/triage-labels.md)。
 
 ### Domain docs
 
