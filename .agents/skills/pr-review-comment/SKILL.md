@@ -53,6 +53,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 - **极简平实、直入主题**：用直白具体的工程英语陈述可观察事实（如 `probes expert IDs that do not exist in the checkpoint`），不用隐喻或学术腔词汇（如 `phantom`、`vacuously`）；跳过不言自明的推论，也不在正文复述 ```` ```suggestion ```` 里已体现的细节（如 fallback 写法）。明确改法用 `Could you ...?` / `Could we ...?`，续接第二条请求用 `Also, could you ...?` / `Also, consider adding ...` 错开句首，省去客套夸奖和复述 PR 描述。
 - **单句单事实（首稿即终稿尺度）**：每句只陈述一个可观察事实或一个明确诉求，按「触发条件 → 故障后果 → 改法诉求」拆成平铺主谓宾短句（不把多层继承或调用链揉进 `with ... whose ...` 嵌套长从句），首次预览即按最终精简尺度起草。
 - **零范围夸大**：所有计数、受影响路径与冷/热路径判断均对照实时 diff 核实（例如写 `~23 calls`，不把 init/weight-load 路径标成 `hot-path`）。
+- **去 AI 味校验（复用 `unslop`）**：英文评论定稿前读取并对照 [unslop](../unslop/SKILL.md) 过一遍（重点遵守 `#3`、`#7`–`#10`、`#13`–`#14`、`#22`–`#23`、`#26`–`#29`、`#31`–`#32`），**跳过 `#33`** 以保留极简维护者口语（如 `Thx`、`cuz`）。
 - **昇腾芯片命名**：对外英文文本严格使用官方昇腾芯片名称（`Ascend 950`、`Ascend 910B`、`Ascend 910C`、`Ascend 310P`），详见[官方芯片命名](../../../docs/agents/upstream-conventions.md#对外文本的芯片命名)。
 
 ### 5. 介绍 PR 概览并预览确认
