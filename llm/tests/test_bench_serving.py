@@ -212,6 +212,17 @@ class BenchServingTests(unittest.TestCase):
                 args = self.args()
                 self.assertEqual(args[args.index("--tokenizer") + 1], expected)
 
+    def test_menu_order_is_independent_of_utf8_locale_collation(self):
+        # macOS UTF-8 locales sort '_' before '.', flipping qwen3_* ahead of qwen3.5_*.
+        for locale_name in ("C", "en_US.UTF-8", "zh_CN.UTF-8"):
+            with self.subTest(locale=locale_name):
+                code, text = self.interactive(
+                    b"\r", {"LC_ALL": locale_name, "LANG": locale_name}
+                )
+                self.assertEqual(code, 0, text)
+                args = self.args()
+                self.assertEqual(args[args.index("--tokenizer") + 1], self.models[0])
+
     def test_flush_cache_is_opt_in_without_enabling_profiler(self):
         code, text = self.interactive(b"\r", {"FLUSH_CACHE": "1"})
         self.assertEqual(code, 0, text)

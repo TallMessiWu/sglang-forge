@@ -1259,6 +1259,21 @@ class NpuCleanerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertRegex(self.contents(self.launch_log), r"--tp 8(?: |$)")
 
+    def test_a5_default_bench_root_resolves_to_repo_llm_fia_bench(self):
+        script = LLM_NPU_DIR / "a5_fia_mixed_split_serve.sh"
+        env_file = self.root / "bash-env-no-mkdir.sh"
+        env_file.write_text(
+            self.bash_env.read_text() + "mkdir() { :; }\nexport -f mkdir\n"
+        )
+        result = self.run_script(
+            script,
+            ("on", "-f", "0"),
+            {"BASH_ENV": str(env_file), "BENCH_ROOT": "", "TEST_SMI_ROWS": ""},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn(f"profiler 目录: {LLM_DIR}/fia_bench/on", result.stdout)
+        self.assertNotIn("/llm/llm/fia_bench", result.stdout)
+
     def test_all_launchers_use_portable_shebang_strict_mode_and_default_weight_root(self):
         import re
 

@@ -58,7 +58,7 @@ case "$mode" in
 esac
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-repo_root=$(dirname "$script_dir")
+repo_root=$(cd -- "$script_dir/../.." && pwd)
 
 model_path=${MODEL_PATH:-/mnt/share/weight/Qwen3.5-27B}
 host=${SERVER_HOST:-127.0.0.1}

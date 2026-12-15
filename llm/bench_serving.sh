@@ -50,7 +50,16 @@ esac
 script_dir=$(dirname "$(readlink -f "$0")")
 model_paths=()
 shopt -s nullglob
-for launcher in "$script_dir"/*_bf16.sh "$script_dir"/*/*_bf16.sh; do
+old_lc_all_set=${LC_ALL+1}
+old_lc_all=${LC_ALL-}
+LC_ALL=C
+launchers=("$script_dir"/*_bf16.sh "$script_dir"/*/*_bf16.sh)
+if [[ -n "$old_lc_all_set" ]]; then
+    LC_ALL=$old_lc_all
+else
+    unset LC_ALL
+fi
+for launcher in ${launchers[@]+"${launchers[@]}"}; do
     # 只读取固定路径；绝不 source 启动脚本，避免启动服务或清理 NPU。
     model_path=$(awk '
         $1 == "--model-path" { arg = $2; count++ }
