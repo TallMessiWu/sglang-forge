@@ -121,3 +121,82 @@ npu_check_offline_model_path() {
         return 1
     fi
 }
+
+# 从同目录对应的 *_bf16.sh 读取默认 MODEL_PATH，使 online 脚本与 BF16 基线共享唯一权重路径。
+npu_default_bf16_model_path() {
+    local bf16_script=$1 val
+    val=$(awk '
+        /^MODEL_PATH="\$\{MODEL_PATH:-\/[^"$`]+\}"$/ {
+            v = $0
+            sub(/^MODEL_PATH="\$\{MODEL_PATH:-/, "", v)
+            sub(/\}"$/, "", v)
+            print v
+            exit
+        }
+    ' "$bf16_script")
+    if [[ -z "$val" ]]; then
+        echo "错误：无法从 $bf16_script 读取默认 MODEL_PATH。" >&2
+        return 1
+    fi
+    printf '%s\n' "$val"
+}
+
+# Qwen NPU serving 唯一入口；统一承载 FIA、SSM BF16、MTP、EXTRA_ARGS、清卡与在/离线路径校验。
+# 用法: npu_serve_qwen <qwen3|qwen3.5> <bf16|online|offline> <quant|none> [launcher args...]
+npu_serve_qwen() {
+    local family=$1 mode=$2 quant=$3
+    shift 3
+    local -a quant_args=() mtp_args=()
+
+    case "$family" in
+        qwen3|qwen3.5) ;;
+        *) echo "错误：不支持的 Qwen 家族：$family（应为 qwen3 或 qwen3.5）。" >&2; return 2 ;;
+    esac
+    case "$mode" in
+        bf16)
+            if [[ "$quant" != none ]]; then
+                echo "错误：bf16 模式不允许传 --quantization（收到：$quant）。" >&2
+                return 2
+            fi
+            ;;
+        online)
+            if [[ -z "$quant" || "$quant" == none || "$quant" == modelslim ]]; then
+                echo "错误：online 模式必须指定有效在线量化方案（收到：$quant）。" >&2
+                return 2
+            fi
+            npu_check_online_model_path || return $?
+            quant_args=(--quantization "$quant")
+            ;;
+        offline)
+            if [[ "$quant" != none ]]; then
+                echo "错误：offline ModelSlim 模式由 quant_model_description.json 自动识别，禁止传 --quantization（收到：$quant）。" >&2
+                return 2
+            fi
+            npu_check_offline_model_path || return $?
+            ;;
+        *) echo "错误：不支持的启动模式：$mode（应为 bf16、online 或 offline）。" >&2; return 2 ;;
+    esac
+
+    npu_prepare_launch 1 "$@" || return $?
+    export ASCEND_USE_FIA=1
+
+    if [[ "$family" == qwen3.5 ]]; then
+        export SGLANG_MAMBA_SSM_DTYPE="${SGLANG_MAMBA_SSM_DTYPE:-bfloat16}"
+        npu_parse_mtp_args
+        mtp_args=(${MTP_ARGS[@]+"${MTP_ARGS[@]}"})
+    fi
+    npu_parse_extra_args
+
+    exec sglang serve \
+        --model-path "$MODEL_PATH" \
+        --host "${SERVER_HOST:-127.0.0.1}" \
+        --port "${VLLM_PORT:-6969}" \
+        ${quant_args[@]+"${quant_args[@]}"} \
+        --device npu \
+        --tp "$NPU_TP_SIZE" \
+        --reasoning-parser qwen3 \
+        --context-length "${CONTEXT_LENGTH:-131072}" \
+        --trust-remote-code \
+        ${mtp_args[@]+"${mtp_args[@]}"} \
+        ${EXTRA_ARGS_ARR[@]+"${EXTRA_ARGS_ARR[@]}"}
+}

@@ -122,6 +122,42 @@ def check_npu_launcher_text(script_name: str, text: str, *, is_llm: bool) -> lis
         errors.append(f"{script_name}: launcher must not run git fetch/checkout/switch/worktree.")
     if re.search(r"(?:^|\s)(?:export\s+)?PYTHONPATH=", code_body, re.MULTILINE):
         errors.append(f"{script_name}: NPU launcher must not modify PYTHONPATH.")
+
+    if is_llm and script_name.startswith("qwen"):
+        expected_family = "qwen3.5" if script_name.startswith("qwen3.5_") else "qwen3"
+        expected_mode = (
+            "online" if "_online_" in script_name else "offline" if "_offline_" in script_name else "bf16"
+        )
+        if re.search(r"\bsglang\s+serve\b", code_body):
+            errors.append(
+                f"{script_name}: Qwen launcher must delegate to npu_serve_qwen in llm/npu/common/npu-launch.sh instead of duplicating 'sglang serve'."
+            )
+        m = re.search(
+            r"\bnpu_serve_qwen\s+(qwen3(?:\.5)?)\s+(bf16|online|offline)\s+(\S+)\s+\"\$@\"\s*\|\|\s*exit\s+\$\?",
+            code_body,
+        )
+        if not m:
+            errors.append(
+                f"{script_name}: must call 'npu_serve_qwen {expected_family} {expected_mode} <quant|none> \"$@\" || exit $?' from llm/npu/common/npu-launch.sh."
+            )
+        else:
+            family, mode, quant = m.groups()
+            if family != expected_family:
+                errors.append(f"{script_name}: npu_serve_qwen family '{family}' does not match expected '{expected_family}'.")
+            if mode != expected_mode:
+                errors.append(f"{script_name}: npu_serve_qwen mode '{mode}' does not match expected '{expected_mode}'.")
+            if mode in ("bf16", "offline") and quant != "none":
+                errors.append(f"{script_name}: {mode} mode must pass quant='none' (got '{quant}').")
+            if mode == "online" and quant in ("none", "modelslim"):
+                errors.append(f"{script_name}: online mode must pass an online quantization method, not '{quant}'.")
+        if expected_mode == "online":
+            bf16_name = script_name.split("_online_", 1)[0] + "_bf16.sh"
+            if f'npu_default_bf16_model_path "$script_dir/{bf16_name}"' not in code_body:
+                errors.append(
+                    f"{script_name}: online Qwen launcher must derive default MODEL_PATH via npu_default_bf16_model_path \"$script_dir/{bf16_name}\" (single source of truth)."
+                )
+        return errors
+
     if not re.search(r"npu_prepare_launch\b.*\|\|\s*exit\s+\$\?", code_body):
         errors.append(f"{script_name}: must guard 'npu_prepare_launch ... || exit $?'.")
 
@@ -234,18 +270,43 @@ class RepoContractTests(unittest.TestCase):
                 f"Hardware-specific NPU launchers {top_npu} must live in {top_dir.name}/npu/ per ADR-0001.",
             )
 
+        # Single-owner npu_serve_qwen in llm/npu/common/npu-launch.sh must carry shared invariants.
+        npu_launch_txt = (REPO_ROOT / "llm/npu/common/npu-launch.sh").read_text(encoding="utf-8")
+        for needle in (
+            "npu_serve_qwen()",
+            "npu_default_bf16_model_path()",
+            "export ASCEND_USE_FIA=1",
+            'export SGLANG_MAMBA_SSM_DTYPE="${SGLANG_MAMBA_SSM_DTYPE:-bfloat16}"',
+            "npu_check_online_model_path || return $?",
+            "npu_check_offline_model_path || return $?",
+            'npu_prepare_launch 1 "$@" || return $?',
+        ):
+            self.assertIn(needle, npu_launch_txt)
+
         # Stale path regression guard in npu_fault_kernel.sh
         fault_txt = (REPO_ROOT / "llm/npu/npu_fault_kernel.sh").read_text(encoding="utf-8")
         self.assertNotIn("diagnostics/npu_fault_kernel.sh", fault_txt)
 
     def test_npu_launcher_checker_fails_on_real_violations(self):
+        # Real past mistakes: copy-pasted Qwen launcher bypassing npu_serve_qwen (pre-9ea0f2e / pre-21ed507)
+        copy_pasted_qwen = (
+            "#!/usr/bin/env bash\n"
+            'MODEL_PATH="/mnt/share/weight/Drifted-Path"\n'
+            'exec sglang serve --model-path "$MODEL_PATH" --quantization mxfp_w4a8\n'
+        )
+        q_errors = check_npu_launcher_text("qwen3.5_dense_online_w4a8.sh", copy_pasted_qwen, is_llm=True)
+        self.assertEqual(len(q_errors), 3, q_errors)
+        self.assertTrue(any("npu_serve_qwen" in e for e in q_errors))
+        self.assertTrue(any("npu_default_bf16_model_path" in e for e in q_errors))
+
+        # Standalone NPU launcher violations (git/PYTHONPATH/unguarded prepare/missing FIA/modelslim)
         bad_online = "#!/usr/bin/env bash\ngit fetch origin\nexport PYTHONPATH=/foo\nnpu_prepare_launch 1 \"$@\"\n"
-        errors = check_npu_launcher_text("qwen3_online_w4a8.sh", bad_online, is_llm=True)
+        errors = check_npu_launcher_text("custom_online_w4a8.sh", bad_online, is_llm=True)
         self.assertEqual(len(errors), 5, errors)
 
         bad_offline = "#!/usr/bin/env bash\nnpu_prepare_launch 1 \"$@\" || exit $?\nsglang serve --quantization modelslim\n"
-        off_errors = check_npu_launcher_text("qwen3_offline_w4a8.sh", bad_offline, is_llm=True)
-        self.assertEqual(len(off_errors), 3, off_errors)
+        off_errors = check_npu_launcher_text("t2v_offline_mxfp4.sh", bad_offline, is_llm=False)
+        self.assertEqual(len(off_errors), 2, off_errors)
 
     def test_all_tracked_shell_scripts_syntax(self):
         tracked = subprocess.check_output(

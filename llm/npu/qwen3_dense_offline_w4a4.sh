@@ -7,20 +7,4 @@ MODEL_PATH="${MODEL_PATH:-/mnt/share/weight/Qwen3-32B-mxw4a4}"
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$script_dir/common/npu-launch.sh" || exit $?
-npu_check_offline_model_path || exit $?
-npu_prepare_launch 1 "$@" || exit $?
-
-export ASCEND_USE_FIA=1
-
-npu_parse_extra_args
-
-exec sglang serve \
-    --model-path "$MODEL_PATH" \
-    --host "${SERVER_HOST:-127.0.0.1}" \
-    --port "${VLLM_PORT:-6969}" \
-    --device npu \
-    --tp "$NPU_TP_SIZE" \
-    --reasoning-parser qwen3 \
-    --context-length "${CONTEXT_LENGTH:-131072}" \
-    --trust-remote-code \
-    ${EXTRA_ARGS_ARR[@]+"${EXTRA_ARGS_ARR[@]}"}
+npu_serve_qwen qwen3 offline none "$@" || exit $?

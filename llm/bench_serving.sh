@@ -61,11 +61,14 @@ for launcher in "$script_dir"/*_bf16.sh "$script_dir"/*/*_bf16.sh; do
             default_path = val
         }
         END {
-            if (count != 1) { exit }
-            if (arg == "\"$MODEL_PATH\"" || arg == "$MODEL_PATH") {
-                if (default_path != "") print default_path
-            } else {
-                print arg
+            if (count == 1) {
+                if (arg == "\"$MODEL_PATH\"" || arg == "$MODEL_PATH") {
+                    if (default_path != "") print default_path
+                } else {
+                    print arg
+                }
+            } else if (count == 0 && default_path != "") {
+                print default_path
             }
         }
     ' "$launcher")
