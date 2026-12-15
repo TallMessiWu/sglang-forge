@@ -12,7 +12,7 @@ description: 以 PR 作者视角起草并发送简洁的 GitHub PR 检视意见�
 1. **先拟稿再发送**：调用任何 GitHub 写入 API 前，先向用户展示全部拟定回复并等待确认，除非用户明确要求直接发送。
 2. **清晰标注对应线程**：按文件与 review thread 分组列出草稿，附带文件路径和对应评论/讨论引用，方便用户快速核对。
 3. **语言跟随评审者**：回复语言与 reviewer 评论保持一致（开源 PR 通常为英文）。
-4. **回复到对应评论下**：通过 `gh api repos/<owner>/<repo>/pulls/<pr>/comments/<comment_id>/replies --method POST -f body=...` 直接回复目标评论，发送后附上已发送评论的链接。
+4. **强检并回复到对应评论下**：发送前用 `./.venv/bin/python scripts/check_text_conventions.py review-reply "<body_text>"` 校验（拦客套开场与非正式 Ascend 芯片简称），通过后通过 `gh api repos/<owner>/<repo>/pulls/<pr>/comments/<comment_id>/replies --method POST -f body=...` 直接回复目标评论，发送后附上已发送评论的链接。
 
 ## 语气与篇幅
 

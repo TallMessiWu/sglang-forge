@@ -8,18 +8,31 @@ against pr.numbered.diff (preventing HTTP 422), and outbound Ascend chip naming.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
 from pathlib import Path
 
+REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+def _load_text_conventions():
+    mod_name = "check_text_conventions"
+    if mod_name in sys.modules:
+        return sys.modules[mod_name]
+    path = REPO_ROOT / "scripts/check_text_conventions.py"
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    assert spec and spec.loader, f"Cannot load {path}"
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_text_conventions = _load_text_conventions()
+
 ALLOWED_EVENTS = {"COMMENT", "REQUEST_CHANGES", "APPROVE"}
-INFORMAL_CHIP_RE = re.compile(r"\b(A5|A2|A3)\b")
-CHIP_MAP = {"A5": "Ascend 950", "A2": "Ascend 910B", "A3": "Ascend 910C"}
-FLATTERY_RE = re.compile(
-    r"^\s*(?:good catch|good point|great suggestion|thanks for pointing this out|makes sense)\b",
-    re.IGNORECASE,
-)
 DIFF_FILE_RE = re.compile(r"^diff --git a/.+ b/(.+)$")
 NUMBERED_LINE_RE = re.compile(r"^\s*(\d+) [ +] ")
 
@@ -39,11 +52,6 @@ def parse_numbered_diff_lines(diff_text: str) -> dict[str, set[int]]:
             if lm:
                 valid[current_path].add(int(lm.group(1)))
     return valid
-
-
-def _strip_code(text: str) -> str:
-    text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
-    return re.sub(r"`[^`\n]+`", "", text)
 
 
 def validate_payload(
@@ -93,12 +101,8 @@ def validate_payload(
         if not isinstance(body, str) or not body.strip():
             errors.append(f"{prefix}: missing non-empty 'body'.")
         else:
-            cleaned = _strip_code(body)
-            for m in INFORMAL_CHIP_RE.finditer(cleaned):
-                chip = m.group(1)
-                errors.append(f"{prefix}: informal chip name '{chip}'; use '{CHIP_MAP[chip]}'.")
-            if FLATTERY_RE.search(cleaned):
-                errors.append(f"{prefix}: remove filler/flattery opener ('Good catch!' / 'Great suggestion!').")
+            for err in _text_conventions.check_review_text(body):
+                errors.append(f"{prefix}: {err}")
 
         if c.get("subject_type") == "file":
             for forbidden in ("line", "start_line", "side", "start_side"):

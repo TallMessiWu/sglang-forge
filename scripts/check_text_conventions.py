@@ -39,6 +39,10 @@ CHIP_REPLACEMENTS = {
     "A2": "Ascend 910B",
     "A3": "Ascend 910C",
 }
+FLATTERY_RE = re.compile(
+    r"^\s*(?:good catch|good point|great suggestion|thanks for pointing this out|makes sense)\b",
+    re.IGNORECASE,
+)
 
 
 def load_gitmoji_codes(table_path: Path = GITMOJI_TABLE) -> set[str]:
@@ -60,6 +64,17 @@ def check_ascend_names(text: str) -> list[str]:
         chip = match.group(1)
         errors.append(
             f"Informal Ascend chip name '{chip}' in upstream text; use {CHIP_REPLACEMENTS[chip]} instead."
+        )
+    return errors
+
+
+def check_review_text(text: str) -> list[str]:
+    """Validate outbound PR review comment or reply text (single source of truth)."""
+    cleaned = strip_code_spans(text)
+    errors = check_ascend_names(text)
+    if FLATTERY_RE.search(cleaned):
+        errors.append(
+            "Remove filler/flattery opener ('Good catch!' / 'Good point!' / 'Great suggestion!' / 'Makes sense!')."
         )
     return errors
 
@@ -142,11 +157,18 @@ def main(argv: list[str] | None = None) -> int:
     p_an.add_argument("target", help="Text string, or file path when --file is set")
     p_an.add_argument("--file", action="store_true")
 
+    p_rr = sub.add_parser("review-reply", help="Check outbound PR review reply for flattery openers and Ascend chip names")
+    p_rr.add_argument("target", help="Reply text string, or file path when --file is set")
+    p_rr.add_argument("--file", action="store_true")
+
     args = parser.parse_args(argv)
     if args.cmd == "pr-title":
         errors = check_pr_title(args.title)
     elif args.cmd == "commit-msg":
         errors = check_commit_msg(args.subject, repo=args.repo)
+    elif args.cmd == "review-reply":
+        text = Path(args.target).read_text(encoding="utf-8") if args.file else args.target
+        errors = check_review_text(text)
     else:
         text = Path(args.target).read_text(encoding="utf-8") if args.file else args.target
         errors = check_ascend_names(text)

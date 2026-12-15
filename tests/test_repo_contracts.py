@@ -395,6 +395,24 @@ class TextConventionValidatorTests(unittest.TestCase):
         self.assertIn("Ascend 950", errs[0])
         self.assertIn("Ascend 910B", errs[1])
 
+    def test_review_reply_validator_and_single_source_of_truth(self):
+        self.assertEqual(text_conv.check_review_text("Fixed!"), [])
+        self.assertEqual(
+            text_conv.check_review_text("Fixed in `2db3f70c16`. Kept Ascend 950 path with `A5_FLAG`."),
+            [],
+        )
+        errs = text_conv.check_review_text("Good catch! Fixed on A5.")
+        self.assertEqual(len(errs), 2, errs)
+        self.assertTrue(any("Ascend 950" in e for e in errs))
+        self.assertTrue(any("flattery" in e for e in errs))
+        self.assertTrue(text_conv.check_review_text("Makes sense! Updated."))
+
+        # Single source of truth: validate_payload.py must reuse scripts/check_text_conventions.py
+        if PR_PAYLOAD_PATH.is_file():
+            vp_text = PR_PAYLOAD_PATH.read_text(encoding="utf-8")
+            self.assertNotIn("INFORMAL_CHIP_RE", vp_text)
+            self.assertNotIn("FLATTERY_RE", vp_text)
+
 
 @unittest.skipIf(pr_payload is None, "pr-review-comment skill validator not present")
 class ReviewPayloadValidatorTests(unittest.TestCase):
