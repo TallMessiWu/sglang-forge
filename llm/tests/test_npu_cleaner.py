@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import pty
 import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -223,6 +224,7 @@ class NpuCleanerTests(unittest.TestCase):
         master, slave = pty.openpty()
 
         def controlling_terminal():
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 

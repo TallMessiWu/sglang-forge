@@ -44,7 +44,8 @@ def check_executable_script_modes(stage_lines: list[str]) -> list[str]:
             path.startswith("scripts/")
             or (path.startswith(".agents/skills/") and "/scripts/" in path)
         ) and path.endswith(".py")
-        if (is_runnable_sh or is_cli_py) and mode != "100755":
+        is_githook = path.startswith(".githooks/")
+        if (is_runnable_sh or is_cli_py or is_githook) and mode != "100755":
             errors.append(
                 f"{path}: tracked mode is {mode}, expected 100755 (run 'chmod +x {path} && git add {path}')."
             )
@@ -361,6 +362,41 @@ class RepoContractTests(unittest.TestCase):
         errors = check_executable_script_modes(bad_stage)
         self.assertEqual(len(errors), 3, errors)
         self.assertTrue(all("chmod +x" in e for e in errors))
+
+    def test_githook_commit_msg_rejects_real_past_bad_commits(self):
+        hook = REPO_ROOT / ".githooks/commit-msg"
+        self.assertTrue(hook.is_file() and os.access(hook, os.X_OK), "Missing executable .githooks/commit-msg")
+        tmp_msg = REPO_ROOT / "tmp/_test_commit_msg.txt"
+        tmp_msg.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            # Real past mistakes that slipped into main (6be54f4, 6da7ac0, db56087)
+            for bad in (
+                ":heavy_plus_sign: 新增 cann/ops-transformer 参考子模块\n",
+                ":sparkles: 新增 Ascend 多卡 Diffusion SP 通信量化微基准探针\n",
+                "🤖 chore(sglang): bump submodule for circular import fix\n",
+                ":bug: fix(llm): english commit in main repo\n",
+            ):
+                tmp_msg.write_text(bad, encoding="utf-8")
+                res = subprocess.run([str(hook), str(tmp_msg)], check=False, capture_output=True, text=True)
+                self.assertNotEqual(res.returncode, 0, f"Hook should reject: {bad!r}")
+
+            for good in (
+                ":memo: docs(repo): 更新规则强检对照表\n",
+                'Revert ":memo: docs(repo): 更新规则强检对照表"\n',
+                "Merge branch 'main' into feat\n",
+            ):
+                tmp_msg.write_text(good, encoding="utf-8")
+                res = subprocess.run([str(hook), str(tmp_msg)], check=False, capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, f"Hook rejected valid msg {good!r}: {res.stderr}")
+        finally:
+            tmp_msg.unlink(missing_ok=True)
+
+    def test_ci_workflow_runs_single_check_repo_entrypoint(self):
+        workflow = REPO_ROOT / ".github/workflows/repo-checks.yml"
+        self.assertTrue(workflow.is_file(), "Missing CI workflow .github/workflows/repo-checks.yml")
+        text = workflow.read_text(encoding="utf-8")
+        self.assertIn("scripts/check_repo.sh", text)
+        self.assertIn("--commit-range", text)
 
     def test_all_tracked_and_personal_skills_frontmatter_and_scripts(self):
         tracked_skills = subprocess.check_output(

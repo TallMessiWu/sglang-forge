@@ -24,13 +24,18 @@
 - **跨仓 Issue 联动**：上游创建 Draft PR、转 Ready、合入/关闭或达成真机里程碑后，立即按[三级同步规则](docs/agents/issue-tracker.md#跨仓-pr--issue-三级同步)同步 `TallMessiWu/sglang-forge` 对应 Issue 与 `#41`，无需等待提醒。
 - **执行偏好**：本仓默认单 agent，除非用户明确要求不创建 agent team 或子 agent；除非用户明确要求，不主动计算 SHA/文件哈希校验值。
 
-## 机械化强检（修改主仓或上游文本前直接跑）
+## 规则与强检对照表（修改主仓或上游文本前必查）
 
-| 约束 | 强检入口 |
+统一门禁（本地与 CI 同命令）：`bash scripts/check_repo.sh`；首次克隆启用本地 commit hook：`git config core.hooksPath .githooks`。
+
+| 规则 / 约束 | 强检机制（最高有效层级） |
 | --- | --- |
-| `AGENTS.md` ≤150 行、Markdown 断链/锚点、`.gitignore`/无 gitlink、NPU 启动脚本（`ASCEND_USE_FIA=1`/禁 `git` 与 `PYTHONPATH`/离线不传 `--quantization modelslim`）、shell 语法与 skill 元数据 | `./.venv/bin/python -m pytest tests/test_repo_contracts.py` |
-| NPU 清理器、启动脚本 `MODEL_PATH`/`EXTRA_ARGS`/`MTP` 与 profiling 行为回归 | `cd llm && ../.venv/bin/python -m unittest discover -s tests -p 'test_*.py'` |
-| SGLang PR 标题、Gitmoji commit 与对外文本 Ascend 正式芯片命名 | `./.venv/bin/python scripts/check_text_conventions.py {pr-title\|commit-msg\|ascend-names}` |
+| Qwen NPU 启动脚本统一 FIA、SSM BF16、MTP、`EXTRA_ARGS`、清卡、在/离线校验与 online 复用 BF16 权重 | **架构（L1）**：[npu-launch.sh](llm/npu/common/npu-launch.sh) `npu_serve_qwen` / `npu_default_bf16_model_path` + `tests/test_repo_contracts.py` + `llm/tests/` |
+| `bench_serving.sh` 菜单跨平台顺序与 `a5_fia_mixed_split_serve.sh` 默认目录 | **架构 + 行为测试（L1/L3）**：`LC_ALL=C` 展开 + `llm/tests/test_bench_serving.py` + `llm/tests/test_npu_cleaner.py` |
+| 主仓提交格式（`:gitmoji_code: type(scope): 中文摘要`、禁原始 emoji） | **Hook + CI（L2）**：`.githooks/commit-msg` + `.github/workflows/repo-checks.yml`（调用 `scripts/check_text_conventions.py commit-msg --repo main`） |
+| 可执行脚本 `100755`、`bash -n`、`py_compile`、`AGENTS.md` ≤150 行、Markdown 断链/锚点、`.gitignore`/无 gitlink、全部 skill 元数据 | **测试 + CI（L2）**：`bash scripts/check_repo.sh`（`tests/test_repo_contracts.py` + `.github/workflows/repo-checks.yml`） |
+| 上游 PR 标题、上游 commit、对外文本 Ascend 正式芯片名与 PR 评审/回复去客套 | **校验 CLI（L2）**：`scripts/check_text_conventions.py {pr-title\|commit-msg\|ascend-names\|review-reply}` + [validate_payload.py](.agents/skills/pr-review-comment/scripts/validate_payload.py)（共享单一校验源） |
+| Worktree 隔离、四端控制边界、证据分级、时效事实核实、PR 职责边界与跨仓 Issue 三级同步 | **人工判断（L4）**：跨仓/外部系统决策，无法由本仓静态测试强检，按上方硬规则与下方索引执行 |
 
 ## 唯一索引（按需阅读）
 

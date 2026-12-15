@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+msg_file=${1:?missing commit message file}
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+subject=$(awk '!/^[[:space:]]*#/ && NF { print; exit }' "$msg_file")
+
+if [[ -z "$subject" ]]; then
+    exit 0
+fi
+
+case "$subject" in
+    "Merge "*|"Revert \""*|"fixup! "*|"squash! "*|"amend! "*)
+        exit 0
+        ;;
+esac
+
+python_bin="$repo_root/.venv/bin/python"
+if [[ ! -x "$python_bin" ]]; then
+    python_bin=$(command -v python3)
+fi
+
+if ! "$python_bin" "$repo_root/scripts/check_text_conventions.py" commit-msg --repo main "$subject"; then
+    echo "提示：主仓提交需符合 ':gitmoji_code: type(scope): 中文摘要'，可用 scripts/check_text_conventions.py commit-msg --repo main 预检。" >&2
+    exit 1
+fi
