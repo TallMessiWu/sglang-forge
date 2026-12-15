@@ -113,7 +113,12 @@ def check_commit_msg(
     emoji, body = m.group("emoji"), m.group("subject")
     if emoji not in codes:
         errors.append(f"Unknown gitmoji code '{emoji}'; pick an official code from .agents/skills/gitmoji-commit/references/gitmoji-table.md.")
-    if repo == "upstream":
+    if repo == "main":
+        if not CJK_RE.search(body):
+            errors.append(
+                "Main-repo (sglang-forge) commit subject must be in Chinese; pass --repo upstream for English commits."
+            )
+    elif repo == "upstream":
         if CJK_RE.search(body):
             errors.append("Upstream commit subject must be in English.")
         if len(body) > 50:

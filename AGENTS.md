@@ -35,8 +35,8 @@
 ## 唯一索引（按需阅读）
 
 - **进度与蓝图**：跨硬件演进总纲 [Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13)｜上游 PR 全景 [Issue #41](https://github.com/TallMessiWu/sglang-forge/issues/41)｜Ascend MXFP 重构 G1–G6 [Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)
-- **领域与决策**：[GLOSSARY.md](GLOSSARY.md)｜[docs/adr/](docs/adr/)｜[领域文档约定](docs/agents/domain.md)
+- **领域与决策**：[GLOSSARY.md](GLOSSARY.md)｜[docs/adr/](docs/adr/)
 - **仓库与分支**：[docs/branches.md](docs/branches.md)（remote、worktree 与永久归档 tag）
-- **Ascend 量化与内核**：[docs/quantization-overview.md](docs/quantization-overview.md)（含上游 RFC 索引）｜[docs/known-pitfalls.md](docs/known-pitfalls.md)｜[docs/sgl-kernel-npu-build.md](docs/sgl-kernel-npu-build.md)｜[docs/npu-api/](docs/npu-api/)｜[sgl-kernel-npu-dev](.agents/skills/sgl-kernel-npu-dev/SKILL.md)｜[架构交互图](docs/sglang-architecture-explorer.html)
+- **Ascend 量化与内核**：[docs/quantization-overview.md](docs/quantization-overview.md)（含上游 RFC 索引）｜[docs/known-pitfalls.md](docs/known-pitfalls.md)｜[docs/sgl-kernel-npu-build.md](docs/sgl-kernel-npu-build.md)｜[sgl-kernel-npu-dev](.agents/skills/sgl-kernel-npu-dev/SKILL.md)
 - **上游规范与协作**：[docs/agents/upstream-conventions.md](docs/agents/upstream-conventions.md)（开工计划、pre-commit、芯片命名、PR 标题与职责）｜[docs/agents/issue-tracker.md](docs/agents/issue-tracker.md)｜[docs/agents/triage-labels.md](docs/agents/triage-labels.md)
 - **运行脚本**：[llm/README.md](llm/README.md)｜[diffusion/README.md](diffusion/README.md)

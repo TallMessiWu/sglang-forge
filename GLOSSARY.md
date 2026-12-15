@@ -1,6 +1,6 @@
 # SGLang Forge
 
-跨硬件（Ascend NPU / NVIDIA GPU / Apple Silicon）SGLang 量化、Diffusion 与原生算子研发及评测工作台的统一领域词汇表。
+跨硬件（Ascend NPU / NVIDIA GPU / Apple Silicon）SGLang 量化、Diffusion 与原生算子研发及评测工作台的统一领域词汇表。提案、Issue 与测试命名统一沿用下表术语（不漂移到 `_Avoid_` 同义词）；若方案与 `docs/adr/` 现有 ADR 冲突，须显式标出 `_Contradicts ADR-xxxx (...)_` 而非静默覆盖。
 
 ## Language
 

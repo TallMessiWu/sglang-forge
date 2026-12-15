@@ -43,9 +43,11 @@ def _load_module(name: str, path: Path):
 
 
 text_conv = _load_module("check_text_conventions", REPO_ROOT / "scripts/check_text_conventions.py")
-pr_payload = _load_module(
-    "validate_payload",
-    REPO_ROOT / ".agents/skills/pr-review-comment/scripts/validate_payload.py",
+PR_PAYLOAD_PATH = REPO_ROOT / ".agents/skills/pr-review-comment/scripts/validate_payload.py"
+pr_payload = (
+    _load_module("validate_payload", PR_PAYLOAD_PATH)
+    if PR_PAYLOAD_PATH.is_file()
+    else None
 )
 
 WEEKLY_VALIDATOR_PATH = REPO_ROOT / ".agents/skills/weekly-report/scripts/validate_report.py"
@@ -157,6 +159,7 @@ class RepoContractTests(unittest.TestCase):
             REPO_ROOT / p
             for p in tracked
             if p.endswith(".md")
+            and (REPO_ROOT / p).is_file()
             and (
                 not p.startswith(".agents/skills/")
                 or p.split("/")[2] in CUSTOM_TRACKED_SKILLS
@@ -251,7 +254,8 @@ class RepoContractTests(unittest.TestCase):
         sh_files = [
             REPO_ROOT / p
             for p in tracked
-            if not p.startswith(".agents/skills/wizard/")
+            if (REPO_ROOT / p).is_file()
+            and not p.startswith(".agents/skills/wizard/")
             and not p.startswith(".agents/skills/diagnosing-bugs/")
         ]
         for sh in sh_files:
@@ -313,6 +317,7 @@ class TextConventionValidatorTests(unittest.TestCase):
         )
         self.assertTrue(text_conv.check_commit_msg("🐛 fix(loader): raw emoji", repo="upstream"))
         self.assertTrue(text_conv.check_commit_msg(":not_real: fix(loader): invented code", repo="main"))
+        self.assertTrue(text_conv.check_commit_msg(":sparkles: feat(llm): english subject in main repo", repo="main"))
         self.assertTrue(text_conv.check_commit_msg(":bug: fix(loader): 中文提交", repo="upstream"))
         self.assertTrue(text_conv.check_commit_msg(":bug: fix(npu): enable A5 kernel", repo="upstream"))
         self.assertTrue(
@@ -330,6 +335,7 @@ class TextConventionValidatorTests(unittest.TestCase):
         self.assertIn("Ascend 910B", errs[1])
 
 
+@unittest.skipIf(pr_payload is None, "pr-review-comment skill validator not present")
 class ReviewPayloadValidatorTests(unittest.TestCase):
     SAMPLE_DIFF = (
         "diff --git a/python/sglang/foo.py b/python/sglang/foo.py\n"
@@ -392,6 +398,18 @@ class ReviewPayloadValidatorTests(unittest.TestCase):
         self.assertIn("Ascend 950", joined)
         self.assertIn("flattery", joined)
         self.assertIn("outside diff hunks", joined)
+
+        # 1-2 routine COMMENT suggestions must leave top-level body empty
+        noisy_summary = {
+            "commit_id": "abcdef1234567",
+            "event": "COMMENT",
+            "body": "LGTM overall, just one small nit.",
+            "comments": [
+                {"path": "python/sglang/foo.py", "line": 11, "side": "RIGHT", "body": "Could you guard `x is None`?"},
+            ],
+        }
+        s_errs = pr_payload.validate_payload(noisy_summary, expected_commit_id="abcdef1234567", diff_lines=diff_lines)
+        self.assertTrue(any("empty" in e for e in s_errs), s_errs)
 
 
 @unittest.skipIf(weekly_report is None, "personal weekly-report skill not present")

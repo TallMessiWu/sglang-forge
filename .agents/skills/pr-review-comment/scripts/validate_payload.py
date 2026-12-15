@@ -76,6 +76,11 @@ def validate_payload(
         errors.append("Field 'comments' must be a list.")
         return errors
 
+    if event == "COMMENT" and 1 <= len(comments) <= 2 and payload["body"].strip():
+        errors.append(
+            "For 1-2 routine COMMENT inline suggestions, leave top-level 'body' empty (\"\")."
+        )
+
     for idx, c in enumerate(comments):
         prefix = f"comments[{idx}]"
         if not isinstance(c, dict):
