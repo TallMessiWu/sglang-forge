@@ -4,14 +4,7 @@
 
 ## 仓库与远程
 
-```text
-origin   https://github.com/TallMessiWu/sgl-kernel-npu.git
-upstream https://github.com/sgl-project/sgl-kernel-npu.git
-```
-
-`sgl-kernel-npu/` 与 `sglang/` 一样作为被主仓忽略的独立 worktree 容器管理：`sgl-kernel-npu/main/` 持有共享 `.git` 并追踪 `upstream/main`，功能开发在 `sgl-kernel-npu/<worktree>/` 中进行并推到 `origin`。
-
-首次初始化（如需重建）：
+`sgl-kernel-npu/` 的 worktree 与 remote 约定见 [docs/branches.md](branches.md)。首次重建初始化（若 `upstream` 已存在先用 `git -C sgl-kernel-npu/main remote -v` 核对）：
 
 ```bash
 git clone https://github.com/TallMessiWu/sgl-kernel-npu.git sgl-kernel-npu/main
@@ -20,8 +13,6 @@ git -C sgl-kernel-npu/main remote set-url --push upstream DISABLED
 git -C sgl-kernel-npu/main fetch upstream main
 git -C sgl-kernel-npu/main branch --set-upstream-to=upstream/main main
 ```
-
-如果 `upstream` 已存在，不要重复添加；先用 `git -C sgl-kernel-npu/main remote -v` 核对。
 
 ## 当前 Gemma RMSNorm 架构
 
@@ -118,9 +109,7 @@ python -I -c "import inspect; from sgl_kernel_npu.norm.gemma_rmsnorm import npu_
 
 ## 环境问题
 
-旧版文档记录过 CANN beta 头文件缺失和 `-Wframe-larger-than` 被 `-Werror` 提升等环境问题。这些不是默认源码修改步骤；只有当前构建日志再次出现相同错误时，才按实际 CANN 安装定位。不要预先修改编译参数或系统头文件。
-
-历史 `cann-9.1.T560` 部署曾缺 `include/experiment/` 中的 `prof_common.h`、`aprof_pub.h` 等头文件，影响 AscendC 源码编译。不能据此推断当前服务器仍缺文件，也不能推断不使用这些头文件的 Triton 路径已通过完整环境验证。
+不要预先修改编译参数或系统头文件；仅在当前构建日志出现缺头文件或 `-Werror` 报错时按实际 CANN 安装定位（若缺头文件仅影响了 AscendC 路径，不能据此推断 Triton 路径已通过完整环境验证）：
 
 常用定位：
 

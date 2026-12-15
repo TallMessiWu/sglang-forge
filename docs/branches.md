@@ -23,7 +23,6 @@ git -C sgl-kernel-npu/main worktree list --porcelain
 - `sglang/`、`sgl-kernel-npu/` 的 `origin` 指向各自 fork，`upstream` 指向官方仓库；`upstream` 的 push URL 设为 `DISABLED`，默认 `push.default=simple`、`pull.ff=only`。两个 fork 的 `main` 仅作上游镜像。
 - 主仓 `sglang-forge` 不是 fork，保留其 `origin`，不虚构 `upstream`；仅设置默认 push 到 `origin`、`push.default=simple` 和 `pull.ff=only`。
 - 四个参考子模块（`vllm-ascend`、`MindIE-SD`、`msmodelslim`、`ops-transformer`）保留克隆主仓时的 detached checkout，操作前以 `git submodule status` 和实际工作区为准，不随清理切换分支或更新主仓 gitlink；参考代码版本不等于部署版本。
-- `sglang/main/` 由原主 clone `qwen3.5_dense_w8a8/` 迁入并移除旧只读 `upstream-main/`（远端 `origin/junlin_qwen3.5_dense_w8a8` 保留）；`sgl-kernel-npu/` 已于 2026-11-28 解除子模块并迁为独立 worktree 容器。
 
 ## 历史对照与恢复点
 

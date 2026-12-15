@@ -38,15 +38,9 @@
 
 ## PR 分诊入口（Pull requests as a triage surface）
 
-**PRs as a request surface: no.** _（若本仓将外部 PR 视作需求入口则改为 `yes`；`/triage` 会读取此标记。）_
+**PRs as a request surface: no.** _（`/triage` 读取此标记；仅在外部 PR 被视作需求入口时改为 `yes`。）_
 
-当设置为 `yes` 时，PR 沿用与 Issue 相同的标签与状态，操作换用对应的 `gh pr` 命令：
-
-- **查看 PR**：先 `gh pr view <number>`，再 `gh pr view <number> --comments`（非 TTY 环境下 `--comments` 仅输出评论而不含正文），查看改动用 `gh pr diff <number>`。
-- **列出待分诊的外部 PR**：`gh api --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | {number, title, author: .user.login, author_association, labels: [.labels[].name]}'`。
-- **评论 / 标签 / 关闭**：`gh pr comment`、`gh pr edit --add-label`/`--remove-label`、`gh pr close`。
-
-GitHub 的 Issue 与 PR 共享同一编号空间，单独出现的 `#42` 可能是其中任意一种：先用 `gh pr view 42` 解析，失败再回退到 `gh issue view 42`。
+GitHub 的 Issue 与 PR 共享同一编号空间，单独出现的 `#42` 先用 `gh pr view 42` 解析，失败再回退到 `gh issue view 42`。
 
 ## 当 Skill 要求 "publish to the issue tracker" 时
 

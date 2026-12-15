@@ -37,11 +37,7 @@
 
 ## 必须核对的边界
 
-1. MXFP8 block=32、pair=2；奇数 block 需 pad，TP scale 起点按全局 K offset 算。K=4304 的 135 个 block 不能直接 pair reshape。
-2. 在线 W4A8 对齐失败的视觉 fc2 保留 BF16，不宣称全视觉 W4A8。
-3. 异构 gate/up 的 Dense loader 与 MoE fused expert loader 是两种问题；不得只改 JSON 让描述匹配。
-4. weight/scale transpose、ND/NZ、L0/L1、COUNT/CUMSUM 与输出 dtype 都属于 API 契约；不要从 rank 或方法名猜布局。
-5. CPU importability、加载完成、真实 NPU 数值、graph replay 与 serving 性能分别验证。详见 [已知陷阱](known-pitfalls.md)。
+partial-scale/TP 偏移、视觉 `fc2`（K=4304）回退、异构 gate/up 与 MoE fused loader 区分、weight/scale 布局契约及分级验证口径统一见 [docs/known-pitfalls.md](known-pitfalls.md)。
 
 ## 上游架构 RFC 与路线图索引
 
@@ -53,7 +49,7 @@
 | [`#21584`](https://github.com/sgl-project/sglang/issues/21584) | `[RFC][NPU] Ascend NPU A5 Support for MXFP8/MXFP4 Quantization` | `@YChange01` | Ascend A5 MXFP8/MXFP4 分阶段 RFC，定义 Diffusion / LLM（Dense & MoE）/ VLM 的 W8A8、W4A8、W4A4 覆盖蓝图。 |
 | [`#31783`](https://github.com/sgl-project/sglang/issues/31783) | `[Roadmap] Quantization 2026 H2` | `@OrangeRedeng` | 社区统一量化分层 **`Config → Method → Scheme → Kernel`**（整合 `#14424`/`#21584`）；明确 `--quantization` 用于离线预量化、`--online-quantization` 用于运行时在线量化，统一 `process_weights_after_loading` 与 RL 权重更新契约。 |
 | [`#34559`](https://github.com/sgl-project/sglang/issues/34559) | `[NPU][Tracking] Ascend A5 MXFP8/MXFP4 Capability and Model Coverage` | `@wangyao-i` | 沿用 `#31783` 与 `#35709`，明确**不新造 `AscendQuantOps` 框架、不新造第二套量化专用 `DeviceOperator`**；将 KV/Indexer 缓存与 Linear/MoE 量化解耦，要求新模型优先复用现有 Scheme/Kernel。 |
-| [`#35709`](https://github.com/sgl-project/sglang/issues/35709) | `[RFC][NPU] Ascend Cross-Generation Device Adaptation` | `@wangyao-i` | Ascend 跨代际双层适配模型：单算子与 provider/ABI 差异收口在 `sgl-kernel-npu`（构建期 target wheel / 稳定 API，禁静默回退）；跨算子运行时 dtype/layout/metadata 契约规划归 SGLang `DeviceOperator`，禁止在业务代码写运行时代际分支。 |
+| [`#35709`](https://github.com/sgl-project/sglang/issues/35709) | `[RFC][NPU] Ascend Cross-Generation Device Adaptation` | `@wangyao-i` | Ascend 跨代际双层适配模型：单算子与 provider/ABI 差异收口在 `sgl-kernel-npu`（构建期 target wheel / 稳定 API，禁静默回退）；跨算子运行时 dtype/layout/metadata 契约归 SGLang `srt/hardware_backend/npu/device_op.py`（启动时解析一次），禁止在 feature 代码写 `is_npu_a5()` / `get_soc_version() == 260` 等运行时代际分支。 |
 | [`#50795`](https://github.com/sgl-project/sglang/issues/50795) | `[NPU] [Roadmap] Ascend MoE 2026 Roadmap` | `@OrangeRedeng` | Ascend MoE 演进路线图：沿用 `AscendRunnerCore`（routing / quant / matmul / activation / finalize 解耦）、per-projection 混合量化、格式无关 NPU EPLB（`#47574` / `#49701`）、共享专家与 MegaMoE/融合核验收口径。 |
 
 ## 参考来源

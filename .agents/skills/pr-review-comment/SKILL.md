@@ -53,8 +53,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 - **极简平实、直入主题**：用直白具体的工程英语陈述可观察事实（如 `probes expert IDs that do not exist in the checkpoint`），不用隐喻或学术腔词汇（如 `phantom`、`vacuously`）；跳过不言自明的推论，也不在正文复述 ```` ```suggestion ```` 里已体现的细节（如 fallback 写法）。明确改法用 `Could you ...?` / `Could we ...?`，续接第二条请求用 `Also, could you ...?` / `Also, consider adding ...` 错开句首，省去客套夸奖和复述 PR 描述。
 - **单句单事实（首稿即终稿尺度）**：每句只陈述一个可观察事实或一个明确诉求，按「触发条件 → 故障后果 → 改法诉求」拆成平铺主谓宾短句（不把多层继承或调用链揉进 `with ... whose ...` 嵌套长从句），首次预览即按最终精简尺度起草。
 - **零范围夸大**：所有计数、受影响路径与冷/热路径判断均对照实时 diff 核实（例如写 `~23 calls`，不把 init/weight-load 路径标成 `hot-path`）。
-- **去 AI 味校验（复用 `unslop`）**：英文评论定稿前读取并对照 [unslop](../unslop/SKILL.md) 过一遍（重点遵守 `#3`、`#7`–`#10`、`#13`–`#14`、`#22`–`#23`、`#26`–`#29`、`#31`–`#32`），**跳过 `#33`** 以保留极简维护者口语（如 `Thx`、`cuz`）。
-- **昇腾芯片命名**：对外英文文本严格使用官方昇腾芯片名称（`Ascend 950`、`Ascend 910B`、`Ascend 910C`、`Ascend 310P`），详见[官方芯片命名](../../../docs/agents/upstream-conventions.md#对外文本的芯片命名)。
+- **去 AI 味校验（复用 `unslop`）**：英文评论定稿前读取并对照 [unslop](../unslop/SKILL.md) 过一遍（重点遵守 `#3`、`#7`–`#10`、`#13`–`#14`、`#22`–`#23`、`#26`–`#29`、`#31`–`#32`），**跳过 `#33`** 以保留极简维护者口语（如 `Thx`、`cuz`）。（官方 Ascend 芯片命名与客套开场由步骤 6 的 `validate_payload.py` 自动强检。）
 
 ### 5. 介绍 PR 概览并预览确认
 
@@ -64,16 +63,14 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 - **每条行内评论**：文件路径、行号范围与**锚定 diff 片段**（`start_line`–`line` 对应的带行号 diff 行）；
 - **每条评论正文**：完整英文正文；若正文包含独立成行的 GitHub Permalink（`.../blob/<sha>/<path>#L<start>-L<end>`），在整份预览顶部统一加一句说明（实际提交仍发送独立裸 Permalink 由 GitHub 自动渲染卡片），正文内将该 Permalink 渲染为短文本 Markdown 链接（`` [`<path>#L<start>-L<end>`](<permalink>) ``，避免终端折行截断链接），并紧跟下方就地展开对应 commit 下的带行号源码（≤ 15 行完整展示；超过 15 行保留关键行并以 `... (Lxxx-Lyyy omitted)` 省略无关行），不在每条链接下重复提示语。
 
-### 6. 单次批量提交并验证
+### 6. 校验、单次批量提交并验证
 
-1. 将 JSON payload 写入仓内 gitignored 的 `tmp/` 目录，用 `python3 -m json.tool` 校验格式后，通过 `gh api repos/<owner>/<repo>/pulls/<pr>/reviews --method POST --input tmp/<payload>.json` 一次提交。
+1. 将 JSON payload 写入仓内 `tmp/` 目录，运行强检脚本校验 schema、单/多行字段、`headRefOid`、右侧 diff hunk 越界（防 `HTTP 422`）及正式芯片命名，通过后一次提交：
+   ```bash
+   ./.venv/bin/python .agents/skills/pr-review-comment/scripts/validate_payload.py \
+     tmp/<payload>.json --diff tmp/pr<pr>/pr.numbered.diff --head-sha <headRefOid>
+   gh api repos/<owner>/<repo>/pulls/<pr>/reviews --method POST --input tmp/<payload>.json
+   ```
+   （修改已发布评论时，先确认 GitHub 接受新行号范围或用 `PATCH /repos/<owner>/<repo>/pulls/comments/<comment_id>` 原地修改，再决定是否删除旧评论。）
 2. 核对返回 JSON 的 `id` 与 `state`，再通过 `gh api repos/<owner>/<repo>/pulls/<pr>/comments --jq '.[] | select(.pull_request_review_id == <review_id>) | {id, path, start_line, line, side, html_url}'` 确认每条评论落点准确、上下文可读（`/reviews/<id>/comments` 子端点可能省略 `line`/`start_line`）。
 3. 删除 `tmp/` 下的临时 payload 与抓取目录，向用户汇报 review 链接与摘要。
-
-## GitHub API Payload 清单
-
-- **Review payload 必填字段**：`commit_id`（已核验的 `headRefOid`）、`event`、`body`（无总结时传 `""`）、`comments`。
-- **单行行内评论**：设置 `path`、`line`、`side: "RIGHT"`，省略 `start_line` 和 `start_side`。
-- **多行行内评论**：设置 `start_line`、`line`（`start_line < line`）、`start_side: "RIGHT"`、`side: "RIGHT"`。
-- **Diff hunk 边界规则**：`start_line` 和 `line` 均须落在对应文件的 PR diff hunk 内（越界会返回 `HTTP 422 (could not be resolved)`）；引用 hunk 外代码改用正文摘录或 Permalink。
-- **修改已发布评论**：先确认 GitHub 接受新行号范围（或通过 `PATCH /repos/<owner>/<repo>/pulls/comments/<comment_id>` 原地修改），再决定是否删除旧评论。
