@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -16,21 +17,38 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CUSTOM_TRACKED_SKILLS = {
-    "callchain-walkthrough",
-    "gitmoji-commit",
-    "pr-review-comment",
-    "pr-review-reply",
-    "sgl-kernel-npu-dev",
-    "sglang-quant-lookup",
-}
-PERSONAL_IGNORED_SKILLS = {
-    "pr-ci-watch",
-    "repo-housekeeping",
-    "sglang-codeowner-review",
-    "weekly-report",
-}
 NON_LAUNCHER_NPU_SCRIPTS = {"npu-cleaner.sh", "npu_fault_kernel.sh"}
+TEMPLATE_SHELL_SUFFIXES = ("template.sh", ".template.sh")
+
+
+def discover_personal_ignored_skills(gitignore_path: Path = REPO_ROOT / ".gitignore") -> list[str]:
+    """Derive personal ignored skill names from .gitignore (single source of truth)."""
+    skills: list[str] = []
+    for line in gitignore_path.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^/\.agents/skills/([^/]+)/$", line.strip())
+        if m:
+            skills.append(m.group(1))
+    return sorted(set(skills))
+
+
+def check_executable_script_modes(stage_lines: list[str]) -> list[str]:
+    """Ensure runnable tracked scripts carry git executable mode 100755."""
+    errors: list[str] = []
+    for line in stage_lines:
+        if "\t" not in line:
+            continue
+        meta, path = line.split("\t", 1)
+        mode = meta.split()[0]
+        is_runnable_sh = path.endswith(".sh") and not path.endswith(TEMPLATE_SHELL_SUFFIXES)
+        is_cli_py = (
+            path.startswith("scripts/")
+            or (path.startswith(".agents/skills/") and "/scripts/" in path)
+        ) and path.endswith(".py")
+        if (is_runnable_sh or is_cli_py) and mode != "100755":
+            errors.append(
+                f"{path}: tracked mode is {mode}, expected 100755 (run 'chmod +x {path} && git add {path}')."
+            )
+    return errors
 
 
 def _load_module(name: str, path: Path):
@@ -194,14 +212,9 @@ class RepoContractTests(unittest.TestCase):
         md_files = [
             REPO_ROOT / p
             for p in tracked
-            if p.endswith(".md")
-            and (REPO_ROOT / p).is_file()
-            and (
-                not p.startswith(".agents/skills/")
-                or p.split("/")[2] in CUSTOM_TRACKED_SKILLS
-            )
+            if p.endswith(".md") and (REPO_ROOT / p).is_file()
         ]
-        for skill in PERSONAL_IGNORED_SKILLS:
+        for skill in discover_personal_ignored_skills():
             skill_md = REPO_ROOT / ".agents/skills" / skill / "SKILL.md"
             if skill_md.is_file():
                 md_files.append(skill_md)
@@ -316,19 +329,48 @@ class RepoContractTests(unittest.TestCase):
             REPO_ROOT / p
             for p in tracked
             if (REPO_ROOT / p).is_file()
-            and not p.startswith(".agents/skills/wizard/")
-            and not p.startswith(".agents/skills/diagnosing-bugs/")
+            and not p.endswith(TEMPLATE_SHELL_SUFFIXES)
         ]
         for sh in sh_files:
             with self.subTest(script=str(sh.relative_to(REPO_ROOT))):
                 res = subprocess.run(["bash", "-n", str(sh)], check=False, capture_output=True, text=True)
                 self.assertEqual(res.returncode, 0, res.stderr)
 
-    def test_custom_and_personal_skills_frontmatter_and_scripts(self):
-        skills_to_check = set(CUSTOM_TRACKED_SKILLS)
-        for personal in PERSONAL_IGNORED_SKILLS:
+    def test_tracked_scripts_are_executable(self):
+        stage_lines = subprocess.check_output(
+            ["git", "-C", str(REPO_ROOT), "ls-files", "--stage"], text=True
+        ).splitlines()
+        errors = check_executable_script_modes(stage_lines)
+        for line in stage_lines:
+            if "\t" not in line:
+                continue
+            meta, path = line.split("\t", 1)
+            if meta.startswith("100755 ") and (REPO_ROOT / path).is_file():
+                if not os.access(REPO_ROOT / path, os.X_OK):
+                    errors.append(f"{path}: missing +x bit on disk (run 'chmod +x {path}').")
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_executable_script_checker_fails_on_real_violations(self):
+        # Real past mistakes fixed in 138084f and 60f4c57 (scripts tracked as 100644).
+        bad_stage = [
+            "100644 0000000000000000000000000000000000000000 0\tllm/npu/qwen3.5_moe_bf16.sh",
+            "100644 0000000000000000000000000000000000000000 0\tdiffusion/npu/i2v_offline_mxfp8.sh",
+            "100644 0000000000000000000000000000000000000000 0\tscripts/check_text_conventions.py",
+            "100644 0000000000000000000000000000000000000000 0\t.agents/skills/wizard/template.sh",
+        ]
+        errors = check_executable_script_modes(bad_stage)
+        self.assertEqual(len(errors), 3, errors)
+        self.assertTrue(all("chmod +x" in e for e in errors))
+
+    def test_all_tracked_and_personal_skills_frontmatter_and_scripts(self):
+        tracked_skills = subprocess.check_output(
+            ["git", "-C", str(REPO_ROOT), "ls-files", ".agents/skills/*/SKILL.md"], text=True
+        ).splitlines()
+        skills_to_check = {p.split("/")[2] for p in tracked_skills if (REPO_ROOT / p).is_file()}
+        for personal in discover_personal_ignored_skills():
             if (REPO_ROOT / ".agents/skills" / personal / "SKILL.md").is_file():
                 skills_to_check.add(personal)
+        self.assertTrue(skills_to_check)
 
         for name in sorted(skills_to_check):
             skill_dir = REPO_ROOT / ".agents/skills" / name
