@@ -14,6 +14,7 @@
 | 启动与评测 LLM | [llm/README.md](llm/README.md)（默认在 `llm/` 运行） |
 | 视频生成与探针 | [diffusion/README.md](diffusion/README.md) |
 | 跨硬件演进蓝图（RFC-01 ~ RFC-04） | [GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13)（子任务 [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12)） |
+| 上游贡献统计、代码检视与后续计划 | [docs/contributions.md](docs/contributions.md) |
 | 上游 PR 全景跟踪（按设备分组） | [GitHub Issue #41](https://github.com/TallMessiWu/sglang-forge/issues/41) |
 | Ascend MXFP 重构目标（G1–G6） | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
 | 领域词汇表与架构决策 | [GLOSSARY.md](GLOSSARY.md)、[docs/adr/](docs/adr/) |
