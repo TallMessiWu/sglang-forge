@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-    echo '用法: bash ./npu/wan22_usp.sh t2v|i2v|ti2v baseline|B|A|control NPU_ID ...'
+    echo '用法: bash ./npu/wan22_usp.sh t2v|i2v|ti2v legacy|baseline|B|A|control NPU_ID ...'
     echo '指定 2/4/8 张卡。可设 MODEL_PATH、WEIGHTS、PRECISION、COMM_DTYPE、ALIGNED，详见 diffusion/README.md。'
 }
 case "${1:-}" in
@@ -17,7 +17,7 @@ variant=${2:-}
 precision=${PRECISION:-mxfp8}
 aligned=${ALIGNED:-0}
 case "$variant" in
-    baseline) comm=none ;;
+    legacy|baseline) comm=none ;;
     B|A) comm=mxfp8 ;;
     control) comm=${COMM_DTYPE:-none} ;;
     *) usage >&2; exit 2 ;;
@@ -54,11 +54,16 @@ case "$weights" in
         ;;
     *) usage >&2; exit 2 ;;
 esac
-npu_prepare_launch 1 "$@" || exit $?
-
-root="$PWD/outputs_wan22_usp/$task/$variant"
-mkdir -p "$root"
-out=$(mktemp -d "$root/${NPU_TP_SIZE}p-XXXXXX")
+if [[ -n "${WAN22_TRIAL_DIR:-}" ]]; then
+    # The acceptance matrix owns a fixed set of reserved cards. Never clean or reassign.
+    npu_resolve_devices 1 "$@" || exit $?
+    out="$WAN22_TRIAL_DIR"
+else
+    npu_prepare_launch 1 "$@" || exit $?
+    root="$PWD/outputs_wan22_usp/$task/$variant"
+    mkdir -p "$root"
+    out=$(mktemp -d "$root/${NPU_TP_SIZE}p-XXXXXX")
+fi
 export TMPDIR="$out/tmp" XDG_CACHE_HOME="$PWD/outputs_wan22_usp/cache"
 export TMP="$TMPDIR" TEMP="$TMPDIR" ASCEND_WORK_PATH="$out/ascend"
 export HF_HOME="$XDG_CACHE_HOME/huggingface" TORCH_HOME="$XDG_CACHE_HOME/torch"

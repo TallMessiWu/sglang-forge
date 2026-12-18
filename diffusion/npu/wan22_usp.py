@@ -37,10 +37,7 @@ def timing_ms(metrics: dict) -> dict[str, float]:
     return timing
 
 
-def run(args: argparse.Namespace) -> None:
-    from sglang.multimodal_gen import DiffGenerator
-
-    cards = len(os.environ["ASCEND_RT_VISIBLE_DEVICES"].split(","))
+def configuration(args: argparse.Namespace, cards: int) -> tuple[dict, dict]:
     config = {"precision": args.precision}
     if args.comm != "none":
         config["comm_dtype"] = args.comm
@@ -68,6 +65,24 @@ def run(args: argparse.Namespace) -> None:
         "save_output": False,
     }
     if args.task == "i2v":
+        sample.update(
+            image_path=str(args.out / "input.png"),
+            prompt="A man slowly blinks, his hair and clothes move gently in the wind, raindrops fall, subtle natural motion, stable camera.",
+            guidance_scale=5.0,
+            fps=24,
+        )
+    if args.weights == "online":
+        server["quantization"] = "mxfp8"
+    return server, sample
+
+
+def run(args: argparse.Namespace) -> None:
+    from sglang.multimodal_gen import DiffGenerator
+
+    cards = len(os.environ["ASCEND_RT_VISIBLE_DEVICES"].split(","))
+    server, sample = configuration(args, cards)
+    if args.task == "i2v":
+        height, width = sample["height"], sample["width"]
         from PIL import Image, ImageOps
 
         # Wan I2V derives the output aspect ratio from the input, even for explicit sizes.
@@ -76,14 +91,6 @@ def run(args: argparse.Namespace) -> None:
             Path(__file__).resolve().parents[1] / "assets/gyro.jpg"
         ) as image:
             ImageOps.pad(image, (width, height)).save(image_path)
-        sample.update(
-            image_path=str(image_path),
-            prompt="A man slowly blinks, his hair and clothes move gently in the wind, raindrops fall, subtle natural motion, stable camera.",
-            guidance_scale=5.0,
-            fps=24,
-        )
-    if args.weights == "online":
-        server["quantization"] = "mxfp8"
     record = {
         "task": args.task,
         "variant": args.variant,
@@ -93,6 +100,27 @@ def run(args: argparse.Namespace) -> None:
         "sample": sample,
         "versions": versions(),
     }
+    if os.environ.get("WAN22_TRIAL_DIR"):
+        from inspect import signature
+
+        import torch
+        import torch_npu
+        from mindiesd.layers import usp
+
+        if not torch.npu.is_available() or torch.npu.device_count() != cards:
+            raise RuntimeError("可见 NPU 数量与验收卡数不符")
+        algorithm = getattr(usp, "MXFP8_USP_REUSE_ALGORITHM", None)
+        native = "precision" in signature(usp.usp_attention).parameters
+        build = algorithm or ("baseline" if native else "legacy")
+        if build != args.variant:
+            raise RuntimeError(
+                f"运行时 MindIE-SD 构建 {build} 与请求 {args.variant} 不符"
+            )
+        record["evidence"] = "npu"
+        record["build"] = build
+        record["hardware"] = [torch.npu.get_device_name(i) for i in range(cards)]
+        record["versions"]["torch"] = str(torch.__version__)
+        record["versions"]["torch-npu"] = str(torch_npu.__version__)
     print(json.dumps(record, ensure_ascii=False))
     generator = DiffGenerator.from_pretrained(**server)
     try:
@@ -107,7 +135,10 @@ def run(args: argparse.Namespace) -> None:
     record["timing_ms"] = timing_ms(result.metrics)
     record["metrics"] = result.metrics
     frames = np.asarray(result.frames)
-    if frames.shape != (81, height, width, 3) or frames.dtype != np.uint8:
+    if (
+        frames.shape != (81, sample["height"], sample["width"], 3)
+        or frames.dtype != np.uint8
+    ):
         raise ValueError(f"返回的 RGB 帧与请求不符: {frames.shape} {frames.dtype}")
     np.save(args.out / "frames.npy", frames, allow_pickle=False)
     (args.out / "result.json").write_text(json.dumps(record, indent=2))
