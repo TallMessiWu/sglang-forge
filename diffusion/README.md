@@ -27,3 +27,42 @@ python3 ./npu/wait_npu_profile.py ./outputs_i2v_profile/<运行目录>/traces --
 - 默认 2 步预热 + 2 步正式生成，输出位于 `outputs_i2v_profile/mxfp8-*/`（`run.log`、视频、`traces/`）。
 - 生成结束与后台解析完成是两个时点：以各 capture 的 `sglang_analysis.json` 为 `succeeded` 且 `trace_view.json` 非空为准，不以视频落盘代替。短步数视频不作画质验收，开启 profiling 的耗时不作性能结论。
 - `ti2v_bf16.sh` 迁移到原生 `sglang generate` 后目前仅有 CPU/mock 参数回归，尚无新入口 NPU 实测结果；原 G2 验收范围见 [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)。
+
+## Wan2.2 USP 对照评测
+
+在同一 Ascend 950DT 环境的 `diffusion/` 下运行。使用安装了 SGLang、MindIE-SD、NumPy 和 Pillow 的 `python3`，像素比较另需 scikit-image。以下命令用于 [#54](https://github.com/TallMessiWu/sglang-forge/issues/54) 复现，本地仅验证参数和样例结果。量化 USP 联调依赖 [#53](https://github.com/TallMessiWu/sglang-forge/issues/53)，真机精度和性能待 [#55](https://github.com/TallMessiWu/sglang-forge/issues/55) 独立验收。
+
+```bash
+bash ./npu/wan22_usp.sh t2v baseline 0 1 2 3
+bash ./npu/wan22_usp.sh i2v baseline 0 1 2 3
+# 所有卡切到 B 构建后
+bash ./npu/wan22_usp.sh t2v B 0 1 2 3
+# 所有卡切到 A 构建后
+bash ./npu/wan22_usp.sh t2v A 0 1 2 3
+```
+
+固定同一 SGLang 提交、模型目录和设备，A/B 之间只换 MindIE-SD 构建。每轮按实际环境设置 `SGLANG_REV`、`MINDIESD_REV`、`CANN_VERSION`，未填记为 `unknown`。脚本自动记录 Python 包版本。每组重复运行，I2V 同样跑 B、A。显式传 2、4 或 8 张卡，优先测 4/8 卡。脚本使用公共选卡和清卡逻辑，显式选择纯 Ulysses，关闭 CFG 并行。
+
+| 参数 | 含义 |
+| --- | --- |
+| `t2v` / `i2v` / `ti2v` | 分别对应 T2V-A14B、I2V-A14B、TI2V-5B 文本回归。默认根目录为 `/mnt/share/weight`，用 `MODEL_PATH` 指向实际 checkpoint。 |
+| `WEIGHTS` | `online` 用原始权重在线 MXFP8 量化，适用于默认 T2V 和 TI2V。I2V 默认 `offline`，使用 `Wan2.2-I2V-A14B-Diffusers-MXFP8-G2`，依赖 ModelSlim 自动识别。选 `bf16` 加载原始权重且不传量化参数。 |
+| `baseline` / `B` / `A` | 均请求原生 MXFP8 注意力。`baseline` 省略通信压缩，B 和 A 均请求 `comm_dtype=mxfp8`，标签只区分输出目录，算法由安装的构建决定。 |
+| `control` | 独立回归，可设 `PRECISION=bf16\|fp8\|mxfp8`（默认 mxfp8）和 `COMM_DTYPE=none\|fp8_e4m3\|mxfp8`（默认 none）。 |
+| `ALIGNED=1` | 额外测 512×1024，A14B 和 5B 分别对应 43008 和 10752 个视频 token，在 2/4/8 卡下本地长度均对齐 64。以实测 QKV 为准。 |
+
+主场景固定高 704、宽 1280、81 帧、seed 42，按请求预热 4 步后正式生成 10 步。沿用现有提示词。I2V 按输入比例决定输出尺寸，因此将 `assets/gyro.jpg` 等比补黑边为固定的 `input.png`，保留原图。模型可能提示尺寸超出推荐列表，脚本会校验实际 RGB 帧数和尺寸。使用 `DiffGenerator` 获取编码前的 RGB 帧，每次独立写入 `outputs_wan22_usp/<模型>/<组别>/<卡数>p-*/`。主场景每份 `frames.npy` 约 209 MiB，另存 `result.json` 和 `run.log`。
+
+```bash
+WEIGHTS=bf16 PRECISION=bf16 bash ./npu/wan22_usp.sh ti2v control 0 1
+ALIGNED=1 bash ./npu/wan22_usp.sh i2v baseline 0 1 2 3 4 5 6 7
+
+# 用实际运行目录替换示例，追加同配置的重复运行目录
+root=./outputs_wan22_usp/t2v
+python3 ./npu/wan22_usp.py summary --reference "$root/baseline/4p-xxxxxx" \
+    "$root/baseline/4p-xxxxxx" "$root/B/4p-yyyyyy" "$root/A/4p-zzzzzz"
+```
+
+汇总按组别、请求参数、版本与日志中的 `USP backend=...` 分组。核对 `observed` 中的实际计算精度、通信、QKV 形状及回退原因。缺少该日志时标记为 `unknown`。单凭组别、FA 日志或压缩格式无法证明免反量化命中，缺证、回退和接收后反量化均须单列。去噪耗时取 SGLang 去噪阶段之和，端到端取预热后的请求 `total_duration_ms`，均报告中位数及最小、最大值，不含模型加载和 NumPy 写盘。预热失败或数据不完整的运行不参与汇总。
+
+省略 `--reference` 可仅统计耗时。提供原精度通信基线后，对每次运行报告全片 PSNR、逐帧 SSIM 均值及全片 MaxDiff。逐像素一致要求 MaxDiff=0，再比较同配置端到端耗时。原 SGLang 版本与接管版本的回归先分别汇总，避免把后端变化计入 A/B 收益。

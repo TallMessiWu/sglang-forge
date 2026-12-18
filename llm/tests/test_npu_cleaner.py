@@ -23,9 +23,9 @@ LLM_LAUNCHERS = sorted(LLM_NPU_DIR.glob("qwen*.sh")) + [
 DIFFUSION_DIR = LLM_DIR.parent / "diffusion"
 DIFFUSION_NPU_DIR = DIFFUSION_DIR / "npu"
 I2V_PROFILER = DIFFUSION_NPU_DIR / "i2v_profile.sh"
-# Profiling has a mode argument and requires real trace output; test it separately.
+# Profiling and USP benchmarks take mode arguments and have dedicated tests.
 DIFFUSION_LAUNCHERS = sorted(
-    script for script in DIFFUSION_NPU_DIR.glob("*.sh") if script != I2V_PROFILER
+    script for script in DIFFUSION_NPU_DIR.glob("*.sh") if script != I2V_PROFILER and script.name != "wan22_usp.sh"
 )
 LAUNCHERS = LLM_LAUNCHERS + DIFFUSION_LAUNCHERS
 HYBRID_LAUNCHERS = [
