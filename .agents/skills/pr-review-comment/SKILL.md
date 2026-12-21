@@ -7,25 +7,41 @@ description: 以评审者视角初审、复核或复审 GitHub PR，起草、打
 
 撰写极简、维护者风格的英文 PR review comments（与 `pr-review-reply` 保持同一精炼风格）；将同一轮评审的全部行内评论打包成一次 GitHub PR Review 提交，并在发送前核对实时 diff。
 
+## 先判定本人评审轮次
+
+每次先执行步骤 1，再根据**本人在这个 PR 上是否已公开发表过检视意见**选择流程。用户说“再看一下”或“复核”只表达本次核验需求，不能据此判定轮次。
+
+- **初审**。查全历史后没有本人检视记录，评审整个 PR。有意见时走步骤 2–6，未发现问题时走下方共用批准流程。即使已有 `sglang-bot`、作者或其他评审者的意见，仍是本人初审。需要时单独说明“核验他人意见”，不要称为“上轮我提出的问题”，也不要因此只看增量。用户限定核验范围时遵守该范围。
+- **复审（复核）**。找到本人此前已提交的正式评审结论（含空正文批准、要求修改），或本人已发表的实质性检视意见（Review 正文、行内评论或回复、PR 顶层评论），按下节复核。已解决或过时的意见仍算。未发布的草稿、单纯催审、转发和一般讨论不算。
+- **暂无法判定**。未找到本人意见且账号或历史查询不完整时，先重试补查。仍无法确认则说明缺口，按完整初审范围检查，不断言轮次。
+
+按步骤 5 先介绍 PR，再用一句话说明轮次和依据。复审时附本人上次检视记录链接，以本人上轮评审为增量基线。
+
 ## 复核已有 PR
 
-用户要求复核、复审或检查旧意见时，先执行步骤 1，再按以下流程处理。只有需要新增检视意见时才走步骤 2–4。
+仅在判定为复审时执行以下流程。只有需要新增检视意见时才走步骤 2–4。
 
 1. 对照当前 GitHub 账号此前的行内意见、Review 总结、PR 顶层评论和作者回复，逐条检查最新 head 的实际实现。包含 resolved 和 outdated 线程，不能仅凭线程状态或作者回复认定修复。历史不全时分页补查。
 2. 重点看上轮评审提交到当前 head 的增量及其影响。只追踪仍成立的旧问题和本轮引入、经核实的新 bug，跳过风格、措辞、可选重构等建议。避免重复开帖。缺少上轮基线或关键证据时说明核验范围和不确定项。
-3. 先按步骤 5 介绍 PR 概览，再简述旧意见的处理结果和新增回归。旧问题已修复或有充分依据不再成立，且未发现新 bug 时，直接建议 **Approve**。仍有实质问题或关键修复无法核实时，给出证据，暂缓批准。
-4. 通过时按步骤 5 预览 PR、head 和 `APPROVE`（空正文、无行内评论），一并说明是否需要单独发顶层评论 `LGTM @ping1jing2 Take a look?`。用户同意这次复核建议后依次执行批准和必要的提醒，无需二次确认。
-5. 提交前重新查询 PR 状态和 head。若 head 变化，先复核增量并重新确认。对仍开放且当前 head 尚未获本人批准的 PR，按步骤 6 校验并提交 `event: APPROVE`、`commit_id` 为确认过的 head、`body: ""`、`comments: []` 的 Review。核实本人 Review 为 `APPROVED` 且提交匹配后再处理提醒。
-6. 预览时和发提醒前均用 `gh api --paginate repos/<owner>/<repo>/issues/<pr>/comments` 检查全部顶层评论，并分页检查 `pulls/<pr>/reviews` 和 `pulls/<pr>/comments`。任一历史正文去除首尾空白后等于上述原文就跳过。仅在确认未发过且 head 未变时，用 `gh pr comment <pr> --repo <owner>/<repo> --body 'LGTM @ping1jing2 Take a look?'` 发一次。查询失败时不盲发，重试前重新核对已成功的操作。汇报批准链接和评论链接或跳过原因。
+3. 先按步骤 5 介绍 PR 概览，再简述旧意见的处理结果和新增回归。旧问题已修复或有充分依据不再成立，且未发现新问题时，走下方共用批准流程。
+
+## 初审与复审共用批准流程
+
+初审未发现问题或复审通过时，直接建议 **Approve**。仍有实质问题或关键修复无法核实时，说明证据和缺口，暂缓批准。
+
+1. **预览并一次确认**。按步骤 5 展示 PR、head、`APPROVE`（空正文、无行内评论）。按下方去重规则预查历史，一并说明是否需要单独发顶层评论 `LGTM @ping1jing2 Take a look?`。用户确认后依次执行批准和预览中需要的提醒，无需二次确认。
+2. **先批准**。重新查询 PR 状态和 head。若 PR 已关闭则停止，若 head 变化则先检查增量并重新确认。当前 head 尚未获本人批准时，按步骤 6 校验并提交 `event: APPROVE`、`commit_id` 为确认过的 head、`body: ""`、`comments: []` 的 Review，已有有效批准则跳过重复提交。核实本人 Review 为 `APPROVED` 且提交匹配后再处理提醒。
+3. **再查重并提醒**。预览时和批准后发提醒前，均按步骤 1 分页查全该 PR 的顶层评论、Review 正文和行内评论（含回复）。这里检查所有参与者的已发布内容，不按本人过滤。只要有人提及过完整账号 `@ping1jing2`（忽略大小写，措辞不限），就跳过提醒。仅在确认从未提及、PR 仍开放且 head 未变时，用 `gh pr comment <pr> --repo <owner>/<repo> --body 'LGTM @ping1jing2 Take a look?'` 发一次。查询失败时不盲发，重试前重新核对已成功的操作。汇报批准链接和评论链接或跳过原因。
 
 ## 工作流
 
 ### 1. 检查 PR 实时状态与核验
 
 1. 运行 `python3 .agents/skills/pr-review-comment/scripts/pr_context.py <owner>/<repo> <pr>`，一次性落盘实时元数据与 `headRefOid`（`summary.md`）、含 `resolved`/`outdated`/回复链的 GraphQL review threads（`threads.md`）以及带精确右侧行号的 diff（`pr.numbered.diff`）到 `tmp/pr<pr>/`。
-2. 需要查阅 PR 完整源码或跨文件引用时，优先在主 clone 执行只读拉取 `git -C <main-clone> fetch upstream pull/<pr>/head --no-tags`，随后一律按步骤 1 拿到的固定 `<headRefOid>` 检索（`git show <headRefOid>:<path>` / `git grep ... <headRefOid>`），避开共享 `.git/FETCH_HEAD` 在多 worktree 并发 fetch 下的竞态。
-3. 直接读取 `pr.numbered.diff` 中的右侧行号确定 `start_line` / `line`。
-4. **先证伪再起草运行时结论**：凡涉及运行时崩溃、缓存过期或上下文状态（如 `inference_mode` / `no_grad` / graph capture / 默认开关）的问题，先追完真实入口调用链与默认配置/环境变量以区分「默认主路径必现」与「防御性边界」；涉及 Python/PyTorch 语义时，直接用本机 `./.venv/bin/python` 跑最小复现验证失败与修复，并优先对比消费/写入侧能否 1 行原地修复而非重写分配侧。
+2. 用 `gh api user --jq .id` 确认当前账号。对同一仓库和 PR 分别用 `gh api --paginate` 查全 `repos/<owner>/<repo>/pulls/<pr>/reviews`、`repos/<owner>/<repo>/pulls/<pr>/comments` 和 `repos/<owner>/<repo>/issues/<pr>/comments`。按 `user.id` 匹配本人，核对发布状态、完整正文和关联行内意见，按上方规则判定轮次。不能仅凭 `summary.md` 的摘要、有限的线程列表或请求评审名单判断。
+3. 需要查阅 PR 完整源码或跨文件引用时，优先在主 clone 执行只读拉取 `git -C <main-clone> fetch upstream pull/<pr>/head --no-tags`，随后一律按步骤 1 拿到的固定 `<headRefOid>` 检索（`git show <headRefOid>:<path>` / `git grep ... <headRefOid>`），避开共享 `.git/FETCH_HEAD` 在多 worktree 并发 fetch 下的竞态。
+4. 直接读取 `pr.numbered.diff` 中的右侧行号确定 `start_line` / `line`。
+5. **先证伪再起草运行时结论**：凡涉及运行时崩溃、缓存过期或上下文状态（如 `inference_mode` / `no_grad` / graph capture / 默认开关）的问题，先追完真实入口调用链与默认配置/环境变量以区分「默认主路径必现」与「防御性边界」；涉及 Python/PyTorch 语义时，直接用本机 `./.venv/bin/python` 跑最小复现验证失败与修复，并优先对比消费/写入侧能否 1 行原地修复而非重写分配侧。
 
 ### 2. 选择评论形式
 
@@ -87,7 +103,7 @@ description: 以评审者视角初审、复核或复审 GitHub PR，起草、打
 
 若含 Permalink，在 PR 概览之后、首条意见之前统一说明一次实际提交使用独立成行的裸链接，由 GitHub 渲染代码卡片。预览时在英文原稿中用短链接（`[路径#L起-L止](permalink)`），紧接引用块下方按链接顺序展开对应 commit 的带行号源码。≤ 15 行完整展示，超过 15 行保留关键行并用 `... (Lxxx-Lyyy omitted)` 标明省略范围。
 
-**提交确认**。末尾列出 PR 编号与标题、`headRefOid`、event（`COMMENT` / `REQUEST_CHANGES` / `APPROVE`）、行内评论数量和完整总结 `body`（为空时注明），无需再汇总英文评论。复核通过时一并说明是否需要单独发提醒。
+**提交确认**。末尾列出 PR 编号与标题、`headRefOid`、event（`COMMENT` / `REQUEST_CHANGES` / `APPROVE`）、行内评论数量和完整总结 `body`（为空时注明），无需再汇总英文评论。初审或复审建议 Approve 时一并说明是否需要单独发提醒。
 
 ### 6. 校验、单次批量提交并验证
 
