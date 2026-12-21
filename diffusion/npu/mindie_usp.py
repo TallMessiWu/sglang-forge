@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 from statistics import median
 
@@ -258,10 +259,49 @@ def reject_number(value):
     raise ValueError(f"非有限数值 {value}")
 
 
+def probe_plan(args):
+    cards = int(os.environ.get("WORLD_SIZE", "4" if args.dry_run else "1"))
+    if cards not in (2, 4, 8):
+        raise ValueError("请用 torchrun 启动 2、4 或 8 个进程")
+    if args.warmup < 1 or args.repeat < 6 or args.repeat % 6:
+        raise ValueError("至少预热 1 轮，--repeat 应为 6 的正整数倍")
+    case = next(
+        row
+        for row in plan()
+        if (row["task"], row["cards"], row["aligned"]) == (args.task, cards, args.aligned)
+    )
+    if args.mock:
+        case["shape"][1] = 128 if args.aligned else 137
+    # All six permutations balance both order and position within each cycle.
+    orders = ["SBA", "BAS", "ASB", "ABS", "BSA", "SAB"]
+    return dict(
+        case,
+        rotation=args.rotation,
+        warmup=args.warmup,
+        mock=args.mock,
+        orders=orders * (args.repeat // 6),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("plan")
+    probe = commands.add_parser("probe", help="单次启动，在同一个进程组内交错测 S/B/A")
+    probe.add_argument("--task", choices=TASKS, default="t2v")
+    probe.add_argument("--aligned", action="store_true")
+    probe.add_argument("--rotation", choices=("online", "offline", "disabled"), default="online")
+    probe.add_argument("--warmup", type=int, default=3)
+    probe.add_argument("--repeat", type=int, default=12, help="每种实现的计时次数，须为 6 的倍数")
+    probe.add_argument(
+        "--sdk-root",
+        type=Path,
+        default=os.getenv("SD_ROOT"),
+        help="包含 baseline、B 和 A 三份源码的目录，默认读取 SD_ROOT",
+    )
+    probe.add_argument("--root", type=Path, default=Path("outputs_usp_probe"))
+    probe.add_argument("--mock", action="store_true", help="缩小序列，使用 CPU/Gloo 与模拟算子")
+    probe.add_argument("--dry-run", action="store_true", help="仅查看计划，默认按 4 卡展示")
     run = commands.add_parser("run")
     run.add_argument("variant", choices=VARIANTS)
     select = run.add_mutually_exclusive_group()
@@ -275,6 +315,19 @@ def main():
     args = parser.parse_args()
     if args.command == "plan":
         print(json.dumps(list(plan()), indent=2))
+    elif args.command == "probe":
+        try:
+            case = probe_plan(args)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if args.dry_run:
+            print(json.dumps(case, indent=2))
+            return
+        if not args.sdk_root:
+            parser.error("请提供 --sdk-root 或设置 SD_ROOT")
+        from mindie_usp_probe import execute_probe
+
+        execute_probe(args, case)
     elif args.command == "run":
         if args.warmup < 1 or args.repeat < 3:
             parser.error("至少预热 1 轮、计时 3 轮")

@@ -1,5 +1,6 @@
 """Distributed execution for mindie_usp. Keep accelerator imports out of the report reader."""
 
+import importlib
 import importlib.util
 import json
 import os
@@ -97,8 +98,8 @@ def global_reference(qkv, options):
 class Bytes:
     """Stream only one FIA tensor at a time. Never retain live FIA inputs across chunks."""
 
-    def __init__(self, folder, write):
-        self.folder = folder
+    def __init__(self, reference, write):
+        self.reference = reference
         self.write = write
         self.error = None
         self.count = self.checked = 0
@@ -106,7 +107,7 @@ class Bytes:
     def check(self, field, tensor):
         if self.error:
             return
-        name = self.folder / f"{field}.bin"
+        name = self.reference / f"{field}.bin"
         try:
             data = tensor.contiguous().view(torch.uint8).cpu().numpy()
             self.checked += data.size
@@ -148,8 +149,7 @@ class Bytes:
         return patch.object(ops, "npu_fused_infer_attention_score_v2", inspect)
 
 
-def accuracy(call, ops, reference, shape, dtype):
-    check = Bytes(reference, False)
+def accuracy(call, ops, check, shape, dtype):
     exchanges, maxima = [], []
     exchange, reduce = dist.all_to_all_single, dist.all_reduce
 
@@ -223,7 +223,7 @@ class StageTimer:
             if variant == "baseline":
                 self.wrap(stack, sdk, "_ulysses_forward", "packing")
             else:
-                from mindiesd.layers import _usp_mxfp8 as mx
+                mx = importlib.import_module(f"{sdk.__package__}._usp_mxfp8")
 
                 self.wrap(stack, mx, "exchange_mxfp8_qkv", "packing")
                 for fn in (
@@ -327,7 +327,7 @@ def run_case(args, sdk, ops, device, case, versions):
             comm_dtype="none" if args.variant == "baseline" else "mxfp8",
         )
 
-    probe = accuracy(call, ops, ref, shape, qkv[0].dtype)
+    probe = accuracy(call, ops, Bytes(ref, False), shape, qkv[0].dtype)
     records = gather(probe)
     path = (
         args.variant

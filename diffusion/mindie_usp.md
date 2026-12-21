@@ -1,6 +1,23 @@
 # MindIE-SD 完整 USP 多卡对照
 
-[第一层验收 #51](https://github.com/TallMessiWu/sglang-forge/issues/51) 使用公开的 `usp_attention`，独立比较基线、同步 V 块最大值的 B 和原精度边界的 A。**Ascend 950DT 真机结果待人工回传**。本页只测注意力，Wan2.2 端到端选型另见 [#55](https://github.com/TallMessiWu/sglang-forge/issues/55)。
+[第一层验收 #51](https://github.com/TallMessiWu/sglang-forge/issues/51) 使用公开的 `usp_attention`，独立比较基线、同步 V 块最大值的 B 和原精度边界的 A。本页只测注意力，Wan2.2 端到端选型另见 [#55](https://github.com/TallMessiWu/sglang-forge/issues/55)。
+
+## 单次启动探针
+
+只想测一个形状时，从 Forge 的 `diffusion/` 运行 `probe`。一次启动一个进程组，每卡一个进程。无需模型权重、SGLang 服务或视频生成。计划预览无需安装 Torch 或 SDK。
+
+```bash
+python3 ./npu/mindie_usp.py probe --dry-run
+# 激活下表的 B 环境，SD_ROOT 指向三份源码的共同父目录。按实际分配填写卡号。
+ASCEND_RT_VISIBLE_DEVICES=0,1,2,3 python3 -m torch.distributed.run --standalone \
+  --nproc-per-node=4 ./npu/mindie_usp.py probe --sdk-root "$SD_ROOT"
+```
+
+- `SD_ROOT` 下的 `baseline/`、`B/`、`A/` 分别指向下表三个可信源码根目录，每个目录中都有 `mindiesd/layers/usp.py`。可用目录软链接。B 提供共享原生插件、量化与 FIA 算子及 MAX 辅助函数。探针在隔离的 Python 命名空间中加载三个版本的 USP，检查公共 FIA 文件、B 的安装内容和候选标识。启动前自行核对源码提交，报告的 `expected_builds` 是预期值。
+- 默认 T2V 四卡主尺寸为每卡 `[1,18480,40,128]`，BF16 输入、在线旋转、每次 FIA 最多 4 个头。实际卡数由 torchrun 决定，支持 2/4/8 卡。`--task ti2v|t2v|i2v` 只选几何形状，两种 A14B 的形状相同。`--aligned` 选对齐尺寸。`--rotation online|offline|disabled` 控制是否在计时内旋转、预先旋转或跳过旋转。
+- 用同一份分片先对照普通全局序列 `quant_attention`。参考字节仅暂存在主机内存，A14B 主尺寸全机约 1.8 GiB，另留张量和运行时空间。任一卡路径、载荷、有效缩放或输出错误均停止计时。通信或算子异常直接退出。
+- 每组预热 3 次，默认交错计时 12 轮，每轮 S/B/A 各一次，六种排列轮换。`--repeat` 为 6 的正整数倍。单独再跑 6 轮阶段诊断。各轮完整 USP 取最慢卡，配对胜次数 `paired_wins` 和中位节省毫秒 `paired_saved_ms` 按同轮 S 减候选计算。`saved_pct` 比较两者中位数，`gap_ms` 为 S 最小值减候选最大值。正值表示候选更快。
+- 每次在 `outputs_usp_probe/` 下新建目录，`result.json` 保留各卡明细，成功时另写 `summary.md`。可用 `--root` 指定父目录。`--mock` 只测缩小输入的 Gloo 通信及模拟算子，输出显式标为 mock。探针共用同一运行时，只用于定位开销，不能替代下方三套独立构建验收或端到端选型。
 
 ## 输入与构建
 
