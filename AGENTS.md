@@ -20,7 +20,7 @@
 
 - **语言**：主仓（`sglang-forge`）README、提交信息、GitHub Issue 与文档默认中文；`sglang/` 与 `sgl-kernel-npu/` 的提交信息、PR 与 Issue 用英文。
 - **提交与推送**：需服务器拉取的代码/脚本改动完成验证后，默认用 `gitmoji-commit` 提交并普通 push（不等待重复提醒）；文档遵循当次授权；改写已发布历史（`--force` / `--force-with-lease`）须先获明确确认。
-- **上游 PR 与评审**：功能/修复先在当前对话写[开工计划](docs/agents/upstream-conventions.md#开工与送审)，一个 PR 只担一个职责，可分离移植由用户点名后另开 PR；上游 PR 初审、复核（含检查旧意见是否已修复）默认用 `pr-review-comment`，初审未发现问题或复核通过时均建议 Approve，用户确认后先批准，再查重并按需提醒维护者。
+- **上游 PR 与评审**：功能/修复先在当前对话写[开工计划](docs/agents/upstream-conventions.md#开工与送审)，一个 PR 只担一个职责，可分离移植由用户点名后另开 PR；上游 PR 初审、复核（含检查旧意见是否已修复）默认用 `pr-review-comment`，初审未发现问题或复核通过时均建议 Approve，用户确认后先批准，对 `sgl-project/sglang` 按需补触发当前提交的 CI，再查重并按需提醒维护者。
 - **跨仓 Issue 联动**：上游创建 Draft PR、转 Ready、合入/关闭或达成真机里程碑后，立即按[三级同步规则](docs/agents/issue-tracker.md#跨仓-pr--issue-三级同步)同步 `TallMessiWu/sglang-forge` 对应 Issue 与 `#41`，无需等待提醒。
 - **执行偏好**：本仓默认单 agent，除非用户明确要求不创建 agent team 或子 agent；除非用户明确要求，不主动计算 SHA/文件哈希校验值。
 

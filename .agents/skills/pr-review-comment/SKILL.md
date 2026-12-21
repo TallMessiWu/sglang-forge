@@ -29,9 +29,19 @@ description: 以评审者视角初审、复核或复审 GitHub PR，起草、打
 
 初审未发现问题或复审通过时，直接建议 **Approve**。仍有实质问题或关键修复无法核实时，说明证据和缺口，暂缓批准。
 
-1. **预览并一次确认**。按步骤 5 展示 PR、head、`APPROVE`（空正文、无行内评论）。按下方去重规则预查历史，一并说明是否需要单独发顶层评论 `LGTM @ping1jing2 Take a look?`。用户确认后依次执行批准和预览中需要的提醒，无需二次确认。
-2. **先批准**。重新查询 PR 状态和 head。若 PR 已关闭则停止，若 head 变化则先检查增量并重新确认。当前 head 尚未获本人批准时，按步骤 6 校验并提交 `event: APPROVE`、`commit_id` 为确认过的 head、`body: ""`、`comments: []` 的 Review，已有有效批准则跳过重复提交。核实本人 Review 为 `APPROVED` 且提交匹配后再处理提醒。
-3. **再查重并提醒**。预览时和批准后发提醒前，均按步骤 1 分页查全该 PR 的顶层评论、Review 正文和行内评论（含回复）。这里检查所有参与者的已发布内容，不按本人过滤。只要有人提及过完整账号 `@ping1jing2`（忽略大小写，措辞不限），就跳过提醒。仅在确认从未提及、PR 仍开放且 head 未变时，用 `gh pr comment <pr> --repo <owner>/<repo> --body 'LGTM @ping1jing2 Take a look?'` 发一次。查询失败时不盲发，重试前重新核对已成功的操作。汇报批准链接和评论链接或跳过原因。
+1. **预览并一次确认**。按步骤 5 展示 PR、head、`APPROVE`（空正文、无行内评论）。按下方去重规则预查历史，一并说明是否需要单独发顶层评论 `LGTM @ping1jing2 Take a look?`。对于 `sgl-project/sglang`，按下节预查当前 head 的 CI，列出拟发命令及原因或跳过依据。用户一次确认覆盖批准、按需补触发 CI 和维护者提醒。
+2. **先批准**。重新查询 PR 状态和 head。若 PR 已关闭则停止，若 head 变化则先检查增量并重新确认。当前 head 尚未获本人批准时，按步骤 6 校验并提交 `event: APPROVE`、`commit_id` 为确认过的 head、`body: ""`、`comments: []` 的 Review，已有有效批准则跳过重复提交。核实本人 Review 为 `APPROVED` 且提交匹配后，再处理 CI 和提醒。
+3. **按需补触发 CI**。按下节执行。CI 尚未结束不影响后续提醒。任何写入前若 head 变化，停止剩余操作，检查增量并重新确认。
+4. **再查重并提醒**。预览时和批准后发提醒前，均按步骤 1 分页查全该 PR 的顶层评论、Review 正文和行内评论（含回复）。这里检查所有参与者的已发布内容，不按本人过滤。只要有人提及过完整账号 `@ping1jing2`（忽略大小写，措辞不限），就跳过提醒。仅在确认从未提及、PR 仍开放且 head 未变时，用 `gh pr comment <pr> --repo <owner>/<repo> --body 'LGTM @ping1jing2 Take a look?'` 发一次。查询失败时不盲发，重试前重新核对已成功的操作。汇报批准链接和评论链接或跳过原因。
+
+### SGLang 当前提交的 CI 检查
+
+仅适用于 `sgl-project/sglang`，初审和复审相同。GitHub Review 的 Approve 与 CI 执行授权相互独立。以实时 [维护者说明](https://github.com/sgl-project/sglang/blob/main/.github/MAINTAINER.md)、[门禁规则](https://github.com/sgl-project/sglang/blob/main/.github/FOLDER_README.md) 和 [命令处理器](https://github.com/sgl-project/sglang/blob/main/scripts/ci/utils/slash_command_handler.py) 为准。
+
+1. 预览时和批准后都查 PR 状态、head、标签、该 head 的提交状态、适用的 PR 测试 runs 及 jobs。用 `gh api --paginate` 查 `repos/sgl-project/sglang/actions/runs?head_sha=<head>&event=pull_request` 和对应 `actions/runs/<id>/jobs`，核对 PR 归属及最新 attempt。旧提交、Bot 检查、lint 和门禁本身不能证明测试已跑。门禁步骤 `Skip tests` 执行成功表示测试被跳过，即使整个 run 显示成功或失败。
+2. 仅对仍开放、非 Draft、已审查且与确认一致的 head，确认适用的常规测试因门禁未启动时补触发。缺 `run-ci` 标签用 `/tag-and-rerun-ci`。已有标签、工作流要求逐提交批准且当前提交缺少有效的 `ci/run-ci-approved` 时用 `/approve-ci`，注意具备批准权限的作者可豁免。核对当前账号有仓库写权限或 [CI_PERMISSIONS.json](https://github.com/sgl-project/sglang/blob/main/.github/CI_PERMISSIONS.json) 中的 `can_tag_run_ci_label`。
+3. 当前提交的常规测试已排队、运行中或实际运行过（包括失败、取消）就跳过。路径过滤、未选额外硬件、没有可重跑的 run、权限不足或原因不明时说明情况，不猜测触发，不自动重跑失败项。查最新顶层评论及命令反馈，当前 head 已有同等命令处理中时不重复发，旧 head 的命令不阻止本轮。
+4. 仍符合预览条件时，用 `gh pr comment <pr> --repo sgl-project/sglang --body '<命令>'` 单独新发一条顶层评论，不编辑旧评论，不与 LGTM 合并。复查 head、命令反馈、标签、批准状态及 run 的排队或新 attempt，汇报评论和运行链接。只有评论成功而未观察到测试启动时，明确写“命令已发，启动待确认”，不要重复发或宣称已启动。
 
 ## 工作流
 
@@ -103,7 +113,7 @@ description: 以评审者视角初审、复核或复审 GitHub PR，起草、打
 
 若含 Permalink，在 PR 概览之后、首条意见之前统一说明一次实际提交使用独立成行的裸链接，由 GitHub 渲染代码卡片。预览时在英文原稿中用短链接（`[路径#L起-L止](permalink)`），紧接引用块下方按链接顺序展开对应 commit 的带行号源码。≤ 15 行完整展示，超过 15 行保留关键行并用 `... (Lxxx-Lyyy omitted)` 标明省略范围。
 
-**提交确认**。末尾列出 PR 编号与标题、`headRefOid`、event（`COMMENT` / `REQUEST_CHANGES` / `APPROVE`）、行内评论数量和完整总结 `body`（为空时注明），无需再汇总英文评论。初审或复审建议 Approve 时一并说明是否需要单独发提醒。
+**提交确认**。末尾列出 PR 编号与标题、`headRefOid`、event（`COMMENT` / `REQUEST_CHANGES` / `APPROVE`）、行内评论数量和完整总结 `body`（为空时注明），无需再汇总英文评论。初审或复审建议 Approve 时一并说明 CI 处理方案和是否需要单独发提醒。
 
 ### 6. 校验、单次批量提交并验证
 
