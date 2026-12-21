@@ -1,11 +1,22 @@
 ---
 name: pr-review-comment
-description: 以评审者视角起草、打包并提交 GitHub PR 检视评论（精炼直入主题的行内单行/多行评论，或仅用于架构级反馈的顶层评论）。适用于给 GitHub PR（尤其是上游 sgl-project/sglang 或 sgl-project/sgl-kernel-npu）撰写或提交 review comments。不适用于撰写 PR 描述（请用 pr）、本地分支审计（请用 code-review），或作为作者回复自己 PR 上已有的检视意见（请用 pr-review-reply）。
+description: 以评审者视角初审、复核或复审 GitHub PR，起草、打包并提交检视评论或 Approve。用户说“复核这个 PR”“再看一下作者的更新”“之前提的问题改了吗”或要求核验旧 review threads 时，即使未要求写评论也使用本技能。尤其适用于上游 sgl-project/sglang 和 sgl-project/sgl-kernel-npu。不适用于撰写 PR 描述（请用 pr）、本地分支审计（请用 code-review），或作为作者回复自己 PR 上已有的检视意见（请用 pr-review-reply）。
 ---
 
 # PR 检视评论规范
 
 撰写极简、维护者风格的英文 PR review comments（与 `pr-review-reply` 保持同一精炼风格）；将同一轮评审的全部行内评论打包成一次 GitHub PR Review 提交，并在发送前核对实时 diff。
+
+## 复核已有 PR
+
+用户要求复核、复审或检查旧意见时，先执行步骤 1，再按以下流程处理。只有需要新增检视意见时才走步骤 2–4。
+
+1. 对照当前 GitHub 账号此前的行内意见、Review 总结、PR 顶层评论和作者回复，逐条检查最新 head 的实际实现。包含 resolved 和 outdated 线程，不能仅凭线程状态或作者回复认定修复。历史不全时分页补查。
+2. 重点看上轮评审提交到当前 head 的增量及其影响。只追踪仍成立的旧问题和本轮引入、经核实的新 bug，跳过风格、措辞、可选重构等建议。避免重复开帖。缺少上轮基线或关键证据时说明核验范围和不确定项。
+3. 简述旧意见的处理结果和新增回归。旧问题已修复或有充分依据不再成立，且未发现新 bug 时，直接建议 **Approve**。仍有实质问题或关键修复无法核实时，给出证据，暂缓批准。
+4. 通过时按步骤 5 预览 PR、head 和 `APPROVE`（空正文、无行内评论），一并说明是否需要单独发顶层评论 `LGTM @ping1jing2 Take a look?`。用户同意这次复核建议后依次执行批准和必要的提醒，无需二次确认。
+5. 提交前重新查询 PR 状态和 head。若 head 变化，先复核增量并重新确认。对仍开放且当前 head 尚未获本人批准的 PR，按步骤 6 校验并提交 `event: APPROVE`、`commit_id` 为确认过的 head、`body: ""`、`comments: []` 的 Review。核实本人 Review 为 `APPROVED` 且提交匹配后再处理提醒。
+6. 预览时和发提醒前均用 `gh api --paginate repos/<owner>/<repo>/issues/<pr>/comments` 检查全部顶层评论，并分页检查 `pulls/<pr>/reviews` 和 `pulls/<pr>/comments`。任一历史正文去除首尾空白后等于上述原文就跳过。仅在确认未发过且 head 未变时，用 `gh pr comment <pr> --repo <owner>/<repo> --body 'LGTM @ping1jing2 Take a look?'` 发一次。查询失败时不盲发，重试前重新核对已成功的操作。汇报批准链接和评论链接或跳过原因。
 
 ## 工作流
 
@@ -57,7 +68,7 @@ description: 以评审者视角起草、打包并提交 GitHub PR 检视评论�
 
 在调用任何 GitHub 写入 API 之前，先向用户交代 PR 背景，再展示可直接在终端核对的完整预览（仅在用户明确确认后发送）：
 - **PR 概览与跨文件佐证（仅本地面向用户，不写入 GitHub）**：先用简明中文介绍 PR 目标、核心改动与本次发现的问题主线；若某条意见依赖跨文件对照、hunk 外关联方法或非显而易见的安全性前提，附精简关键源码；涉及多层继承或双层对象时用紧凑 ASCII 树标清 `[原有]`/`[本PR]`/`[继承]` 与调用链；同一对话 `headRefOid` 未变时微调草稿跳过重复介绍。
-- **Review 元信息**：目标 PR（编号与标题）、`headRefOid`、review event（`COMMENT` / `REQUEST_CHANGES`）与总结 `body`（为空时标明为空）；
+- **Review 元信息**：目标 PR（编号与标题）、`headRefOid`、review event（`COMMENT` / `REQUEST_CHANGES` / `APPROVE`）与总结 `body`（为空时标明为空）；
 - **每条行内评论**：文件路径、行号范围与**锚定 diff 片段**（`start_line`–`line` 对应的带行号 diff 行）；
 - **每条评论正文**：完整英文正文；若正文包含独立成行的 GitHub Permalink（`.../blob/<sha>/<path>#L<start>-L<end>`），在整份预览顶部统一加一句说明（实际提交仍发送独立裸 Permalink 由 GitHub 自动渲染卡片），正文内将该 Permalink 渲染为短文本 Markdown 链接（`` [`<path>#L<start>-L<end>`](<permalink>) ``，避免终端折行截断链接），并紧跟下方就地展开对应 commit 下的带行号源码（≤ 15 行完整展示；超过 15 行保留关键行并以 `... (Lxxx-Lyyy omitted)` 省略无关行），不在每条链接下重复提示语。
 
