@@ -7,6 +7,7 @@ import tempfile
 import time
 from functools import partial
 from importlib import import_module, metadata
+from inspect import signature
 from pathlib import Path
 from statistics import median
 from types import ModuleType
@@ -25,9 +26,21 @@ from mindie_usp_run import (
 )
 
 VARIANTS = {"S": "baseline", "B": "B", "A": "A"}
+B_STEPS = {"S": "baseline", "B0": "B", "B1": "B1", "B2": "B2"}
+B_BUILDS = {
+    "S": BUILDS["baseline"],
+    "B0": BUILDS["B"],
+    "B1": "bef33d0d3e5a4c7ab16a063cf9b83804e1b07bab",
+    "B2": "5faa90e71aa277acebff0191849942fd820f0d0c",
+}
+STAGE_REPEAT = 6
 
 
-def load_sdks(root):
+def algorithm(tag):
+    return "B" if tag in ("B0", "B1", "B2") else VARIANTS[tag]
+
+
+def load_sdks(root, b_steps=False):
     """Share B's native bindings and common FIA code, never reload the SDK."""
     import mindiesd
     from mindiesd.layers import usp
@@ -44,9 +57,15 @@ def load_sdks(root):
             raise ValueError(f"已安装的 B 与源码不符：{file}")
 
     sdks = {}
-    for tag, variant in VARIANTS.items():
-        layers = root / variant / "mindiesd/layers"
-        # All three pinned versions share these exact modules. Re-executing their
+    sources = B_STEPS if b_steps else VARIANTS
+    for tag, source in sources.items():
+        variant = algorithm(tag)
+        layers = root / source / "mindiesd/layers"
+        if tag in ("B1", "B2"):
+            for file in ("layers/usp.py", "parallel/quantized_attention_wire.py"):
+                if (installed / file).read_bytes() != (layers.parent / file).read_bytes():
+                    raise ValueError(f"{tag} 与原版 B 的公共实现不符：{file}")
+        # All pinned versions share these exact modules. Re-executing their
         # package initializers could register the same native operators twice.
         name = f"_forge_usp_{tag}"
         package = ModuleType(name)
@@ -63,17 +82,23 @@ def load_sdks(root):
                 or (layers / f"flash_attn/{module}.py").read_bytes()
                 != Path(shared.__file__).read_bytes()
             ):
-                raise ValueError(f"{variant} 与已安装 SDK 的 FIA 代码不一致：{module}")
+                raise ValueError(f"{tag} 与已安装 SDK 的 FIA 代码不一致：{module}")
             sys.modules[f"{name}.flash_attn.{module}"] = shared
         sys.modules[f"{name}.flash_attn"] = import_module("mindiesd.layers.flash_attn")
         sdk = import_module(f"{name}.usp")
         if getattr(sdk, "MXFP8_USP_REUSE_ALGORITHM", "baseline") != variant:
-            raise ValueError(f"{variant} 的算法标识不符")
+            raise ValueError(f"{tag} 的算法标识不符")
         if tag != "S":
             exchange = import_module(f"{name}._usp_mxfp8")
-            marker = "_align_v" if tag == "B" else "_restore_v"
+            marker = "_align_v" if variant == "B" else "_restore_v"
             if not hasattr(exchange, marker):
-                raise ValueError(f"{variant} 的交换实现与指定版本不符")
+                raise ValueError(f"{tag} 的交换实现与指定版本不符")
+            if b_steps:
+                # The three revisions share algorithm B, but must not alias one another.
+                packed = hasattr(exchange, "_pack_mxfp8_qkv")
+                chunked = "head_chunk_size" in signature(exchange.exchange_mxfp8_qkv).parameters
+                if packed != (tag != "B0") or chunked != (tag == "B2"):
+                    raise ValueError(f"{tag} 的生命周期或分块恢复实现与指定版本不符")
         sdks[tag] = sdk
     return sdks
 
@@ -109,77 +134,103 @@ def check_calls(calls, ops, qkv, options):
         writer.check("output", global_reference(qkv, options))
     shape = list(qkv[0].shape)
     cards = dist.get_world_size()
-    checks = {}
+    checks: dict[str, dict] = {}
     for tag, call in calls.items():
         row = accuracy(call, ops, MemoryCheck(reference, False), shape, qkv[0].dtype)
-        row["path"] = observed(row, shape, cards, VARIANTS[tag])
+        variant = algorithm(tag)
+        row["path"] = observed(row, shape, cards, variant)
         row["reference_error"] = writer.error
-        row["passed"] = (
-            not writer.error and row["path"] == VARIANTS[tag] and exact(row, shape, cards)
-        )
+        row["passed"] = not writer.error and row["path"] == variant and exact(row, shape, cards)
+        if tag in ("B1", "B2") and row["exchanges"] != checks["B0"]["exchanges"]:
+            row.update(passed=False, protocol_error="All-to-All 与 B0 不符")
         checks[tag] = row
     return checks
 
 
 def measure(case, calls, ops, sdks, rows):
     sync = (lambda: None) if case["mock"] else torch.npu.synchronize
+    track_memory = "B0" in rows and not case["mock"]
     for row in rows.values():
-        row.update(samples_ms={name: [] for name in ("usp", *STAGES)}, peak_bytes=None)
+        row.update(
+            samples_ms={name: [] for name in ("usp", *STAGES)}, peak_bytes=None, memory_bytes=[]
+        )
 
+    orders = case["orders"]
     for i in range(case["warmup"]):
-        for tag in case["orders"][i % 6]:
+        for tag in orders[i % len(orders)]:
             calls[tag]()
     sync()
 
     # Time the unmodified public calls. Keep all host-side collection and stage
     # instrumentation out of these samples, including the cross-rank barriers.
-    for order in case["orders"]:
+    for order in orders:
         for tag in order:
             row = rows[tag]
             dist.barrier()
             sync()
             if not case["mock"]:
                 torch.npu.reset_peak_memory_stats()
+            if track_memory:
+                allocated = torch.npu.memory_allocated()
             start = time.perf_counter()
             calls[tag]()
             sync()
             row["samples_ms"]["usp"].append((time.perf_counter() - start) * 1000)
             if not case["mock"]:
-                row["peak_bytes"] = max(row["peak_bytes"] or 0, torch.npu.max_memory_allocated())
+                peak = torch.npu.max_memory_allocated()
+                row["peak_bytes"] = max(row["peak_bytes"] or 0, peak)
+                if track_memory:
+                    reserved = getattr(torch.npu, "max_memory_reserved", None)
+                    row["memory_bytes"].append(
+                        {
+                            "allocated": allocated,
+                            "peak": peak,
+                            "delta": peak - allocated,
+                            "reserved_peak": reserved() if reserved else None,
+                        }
+                    )
 
-    for order in case["orders"][:6]:
-        for tag in order:
-            stages = StageTimer(case["mock"]).measure(calls[tag], ops, sdks[tag], VARIANTS[tag])
+    for i in range(STAGE_REPEAT):
+        for tag in orders[i % len(orders)]:
+            stages = StageTimer(case["mock"]).measure(calls[tag], ops, sdks[tag], algorithm(tag))
             for name, duration in stages.items():
                 rows[tag]["samples_ms"][name].append(duration)
 
 
+def paired_stats(base, candidate):
+    saved = [a - b for a, b in zip(base, candidate, strict=True)]
+    half = len(saved) // 2
+    return {
+        "saved_pct": 100 * (1 - median(candidate) / median(base)),
+        "paired_wins": sum(x > 0 for x in saved),
+        "paired_saved_ms": median(saved),
+        "first_half_paired_saved_ms": median(saved[:half]),
+        "second_half_paired_saved_ms": median(saved[half:]),
+        "gap_ms": min(base) - max(candidate),
+    }
+
+
 def results(ranks):
-    report = {}
-    slowest = {}
-    for tag in VARIANTS:
+    report: dict[str, dict] = {}
+    for tag in ranks[0]:
         samples = [rank[tag] for rank in ranks]
-        slowest[tag] = [
-            max(values) for values in zip(*(r["samples_ms"]["usp"] for r in samples), strict=True)
-        ]
+        rounds = list(zip(*(r["samples_ms"]["usp"] for r in samples), strict=True))
+        slowest = [max(values) for values in rounds]
+        vs = {base: paired_stats(row["slowest_ms"], slowest) for base, row in report.items()}
         report[tag] = {
             "timing_ms": summarize(samples),
-            "slowest_ms": slowest[tag],
+            "slowest_ms": slowest,
+            "slowest_rank": [values.index(max(values)) for values in rounds],
             "peak_bytes": max(
                 (r["peak_bytes"] for r in samples if r["peak_bytes"] is not None),
                 default=None,
             ),
+            "max_delta_bytes": max(
+                (m["delta"] for r in samples for m in r["memory_bytes"]), default=None
+            ),
+            "vs": vs,
+            **vs.get("S", {}),
         }
-    for tag in ("B", "A"):
-        saved = [
-            base - candidate for base, candidate in zip(slowest["S"], slowest[tag], strict=True)
-        ]
-        report[tag].update(
-            saved_pct=100 * (1 - median(slowest[tag]) / median(slowest["S"])),
-            paired_wins=sum(x > 0 for x in saved),
-            paired_saved_ms=median(saved),
-            gap_ms=min(slowest["S"]) - max(slowest[tag]),
-        )
     return report
 
 
@@ -198,14 +249,37 @@ def summary_text(report):
         values.extend(row.get(k) for k in ("saved_pct", "paired_wins", "paired_saved_ms", "gap_ms"))
         values.append(row["peak_bytes"] / (1 << 20) if row["peak_bytes"] else None)
         lines.append(tag + "," + ",".join("NA" if x is None else str(round(x, 4)) for x in values))
+    groups = report["results"]
+    if "B0" in groups:
+        lines.append("variant,max_delta_MiB")
+        for tag, row in groups.items():
+            delta = row["max_delta_bytes"]
+            lines.append(f"{tag}," + ("NA" if delta is None else f"{delta / (1 << 20):.4f}"))
+        metrics = (
+            "saved_pct",
+            "paired_wins",
+            "paired_saved_ms",
+            "first_half_paired_saved_ms",
+            "second_half_paired_saved_ms",
+            "gap_ms",
+        )
+        lines.append("base,candidate," + ",".join(metrics))
+        for tag, row in groups.items():
+            for base, stats in row["vs"].items():
+                lines.append(f"{base},{tag}," + ",".join(str(round(stats[k], 4)) for k in metrics))
     lines.append("stage_medians_ms," + ",".join(STAGES))
     for tag, row in report["results"].items():
         values = [row["timing_ms"][stage]["median"] for stage in STAGES]
         lines.append(tag + "," + ",".join(f"{x:.4f}" for x in values))
-    lines.append("round,order,S_ms,B_ms,A_ms")
+    lines.append("round,order," + ",".join(f"{tag}_ms" for tag in groups))
     for i, order in enumerate(report["orders"]):
-        values = [report["results"][tag]["slowest_ms"][i] for tag in VARIANTS]
-        lines.append(f"{i + 1},{order}," + ",".join(f"{x:.4f}" for x in values))
+        values = [row["slowest_ms"][i] for row in groups.values()]
+        label = "/".join(order) if "B0" in groups else order
+        lines.append(f"{i + 1},{label}," + ",".join(f"{x:.4f}" for x in values))
+    if "B0" in groups:
+        lines.append("slowest_rank," + ",".join(groups))
+        for i in range(len(report["orders"])):
+            lines.append(f"{i + 1}," + ",".join(str(r["slowest_rank"][i]) for r in groups.values()))
     for tag, check in report["ranks"][0].items():
         sizes = [n for _, n in check["exchanges"]]
         maxima = [n for _, n in check["maxima"]]
@@ -227,7 +301,7 @@ def execute_probe(args, case):
         torch.npu.set_device(local)
     dist.init_process_group("gloo" if args.mock else "hccl")
     try:
-        sdks = load_sdks(args.sdk_root.resolve())
+        sdks = load_sdks(args.sdk_root.resolve(), args.b_steps)
         versions = {
             "torch": str(torch.__version__),
             "torch_npu": "mock" if args.mock else str(torch_npu.__version__),
@@ -273,12 +347,12 @@ def execute_probe(args, case):
                 evidence="mock" if args.mock else "npu",
                 passed=passed,
                 versions=versions,
-                expected_builds=BUILDS,
+                expected_builds=B_BUILDS if args.b_steps else BUILDS,
                 ranks=ranks,
                 seed=42,
                 dtype="bfloat16",
                 head_chunk=4,
-                stage_repeat=6,
+                stage_repeat=STAGE_REPEAT,
                 results=results(ranks) if passed else {},
             )
             path.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))

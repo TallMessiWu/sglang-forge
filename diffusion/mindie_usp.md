@@ -19,6 +19,30 @@ ASCEND_RT_VISIBLE_DEVICES=0,1,2,3 python3 -m torch.distributed.run --standalone 
 - 每组预热 3 次，默认交错计时 12 轮，每轮 S/B/A 各一次，六种排列轮换。`--repeat` 为 6 的正整数倍。单独再跑 6 轮阶段诊断。各轮完整 USP 取最慢卡，配对胜次数 `paired_wins` 和中位节省毫秒 `paired_saved_ms` 按同轮 S 减候选计算。`saved_pct` 比较两者中位数，`gap_ms` 为 S 最小值减候选最大值。正值表示候选更快。
 - 每次在 `outputs_usp_probe/` 下新建目录，`result.json` 保留各卡明细，成功时另写 `summary.md`。可用 `--root` 指定父目录。`--mock` 只测缩小输入的 Gloo 通信及模拟算子，输出显式标为 mock。探针共用同一运行时，只用于定位开销，不能替代下方三套独立构建验收或端到端选型。
 
+### 分开测量 B 的两步优化
+
+用 `probe --b-steps` 在同一进程组内交错比较四个版本。仍激活原始 B 的安装环境，共用它的原生插件。无需重装 SDK 或加载模型。按提交导出以下源码到新的 `SD_ROOT`，每个子目录直接包含 `mindiesd/`。
+
+| 标签 | 子目录 | MindIE-SD 提交 | 用途 |
+| --- | --- | --- | --- |
+| S | `baseline` | `161f821` | 原精度交换基线 |
+| B0 | `B` | `44aaa89` | 原始 B，同步跨卡 V 最大值 |
+| B1 | `B1` | `bef33d0` | 在 B0 上缩短临时张量生命周期，跳过零长度的 V 缩放补齐 |
+| B2 | `B2` | `5faa90e` | 在 B1 上按 FIA 头分块直接恢复 Q/K 载荷及缩放 |
+
+从 `diffusion/` 执行，示例使用八卡 T2V 主尺寸。启动前核实四份源码的提交、已安装的 B0 和卡序。`expected_builds` 记录预期提交，脚本还会检查共享文件和各版本实现特征。
+
+```bash
+WORLD_SIZE=8 python3 ./npu/mindie_usp.py probe --b-steps --dry-run
+ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 python3 -m torch.distributed.run --standalone \
+  --nproc-per-node=8 ./npu/mindie_usp.py probe --b-steps --sdk-root "$SD_ROOT"
+```
+
+- 每组默认预热 3 次、正式计时 12 轮，另做 6 轮阶段诊断。`--repeat` 为 4 的正整数倍。每 4 轮中各版本在每个位置各出现一次，轮内每对相邻版本的先后顺序均衡。默认前后各 6 轮各自不完全平衡，分段配对结果只用于观察波动。
+- 八卡每组每卡核对 240979200 字节，按 4+1 个头调用两次 FIA。S 执行 4 次 All-to-All。三个 B 版本的两次 All-to-All 输入依次为 146362880 和 94617600 字节，另有一次 122880 字节的 MAX。任一版本未通过逐位与路径检查时，所有版本一起跳过计时。
+- 比较 B1 对 B0 可观察第一步的影响，B2 对 B1 衡量直接分块恢复的影响，B2 对 B0 衡量两步总效果。对 S 的比较反映相对原精度通信的收益。配对节省为同轮对照耗时减候选耗时，正数表示候选更快。报告保留每轮最慢 rank，显存增量按同一卡同一次调用的分配峰值减调用前分配量计算。
+- 此对照仅用于定位开销。保留原 `probe`、`run`、`compare` 的三组构建，不能用 B1 或 B2 替换原验收记录。
+
 ## 输入与构建
 
 以下命令从 Forge 的 `diffusion/` 执行。`python3 ./npu/mindie_usp.py plan` 可直接查看全部 18 组 BSND 形状，无需安装加速库。
