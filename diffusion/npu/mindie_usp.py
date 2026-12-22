@@ -259,22 +259,25 @@ def reject_number(value):
     raise ValueError(f"非有限数值 {value}")
 
 
+def probe_orders(args):
+    if not (args.b_steps or args.b_factorial):
+        return ["SBA", "BAS", "ASB", "ABS", "BSA", "SAB"]
+    # Williams design: cycle labels over alternating left/right advances.
+    # For odd group counts, reversed orders balance the directed adjacent pairs.
+    tags = ["S", "B0", "B1", "B2", "B3"] if args.b_factorial else ["S", "B0", "B1", "B2"]
+    n = len(tags)
+    offsets = (0, 1, -1, 2, -2)[:n]
+    cycle = [[tags[(i + j) % n] for j in offsets] for i in range(n)]
+    return cycle + [row[::-1] for row in cycle] if n % 2 else cycle
+
+
 def probe_plan(args):
     cards = int(os.environ.get("WORLD_SIZE", "4" if args.dry_run else "1"))
     if cards not in (2, 4, 8):
         raise ValueError("请用 torchrun 启动 2、4 或 8 个进程")
-    # A Williams cycle balances positions and every ordered adjacent pair.
-    orders = (
-        [
-            ["S", "B0", "B2", "B1"],
-            ["B0", "B1", "S", "B2"],
-            ["B1", "B2", "B0", "S"],
-            ["B2", "S", "B1", "B0"],
-        ]
-        if args.b_steps
-        else ["SBA", "BAS", "ASB", "ABS", "BSA", "SAB"]
-    )
-    if args.warmup < 1 or args.repeat < 1 or args.repeat % len(orders):
+    orders = probe_orders(args)
+    repeat = args.repeat if args.repeat is not None else (20 if args.b_factorial else 12)
+    if args.warmup < 1 or repeat < 1 or repeat % len(orders):
         raise ValueError(f"至少预热 1 轮，--repeat 应为 {len(orders)} 的正整数倍")
     case = next(
         row
@@ -288,7 +291,8 @@ def probe_plan(args):
         rotation=args.rotation,
         warmup=args.warmup,
         mock=args.mock,
-        orders=orders * (args.repeat // len(orders)),
+        orders=orders * (repeat // len(orders)),
+        stage_repeat=10 if args.b_factorial else 6,
     )
 
 
@@ -296,22 +300,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("plan")
-    probe = commands.add_parser("probe", help="单次启动，交错测 S/B/A 或 S/B0/B1/B2")
-    probe.add_argument(
+    probe = commands.add_parser("probe", help="单次启动，交错测 S/B/A 或对照 B 的各版本")
+    mode = probe.add_mutually_exclusive_group()
+    mode.add_argument(
         "--b-steps", action="store_true", help="对照 B 原版、生命周期优化和 Q/K 分块恢复"
+    )
+    mode.add_argument(
+        "--b-factorial", action="store_true", help="增加仅做 Q/K 分块恢复的 B3，五组交错对照"
     )
     probe.add_argument("--task", choices=TASKS, default="t2v")
     probe.add_argument("--aligned", action="store_true")
     probe.add_argument("--rotation", choices=("online", "offline", "disabled"), default="online")
     probe.add_argument("--warmup", type=int, default=3)
     probe.add_argument(
-        "--repeat", type=int, default=12, help="计时轮数须为 6 的倍数，--b-steps 时为 4 的倍数"
+        "--repeat", type=int, help="三组、四组、五组分别为 6、4、10 的正整数倍，默认 12、12、20"
     )
     probe.add_argument(
         "--sdk-root",
         type=Path,
         default=os.getenv("SD_ROOT"),
-        help="含 baseline、B、A（--b-steps 时为 baseline、B、B1、B2）的目录，默认读取 SD_ROOT",
+        help="含 baseline、B 以及 A（三组）、B1/B2（四组）或 B1/B2/B3（五组），默认读取 SD_ROOT",
     )
     probe.add_argument("--root", type=Path, default=Path("outputs_usp_probe"))
     probe.add_argument("--mock", action="store_true", help="缩小序列，使用 CPU/Gloo 与模拟算子")

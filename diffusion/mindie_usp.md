@@ -43,6 +43,27 @@ ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 python3 -m torch.distributed.run --sta
 - 比较 B1 对 B0 可观察第一步的影响，B2 对 B1 衡量直接分块恢复的影响，B2 对 B0 衡量两步总效果。对 S 的比较反映相对原精度通信的收益。配对节省为同轮对照耗时减候选耗时，正数表示候选更快。报告保留每轮最慢 rank，显存增量按同一卡同一次调用的分配峰值减调用前分配量计算。
 - 此对照仅用于定位开销。保留原 `probe`、`run`、`compare` 的三组构建，不能用 B1 或 B2 替换原验收记录。
 
+### 五组对照，单独测量 Q/K 分块恢复
+
+用 `probe --b-factorial` 检查两个改动分别带来的收益。复用上节的四份源码和原始 B0 安装环境，增加 `$SD_ROOT/B3/mindiesd/`。B3 来自个人 GitCode fork 的 `junlin/mindie-mxfp8-usp-b3`，父提交必须是 B0。五组模式与 `--b-steps` 互斥。S 仍为原精度通信基线。
+
+| 临时张量生命周期 | 先恢复完整 Q/K | 直接按 FIA 头分块恢复 Q/K（M2） |
+| --- | --- | --- |
+| 原始 | B0 · `44aaa89` | B3 · `9d8b269` |
+| 缩短生命周期并跳过零长度缩放补齐（M1） | B1 · `bef33d0` | B2 · `5faa90e` |
+
+从 `diffusion/` 运行。示例只启动一次八卡 T2V 主尺寸探针。
+
+```bash
+WORLD_SIZE=8 python3 ./npu/mindie_usp.py probe --b-factorial --dry-run
+ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 python3 -m torch.distributed.run --standalone \
+  --nproc-per-node=8 ./npu/mindie_usp.py probe --b-factorial --sdk-root "$SD_ROOT"
+```
+
+- 默认每组预热 3 次、正式交错 20 轮、独立阶段诊断 10 轮。`--repeat` 须为 10 的正整数倍。每 10 轮中五个版本在每个位置各出现两次，轮内每种有方向的相邻组合也各出现两次。默认前后半段各有一个完整周期。
+- 八卡共 40 份逐位与路径检查。四个 B 版本必须与 B0 的通信记录一致。准确性、通信字节、分头及显存统计口径同上节。用同轮最慢卡耗时计算差值，正值表示节省。B3 对 S 看实际净收益，B3 对 B0 看单独应用 M2 的效果，B2 对 B1 看已有 M1 时 M2 的效果，B2 对 B3 看已有 M2 时 M1 的效果。
+- 交互项 `interaction_ms` 先逐轮计算 `(B1 − B2) − (B0 − B3)`，再取中位数。正值表示开启 M1 后 M2 节省的时间更多。该数值只描述本批次的差异，不能单独证明原因或端到端收益。
+
 ## 输入与构建
 
 以下命令从 Forge 的 `diffusion/` 执行。`python3 ./npu/mindie_usp.py plan` 可直接查看全部 18 组 BSND 形状，无需安装加速库。

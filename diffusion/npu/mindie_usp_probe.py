@@ -32,15 +32,15 @@ B_BUILDS = {
     "B0": BUILDS["B"],
     "B1": "bef33d0d3e5a4c7ab16a063cf9b83804e1b07bab",
     "B2": "5faa90e71aa277acebff0191849942fd820f0d0c",
+    "B3": "9d8b2698d719e2f90d57a813df50e052f0a167d1",
 }
-STAGE_REPEAT = 6
 
 
 def algorithm(tag):
-    return "B" if tag in ("B0", "B1", "B2") else VARIANTS[tag]
+    return "B" if tag.startswith("B") else VARIANTS[tag]
 
 
-def load_sdks(root, b_steps=False):
+def load_sdks(root, b_steps=False, b_factorial=False):
     """Share B's native bindings and common FIA code, never reload the SDK."""
     import mindiesd
     from mindiesd.layers import usp
@@ -58,10 +58,12 @@ def load_sdks(root, b_steps=False):
 
     sdks = {}
     sources = B_STEPS if b_steps else VARIANTS
+    if b_factorial:
+        sources = B_STEPS | {"B3": "B3"}
     for tag, source in sources.items():
         variant = algorithm(tag)
         layers = root / source / "mindiesd/layers"
-        if tag in ("B1", "B2"):
+        if tag in ("B1", "B2", "B3"):
             for file in ("layers/usp.py", "parallel/quantized_attention_wire.py"):
                 if (installed / file).read_bytes() != (layers.parent / file).read_bytes():
                     raise ValueError(f"{tag} 与原版 B 的公共实现不符：{file}")
@@ -93,11 +95,11 @@ def load_sdks(root, b_steps=False):
             marker = "_align_v" if variant == "B" else "_restore_v"
             if not hasattr(exchange, marker):
                 raise ValueError(f"{tag} 的交换实现与指定版本不符")
-            if b_steps:
-                # The three revisions share algorithm B, but must not alias one another.
+            if b_steps or b_factorial:
+                # Check both factors independently. B3 has M2 only.
                 packed = hasattr(exchange, "_pack_mxfp8_qkv")
                 chunked = "head_chunk_size" in signature(exchange.exchange_mxfp8_qkv).parameters
-                if packed != (tag != "B0") or chunked != (tag == "B2"):
+                if packed != (tag in ("B1", "B2")) or chunked != (tag in ("B2", "B3")):
                     raise ValueError(f"{tag} 的生命周期或分块恢复实现与指定版本不符")
         sdks[tag] = sdk
     return sdks
@@ -141,7 +143,7 @@ def check_calls(calls, ops, qkv, options):
         row["path"] = observed(row, shape, cards, variant)
         row["reference_error"] = writer.error
         row["passed"] = not writer.error and row["path"] == variant and exact(row, shape, cards)
-        if tag in ("B1", "B2") and row["exchanges"] != checks["B0"]["exchanges"]:
+        if tag in ("B1", "B2", "B3") and row["exchanges"] != checks["B0"]["exchanges"]:
             row.update(passed=False, protocol_error="All-to-All 与 B0 不符")
         checks[tag] = row
     return checks
@@ -190,7 +192,7 @@ def measure(case, calls, ops, sdks, rows):
                         }
                     )
 
-    for i in range(STAGE_REPEAT):
+    for i in range(case["stage_repeat"]):
         for tag in orders[i % len(orders)]:
             stages = StageTimer(case["mock"]).measure(calls[tag], ops, sdks[tag], algorithm(tag))
             for name, duration in stages.items():
@@ -216,7 +218,6 @@ def results(ranks):
         samples = [rank[tag] for rank in ranks]
         rounds = list(zip(*(r["samples_ms"]["usp"] for r in samples), strict=True))
         slowest = [max(values) for values in rounds]
-        vs = {base: paired_stats(row["slowest_ms"], slowest) for base, row in report.items()}
         report[tag] = {
             "timing_ms": summarize(samples),
             "slowest_ms": slowest,
@@ -228,10 +229,31 @@ def results(ranks):
             "max_delta_bytes": max(
                 (m["delta"] for r in samples for m in r["memory_bytes"]), default=None
             ),
-            "vs": vs,
-            **vs.get("S", {}),
         }
+    # Compare each pair once, using the single-factor variants as bases for B2.
+    order = ["S", "B0", "B1", "B3", "B2"] if "B3" in report else list(report)
+    for i, tag in enumerate(order):
+        row = report[tag]
+        vs = {
+            base: paired_stats(report[base]["slowest_ms"], row["slowest_ms"]) for base in order[:i]
+        }
+        row.update(vs=vs, **vs.get("S", {}))
     return report
+
+
+def factorial_stats(groups):
+    """Positive interaction means M2 saved more time with M1 than without it."""
+    no_m1, with_m1 = [], []
+    timings = (groups[tag]["slowest_ms"] for tag in ("B0", "B1", "B2", "B3"))
+    for b0, b1, b2, b3 in zip(*timings, strict=True):
+        no_m1.append(b0 - b3)
+        with_m1.append(b1 - b2)
+    # Take paired differences before the median to keep each round intact.
+    return {
+        "m2_without_m1_ms": median(no_m1),
+        "m2_with_m1_ms": median(with_m1),
+        "interaction_ms": median(a - b for a, b in zip(with_m1, no_m1, strict=True)),
+    }
 
 
 def summary_text(report):
@@ -267,6 +289,9 @@ def summary_text(report):
         for tag, row in groups.items():
             for base, stats in row["vs"].items():
                 lines.append(f"{base},{tag}," + ",".join(str(round(stats[k], 4)) for k in metrics))
+    if "factorial" in report:
+        lines.append(",".join(report["factorial"]))
+        lines.append(",".join(f"{v:.4f}" for v in report["factorial"].values()))
     lines.append("stage_medians_ms," + ",".join(STAGES))
     for tag, row in report["results"].items():
         values = [row["timing_ms"][stage]["median"] for stage in STAGES]
@@ -301,7 +326,7 @@ def execute_probe(args, case):
         torch.npu.set_device(local)
     dist.init_process_group("gloo" if args.mock else "hccl")
     try:
-        sdks = load_sdks(args.sdk_root.resolve(), args.b_steps)
+        sdks = load_sdks(args.sdk_root.resolve(), args.b_steps, args.b_factorial)
         versions = {
             "torch": str(torch.__version__),
             "torch_npu": "mock" if args.mock else str(torch_npu.__version__),
@@ -347,14 +372,15 @@ def execute_probe(args, case):
                 evidence="mock" if args.mock else "npu",
                 passed=passed,
                 versions=versions,
-                expected_builds=B_BUILDS if args.b_steps else BUILDS,
+                expected_builds={tag: B_BUILDS[tag] for tag in sdks} if "B0" in sdks else BUILDS,
                 ranks=ranks,
                 seed=42,
                 dtype="bfloat16",
                 head_chunk=4,
-                stage_repeat=STAGE_REPEAT,
                 results=results(ranks) if passed else {},
             )
+            if passed and args.b_factorial:
+                report["factorial"] = factorial_stats(report["results"])
             path.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
             print(
                 path,
