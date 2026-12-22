@@ -42,6 +42,10 @@ python3 ./npu/wan22_usp_accept.py run B --devices 0 1 2 3 4 5 6 7 --dry-run
 
 第一层基线字节约占 18.3 GiB。第二层每组默认重复 3 次，四组共 168 次生成，编码前 RGB 约占 27.1 GiB。增加两个 A14B 的 2 卡对照后为 216 次，RGB 约占 34.8 GiB。按两层合计预留空间，另计模型、缓存、日志和重跑目录。真机结论以完整的两层证据为准。
 
+### 送审分支批量对照
+
+[多尺寸批量生成与续跑](wan22_usp_batch.md)固定同一套 SGLang 和 MindIE-SD，按模型、卡数与配置复用权重。使用 `python3 ./npu/wan22_usp_batch.py plan` 查看 24 个场景。下方旧版 A/B 单次入口保留用于历史复现。
+
 ### 单次运行与像素比较
 
 只排查单个场景时，使用 [#54](https://github.com/TallMessiWu/sglang-forge/issues/54) 的单次入口。使用安装了 SGLang、MindIE-SD、NumPy 和 Pillow 的 `python3`，像素比较另需 scikit-image。单次入口沿用公共选卡和清卡流程。
