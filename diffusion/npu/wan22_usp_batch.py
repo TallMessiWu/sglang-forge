@@ -17,6 +17,7 @@ from statistics import median
 from wan22_usp import compare_pixels, timing_ms
 from wan22_usp_worker import (
     HERE,
+    LEGACY_BUILDS,
     MINDIESD,
     SGLANG,
     check_route,
@@ -246,11 +247,12 @@ def inspect_result(path, cfg, group, name, trial):
     # available at the time this sample completed.
     with (session / "run.log").open("rb") as fh:
         log = fh.read(rec["log_bytes"])
+    builds = (cfg["sglang"], cfg["mindiesd"])
     if len(log) != rec["log_bytes"] or rec["route"] != check_route(
-        group["variant"], shape, log.decode(errors="replace")
+        group["variant"], shape, log.decode(errors="replace"), legacy=builds == LEGACY_BUILDS
     ):
         raise ValueError("执行路径不符或日志不完整")
-    stack = validate_stack(rec["versions"], group["cards"], cfg["cann"])
+    stack = validate_stack(rec["versions"], group["cards"], cfg["cann"], builds)
     if set(rec["warmup"]) != {"denoise", "e2e"}:
         raise ValueError("缺少预热计时")
     for duration in rec["warmup"].values():
@@ -415,12 +417,13 @@ def report(root, phase=None):
         raise ValueError("计划不完整或版本不兼容")
     if phase and phase != "screen":
         groups = [g for g in groups if g["phase"] == phase]
-    if not groups or cfg["sglang"] != SGLANG or cfg["mindiesd"] != MINDIESD:
+    if not groups or (cfg["sglang"], cfg["mindiesd"]) not in ((SGLANG, MINDIESD), LEGACY_BUILDS):
         raise ValueError("没有匹配的计划或版本不符")
     data = summarize(root, groups, cfg)
     stem = f"summary-{phase}" if phase and phase != "screen" else "summary"
     write_json(root / (stem + ".json"), data)
     lines = [
+        f"sglang={cfg['sglang'][:11]} mindiesd={cfg['mindiesd'][:11]}",
         f"complete={data['complete']} loads={data['loads']} generations={data['generations']} expected={plan(groups)['generations']}",
         "case,base,candidate,n,base_e2e_ms,candidate_e2e_ms,e2e_saved_pct,base_denoise_ms,candidate_denoise_ms,denoise_saved_pct,e2e_wins,gap_ms,MaxDiff,min_PSNR,min_SSIM,status",
     ]

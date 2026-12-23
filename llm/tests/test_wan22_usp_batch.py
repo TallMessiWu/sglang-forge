@@ -87,8 +87,13 @@ class ExecutionTests(CLIBase):
             "torch_npu.py",
             "sglang/__init__.py",
             "mindiesd/__init__.py",
-            "mindiesd/layers/usp.py",
-            "mindiesd/layers/_usp_mxfp8.py",
+            "mindiesd/parallel/__init__.py",
+            "mindiesd/parallel/state.py",
+            "mindiesd/parallel/topology.py",
+            "mindiesd/parallel/_layers.py",
+            "mindiesd/parallel/_native_mxfp8.py",
+            "mindiesd/parallel/distributed_mxfp8_attention.py",
+            "mindiesd/layers/flash_attn/quant_flash_attn.py",
             "mindiesd/parallel/quantized_attention_wire.py",
             "mindiesd/layers/flash_attn/fused_infer_attention_score.py",
             "sglang/multimodal_gen/runtime/layers/attention/layer.py",
@@ -104,7 +109,9 @@ __version__ = "2.10.0"
 npu = SimpleNamespace(is_available=lambda:True,device_count=lambda:len(os.environ['ASCEND_RT_VISIBLE_DEVICES'].split(',')),get_device_name=lambda i:"Ascend950DT")
 """)
         (self.work / "torch_npu.py").write_text('__version__ = "2.10.0.post7"')
-        (self.work / "mindiesd/layers/usp.py").write_text('MXFP8_USP_REUSE_ALGORITHM="B"')
+        (self.work / "mindiesd/parallel/__init__.py").write_text(
+            "ParallelState = supports_mxfp8_usp_reuse = distributed_mxfp8_attention = object"
+        )
         for package in ("sglang", "mindiesd"):
             dist_info = self.work / f"{package}-1.0.dist-info"
             dist_info.mkdir()
@@ -143,7 +150,7 @@ class DiffGenerator:
             self.seen.add((sample['height'],n))
             stride,heads=(16,40) if self.cfg['model_path'].endswith(('t2v','i2v')) else (32,24)
             tokens=((n-1)//4+1)*(sample['height']//stride)*(sample['width']//stride)//self.cfg['num_gpus']
-            print(f"USP backend=mindiesd precision=mxfp8 comm_dtype=mxfp8 qkv_shape=1x{tokens}x{heads}x128 reason=none exchange=reuse algorithm=B")
+            print(f"USP backend=mindiesd precision=mxfp8 comm_dtype=mxfp8 qkv_shape=1x{tokens}x{heads}x128 reason=none exchange=reuse")
         import numpy as np
         pixels=np.full((n,sample['height'],sample['width'],3),int(comm and 'DIFF' in os.environ),dtype=np.uint8)
         return SimpleNamespace(frames=pixels,metrics=dict(total_duration_ms=18 if comm else 20,
@@ -170,6 +177,13 @@ class DiffGenerator:
             **opts,
         )
 
+    def test_missing_parallel_entry_stops_before_load(self):
+        (self.work / "mindiesd/parallel/__init__.py").write_text("")
+        self.execute(ok=False)
+        self.assertFalse((self.work / "calls").exists())
+        log = next(self.out.glob("runs/*/attempt-*/run.log"))
+        self.assertIn("mindiesd.parallel.ParallelState", log.read_text())
+
     def test_resume_shapes(self):
         self.env["FAIL"] = "61"
         self.execute(ok=False)
@@ -190,6 +204,9 @@ class DiffGenerator:
         self.cli("report", "--root", str(self.out))
         report = json.loads((self.out / "summary.json").read_text())
         self.assertTrue(report["complete"])
+        self.assertTrue(report["versions"]["SGLANG_REV"].startswith("ccfc0979482"))
+        self.assertTrue(report["versions"]["MINDIESD_REV"].startswith("9464e83"))
+        self.assertEqual(report["cases"][0]["runs"]["C2"][0]["route"], "parallel-reuse")
         self.assertEqual(report["generations"], 4)
         self.assertEqual(report["loads"], 2)
         self.assertNotIn(str(self.work), (self.out / "summary.md").read_text())
@@ -199,6 +216,9 @@ class DiffGenerator:
         self.assertEqual(row["comparisons"]["C1-C2"]["status"], "screen")
         self.assertEqual(row["comparisons"]["C1-C2"]["MaxDiff"], 0)
         path = next(self.out.glob("runs/*C2/attempt-*/run.log"))
+        log = path.read_text()
+        path.write_text(log.replace("exchange=reuse", "exchange=reuse algorithm=B"))
+        self.cli("report", "--root", str(self.out), ok=False)
         path.write_text("USP backend=mindiesd exchange=dequant")
         self.cli("report", "--root", str(self.out), ok=False)
         self.assertFalse(json.loads((self.out / "summary.json").read_text())["complete"])

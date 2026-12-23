@@ -55,6 +55,9 @@ class ProbeTest(unittest.TestCase):
         }
         self.assertEqual(observed(rank, [1, 137, 12, 128], 4, "B"), "B")
         self.assertEqual(observed(rank, [1, 137, 12, 128], 4, "A"), "fallback")
+        rank["exchanges"][0][1] += 4
+        self.assertEqual(observed(rank, [1, 137, 12, 128], 4, "B"), "fallback")
+        rank["exchanges"][0][1] -= 4
         rank["maxima"] = []
         self.assertEqual(observed(rank, [1, 137, 12, 128], 4, "B"), "fallback")
 
@@ -115,8 +118,9 @@ class ProbeTest(unittest.TestCase):
             dtype = case.get("dtype", "bfloat16")
             raw = [f"torch.{dtype}", 2 * n]
             cuts = sum(i * tokens % 32 != 0 for i in range(1, size))
+            packed = 3 * n + n // 16 + batch * ((tokens + 31) // 32) * heads * width
             rank = {
-                "exchanges": [raw] * 4 if variant == "baseline" else [["torch.uint8", 4 * n], raw],
+                "exchanges": [raw] * 4 if variant == "baseline" else [["torch.uint8", packed], raw],
                 "maxima": [["MAX", cuts * heads * width * 4]] if variant == "B" and cuts else [],
                 "first_difference": None,
                 "peak_bytes": 99,

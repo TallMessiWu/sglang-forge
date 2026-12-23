@@ -107,6 +107,11 @@ def observed(rank, shape, cards, algorithm, dtype="bfloat16"):
     (wire, size), output = rank["exchanges"]
     if wire != "torch.uint8" or not 3 * elements < size < 6 * elements or output != floating:
         return "fallback"
+    # E4M3 Q/K/V, D32 scales for Q/K, and an equal number of V scale slots per rank.
+    if algorithm == "B":
+        packed = 3 * elements + 2 * (elements // 32) + batch * ((tokens + 31) // 32) * heads * width
+        if size != packed:
+            return "fallback"
     return algorithm
 
 
@@ -260,6 +265,8 @@ def reject_number(value):
 
 
 def probe_orders(args):
+    if args.parallel:
+        return ["SB", "BS"]
     if not (args.b_steps or args.b_factorial):
         return ["SBA", "BAS", "ASB", "ABS", "BSA", "SAB"]
     # Williams design: cycle labels over alternating left/right advances.
@@ -300,8 +307,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("plan")
-    probe = commands.add_parser("probe", help="单次启动，交错测 S/B/A 或对照 B 的各版本")
+    probe = commands.add_parser("probe", help="单次启动，交错测 parallel 双路径或历史多版本")
     mode = probe.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--parallel", action="store_true", help="同一 parallel SDK 交错测原精度通信和 QKV 复用"
+    )
     mode.add_argument(
         "--b-steps", action="store_true", help="对照 B 原版、生命周期优化和 Q/K 分块恢复"
     )
@@ -313,13 +323,12 @@ def main():
     probe.add_argument("--rotation", choices=("online", "offline", "disabled"), default="online")
     probe.add_argument("--warmup", type=int, default=3)
     probe.add_argument(
-        "--repeat", type=int, help="三组、四组、五组分别为 6、4、10 的正整数倍，默认 12、12、20"
+        "--repeat", type=int, help="parallel、三组、四组、五组分别为 2、6、4、10 的正整数倍"
     )
     probe.add_argument(
         "--sdk-root",
         type=Path,
-        default=os.getenv("SD_ROOT"),
-        help="含 baseline、B 以及 A（三组）、B1/B2（四组）或 B1/B2/B3（五组），默认读取 SD_ROOT",
+        help="parallel 模式指定 MindIE-SD 仓库（默认 MINDIESD_SRC），历史模式指定多版本目录（默认 SD_ROOT）",
     )
     probe.add_argument("--root", type=Path, default=Path("outputs_usp_probe"))
     probe.add_argument("--mock", action="store_true", help="缩小序列，使用 CPU/Gloo 与模拟算子")
@@ -345,8 +354,11 @@ def main():
         if args.dry_run:
             print(json.dumps(case, indent=2))
             return
+        env = "MINDIESD_SRC" if args.parallel else "SD_ROOT"
         if not args.sdk_root:
-            parser.error("请提供 --sdk-root 或设置 SD_ROOT")
+            if not os.getenv(env):
+                parser.error(f"请提供 --sdk-root 或设置 {env}")
+            args.sdk_root = Path(os.environ[env])
         from mindie_usp_probe import execute_probe
 
         execute_probe(args, case)

@@ -7,6 +7,7 @@ import copy
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -15,8 +16,13 @@ from pathlib import Path
 
 from wan22_usp import configuration, timing_ms, versions
 
-SGLANG = "760bdbf7bac337f9154d7e0598b2e2496e9f07dc"
-MINDIESD = "aeacb8787704c0be7967e48aff2aaf14bc70aa9f"
+SGLANG = "ccfc097948258aa677a8fdcac1617fa1dea98a6a"
+MINDIESD = "9464e83dc9c017784731fdbcc3e9e7b6b2b97a29"
+# Only the report reader accepts the pre-migration pair.
+LEGACY_BUILDS = (
+    "760bdbf7bac337f9154d7e0598b2e2496e9f07dc",
+    "aeacb8787704c0be7967e48aff2aaf14bc70aa9f",
+)
 HERE = Path(__file__).resolve().parent
 
 
@@ -50,7 +56,7 @@ def qkv_shape(task, cards, sample):
     return [1, tokens // cards, heads, 128]
 
 
-def check_route(variant, shape, log):
+def check_route(variant, shape, log, *, legacy=False):
     # info_once logs one message per formatted text (including QKV shape).
     if "MXFP8 QKV reuse unavailable" in log or "exchange=dequant" in log:
         raise ValueError("检测到通信回退")
@@ -65,53 +71,67 @@ def check_route(variant, shape, log):
         geometry = "x".join(map(str, shape))
         expected = (
             f"USP backend=mindiesd precision=mxfp8 comm_dtype=mxfp8 qkv_shape={geometry} "
-            "reason=none exchange=reuse algorithm=B"
+            "reason=none exchange=reuse"
         )
-        if expected not in log:
-            raise ValueError(f"缺少 B2 复用证据 {geometry}")
-        return "reuse-B"
+        if legacy:
+            expected += " algorithm=B"
+        clean = re.sub(r"\x1b\[[0-9;]*m", "", log)
+        if not any(line.rstrip().endswith(expected) for line in clean.splitlines()):
+            raise ValueError(f"缺少 MXFP8 复用证据 {geometry}")
+        return "reuse-B" if legacy else "parallel-reuse"
     return "original+mx-compute" if variant == "C1" else "bf16-config"
 
 
-def verify_sources():
-    import mindiesd
-    from mindiesd.layers import usp
+def verify_package(module, root, revision, files, prefix=""):
+    package = Path(module.__file__).resolve().parent
+    for rel in files:
+        expected = subprocess.check_output(
+            ["git", "-C", root, "show", f"{revision}:{prefix}{package.name}/{rel}"]
+        )
+        if (package / rel).read_bytes() != expected:
+            raise ValueError(f"{package.name}/{rel} 与固定提交 {revision[:10]} 不符")
 
+
+def verify_parallel(root):
+    import mindiesd
+    from mindiesd import parallel
+
+    for name in ("ParallelState", "supports_mxfp8_usp_reuse", "distributed_mxfp8_attention"):
+        if not callable(getattr(parallel, name, None)):
+            raise TypeError(f"缺少 mindiesd.parallel.{name}")
+    verify_package(
+        mindiesd,
+        root,
+        MINDIESD,
+        (
+            "parallel/__init__.py",
+            "parallel/distributed_mxfp8_attention.py",
+            "parallel/state.py",
+            "parallel/topology.py",
+            "parallel/_layers.py",
+            "parallel/_native_mxfp8.py",
+            "parallel/quantized_attention_wire.py",
+            "layers/flash_attn/quant_flash_attn.py",
+            "layers/flash_attn/fused_infer_attention_score.py",
+        ),
+    )
+    return parallel
+
+
+def verify_sources():
     import sglang
 
-    if usp.MXFP8_USP_REUSE_ALGORITHM != "B":
-        raise ValueError("需要 B2 SDK")
-    for module, env, rev, prefix, files in (
+    verify_parallel(os.environ["MINDIESD_SRC"])
+    verify_package(
+        sglang,
+        os.environ["SGLANG_SRC"],
+        SGLANG,
         (
-            sglang,
-            "SGLANG_SRC",
-            SGLANG,
-            "python/",
-            [
-                "multimodal_gen/runtime/layers/attention/backends/ascend_fa.py",
-                "multimodal_gen/runtime/layers/attention/layer.py",
-            ],
+            "multimodal_gen/runtime/layers/attention/backends/ascend_fa.py",
+            "multimodal_gen/runtime/layers/attention/layer.py",
         ),
-        (
-            mindiesd,
-            "MINDIESD_SRC",
-            MINDIESD,
-            "",
-            [
-                "layers/usp.py",
-                "layers/_usp_mxfp8.py",
-                "parallel/quantized_attention_wire.py",
-                "layers/flash_attn/fused_infer_attention_score.py",
-            ],
-        ),
-    ):
-        package = Path(module.__file__).resolve().parent
-        for rel in files:
-            expected = subprocess.check_output(
-                ["git", "-C", os.environ[env], "show", f"{rev}:{prefix}{package.name}/{rel}"]
-            )
-            if (package / rel).read_bytes() != expected:
-                raise ValueError(f"{package.name}/{rel} 与固定提交 {rev[:10]} 不符")
+        prefix="python/",
+    )
 
 
 def runtime(cards):
@@ -133,7 +153,7 @@ def runtime(cards):
     return stack
 
 
-def validate_stack(versions, cards, cann):
+def validate_stack(versions, cards, cann, builds=(SGLANG, MINDIESD)):
     stack = versions.copy()
     hardware = stack.pop("hardware")
     if len(hardware) != cards or any("950DT" not in d.upper().replace(" ", "") for d in hardware):
@@ -150,11 +170,7 @@ def validate_stack(versions, cards, cann):
     )
     if any(not stack.get(k) or stack[k] in ("mock", "unknown") for k in required):
         raise ValueError("请核对安装包和运行栈版本")
-    if (
-        stack["SGLANG_REV"] != SGLANG
-        or stack["MINDIESD_REV"] != MINDIESD
-        or stack["CANN_VERSION"] != cann
-    ):
+    if (stack["SGLANG_REV"], stack["MINDIESD_REV"]) != builds or stack["CANN_VERSION"] != cann:
         raise ValueError("软件版本与计划不一致")
     return stack
 

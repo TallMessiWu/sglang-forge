@@ -1,5 +1,13 @@
 # MindIE-SD 完整 USP 多卡对照
 
+## 送审分支的 parallel 探针
+
+见[四卡复验](wan22_usp_batch.md#四卡复验)。使用 `probe --parallel` 时，`MINDIESD_SRC` 或 `--sdk-root` 指向单个 MindIE-SD Git 仓库，脚本以固定提交核对已加载的关键文件。无需旧版 SDK 目录。S 和 B 分别复用自己的 `ParallelState`，通过 `distributed_mxfp8_attention` 交错测原精度通信和打包通信。默认预热 3 轮、正式 12 轮，`--repeat` 要求正偶数。每两轮的顺序为 SB、BS。
+
+先逐卡对照全局 `quant_attention` 的 FIA 载荷、有效缩放字节和输出。S 要求四次原精度 All-to-All。B 要求一次定长打包交换和一次原精度输出交换，仅在存在跨卡 V 块时允许一次 FP32 MAX 归约。任一卡不满足复用条件时停止。性能数据取每轮最慢 rank，分段计时单独采集。`--mock` 仅验证 CPU/Gloo 流程。
+
+## 历史三版本对照
+
 [第一层验收 #51](https://github.com/TallMessiWu/sglang-forge/issues/51) 使用公开的 `usp_attention`，独立比较基线、同步 V 块最大值的 B 和原精度边界的 A。本页只测注意力，Wan2.2 端到端选型另见 [#55](https://github.com/TallMessiWu/sglang-forge/issues/55)。
 
 ## 单次启动探针

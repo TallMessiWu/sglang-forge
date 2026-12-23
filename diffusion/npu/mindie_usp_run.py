@@ -214,18 +214,30 @@ class StageTimer:
 
     def measure(self, call, ops, sdk, variant):
         with ExitStack() as stack:
-            # The public call is unchanged. Pin the profiling boundaries to the three SDK builds.
+            # Instrument only the diagnostic pass, at the bindings used by each SDK.
             self.wrap(stack, torch, "matmul", "rotation")
             self.wrap(stack, ops, "npu_dynamic_mx_quant", "quantization")
             self.wrap(stack, ops, "npu_fused_infer_attention_score_v2", "fia")
             self.wrap(stack, dist, "all_reduce", "reduction")
-            self.wrap(stack, sdk, "_ulysses_reverse", "packing")
-            if variant == "baseline":
-                self.wrap(stack, sdk, "_ulysses_forward", "packing")
+            parallel = sdk.__name__ == "mindiesd.parallel"
+            if parallel:
+                entry = importlib.import_module("mindiesd.parallel.distributed_mxfp8_attention")
+                self.wrap(stack, entry.topology, "split_into_ranks", "packing")
+                self.wrap(stack, entry.topology, "merge_ranks", "unpacking")
             else:
-                mx = importlib.import_module(f"{sdk.__package__}._usp_mxfp8")
-
-                self.wrap(stack, mx, "exchange_mxfp8_qkv", "packing")
+                entry = sdk
+                self.wrap(stack, sdk, "_ulysses_reverse", "packing")
+            if variant == "baseline":
+                self.wrap(
+                    stack, entry, "_forward_shard" if parallel else "_ulysses_forward", "packing"
+                )
+            else:
+                mx = importlib.import_module(
+                    "mindiesd.parallel.quantized_attention_wire"
+                    if parallel
+                    else f"{sdk.__package__}._usp_mxfp8"
+                )
+                self.wrap(stack, entry if parallel else mx, "exchange_mxfp8_qkv", "packing")
                 for fn in (
                     ("_align_v", "_owned_v_scales", "_restore_v_scales")
                     if variant == "B"

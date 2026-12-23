@@ -24,6 +24,7 @@ from mindie_usp_run import (
     inputs,
     install_mock,
 )
+from wan22_usp_worker import MINDIESD, verify_parallel
 
 VARIANTS = {"S": "baseline", "B": "B", "A": "A"}
 B_STEPS = {"S": "baseline", "B0": "B", "B1": "B1", "B2": "B2"}
@@ -38,6 +39,26 @@ B_BUILDS = {
 
 def algorithm(tag):
     return "B" if tag.startswith("B") else VARIANTS[tag]
+
+
+def parallel_calls(sdk, qkv, options):
+    calls = {}
+    for tag in ("S", "B"):
+        state = sdk.ParallelState(group=dist.group.WORLD, quantized_comm=tag == "B")
+        if tag == "B":
+            eligible = sdk.supports_mxfp8_usp_reuse(*qkv, state=state)
+            if not all(gather(eligible)):
+                raise RuntimeError("部分 rank 无法直接复用 MXFP8，停止测试")
+        calls[tag] = partial(
+            sdk.distributed_mxfp8_attention,
+            *qkv,
+            state=state,
+            q_rot=options["q_rot"],
+            k_rot=options["k_rot"],
+            scale=options["scale"],
+            fia_head_chunk_size=4,
+        )
+    return calls
 
 
 def load_sdks(root, b_steps=False, b_factorial=False):
@@ -272,6 +293,8 @@ def summary_text(report):
         values.append(row["peak_bytes"] / (1 << 20) if row["peak_bytes"] else None)
         lines.append(tag + "," + ",".join("NA" if x is None else str(round(x, 4)) for x in values))
     groups = report["results"]
+    if report.get("entry") == "mindiesd.parallel":
+        lines.insert(1, f"mindiesd.parallel {MINDIESD[:11]} S=original B=packed")
     if "B0" in groups:
         lines.append("variant,max_delta_MiB")
         for tag, row in groups.items():
@@ -314,10 +337,31 @@ def summary_text(report):
     return "\n".join(lines) + "\n"
 
 
+def legacy_calls(sdks, qkv, options):
+    calls = {}
+    for tag, sdk in sdks.items():
+        if tag != "S":
+            ok = sdk.supports_mxfp8_usp_reuse(*qkv, ulysses_group=dist.group.WORLD)
+            if not all(gather(ok)):
+                raise RuntimeError(f"{tag} 无法在所有 rank 复用 MXFP8，停止测试")
+        calls[tag] = partial(
+            sdk.usp_attention,
+            *qkv,
+            **options,
+            backend="quant_fa",
+            ulysses_group=dist.group.WORLD,
+            fia_head_chunk_size=4,
+            comm_tensors=("q", "k", "v"),
+            comm_dtype="none" if tag == "S" else "mxfp8",
+        )
+    return calls
+
+
 def execute_probe(args, case):
     if args.mock:
         install_mock()
-        sys.path.insert(0, str(args.sdk_root.resolve() / "B"))
+        source = args.sdk_root if args.parallel else args.sdk_root / "B"
+        sys.path.insert(0, str(source.resolve()))
     import torch_npu
 
     local = int(os.environ["LOCAL_RANK"])
@@ -326,7 +370,12 @@ def execute_probe(args, case):
         torch.npu.set_device(local)
     dist.init_process_group("gloo" if args.mock else "hccl")
     try:
-        sdks = load_sdks(args.sdk_root.resolve(), args.b_steps, args.b_factorial)
+        if args.parallel:
+            sdks = dict.fromkeys(("S", "B"), verify_parallel(args.sdk_root.resolve()))
+            builds = dict.fromkeys(sdks, MINDIESD)
+        else:
+            sdks = load_sdks(args.sdk_root.resolve(), args.b_steps, args.b_factorial)
+            builds = {tag: B_BUILDS[tag] for tag in sdks} if "B0" in sdks else BUILDS
         versions = {
             "torch": str(torch.__version__),
             "torch_npu": "mock" if args.mock else str(torch_npu.__version__),
@@ -335,27 +384,15 @@ def execute_probe(args, case):
             "devices": os.getenv("ASCEND_RT_VISIBLE_DEVICES", "all"),
             "cann": os.getenv("CANN_VERSION", "unknown"),
         }
-        config = (case, versions, tuple(sdk.__file__ for sdk in sdks.values()))
+        config = (case, versions, builds, tuple(sdk.__file__ for sdk in sdks.values()))
         if not all(item == config for item in gather(config)):
             raise ValueError("各 rank 的参数或环境不一致")
         with torch.inference_mode():
             qkv, options = inputs(case["shape"], device, torch.bfloat16, args.rotation)
-            calls = {}
-            for tag, sdk in sdks.items():
-                if tag != "S":
-                    ok = sdk.supports_mxfp8_usp_reuse(*qkv, ulysses_group=dist.group.WORLD)
-                    if not all(gather(ok)):
-                        raise RuntimeError(f"{tag} 无法在所有 rank 复用 MXFP8，停止测试")
-                calls[tag] = partial(
-                    sdk.usp_attention,
-                    *qkv,
-                    **options,
-                    backend="quant_fa",
-                    ulysses_group=dist.group.WORLD,
-                    fia_head_chunk_size=4,
-                    comm_tensors=("q", "k", "v"),
-                    comm_dtype="none" if tag == "S" else "mxfp8",
-                )
+            if args.parallel:
+                calls = parallel_calls(sdks["S"], qkv, options)
+            else:
+                calls = legacy_calls(sdks, qkv, options)
             checks = check_calls(calls, torch_npu, qkv, options)
             passed = all(gather(all(r["passed"] for r in checks.values())))
             if passed:
@@ -372,7 +409,8 @@ def execute_probe(args, case):
                 evidence="mock" if args.mock else "npu",
                 passed=passed,
                 versions=versions,
-                expected_builds={tag: B_BUILDS[tag] for tag in sdks} if "B0" in sdks else BUILDS,
+                entry="mindiesd.parallel" if args.parallel else "mindiesd.layers.usp",
+                expected_builds=builds,
                 ranks=ranks,
                 seed=42,
                 dtype="bfloat16",

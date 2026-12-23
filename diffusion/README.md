@@ -30,6 +30,10 @@ python3 ./npu/wait_npu_profile.py ./outputs_i2v_profile/<运行目录>/traces --
 
 ## Wan2.2 USP 对照评测
 
+当前送审分支使用 `mindiesd.parallel`。从 [四卡复验](wan22_usp_batch.md#四卡复验) 开始，先用同一 SDK 比对两种通信方式，再做 Wan2.2 编码前 RGB 对照。
+
+### 历史 A/B 实验
+
 按 [RFC #47](https://github.com/TallMessiWu/sglang-forge/issues/47) 在同一台 Ascend 950DT 上执行。先在 `diffusion/` 预览计划，第二条命令的卡号按实际授权顺序填写。预览无需设备或模型权重。
 
 ```bash

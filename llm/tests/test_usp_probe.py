@@ -25,6 +25,18 @@ class ProbeTests(unittest.TestCase):
             timeout=15,
         )
 
+    def test_parallel_plan_pairs_one_sdk_and_rejects_legacy_mix(self):
+        args = ("--parallel", "--dry-run")
+        result = self.cli(*args, "--repeat", "4", WORLD_SIZE="4")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["orders"], ["SB", "BS"] * 2)
+        for other in (("--repeat", "3"), ("--b-steps",), ("--b-factorial",)):
+            self.assertNotEqual(self.cli(*args, *other, WORLD_SIZE="4").returncode, 0)
+
+    @unittest.skipUnless(os.getenv("USP_TEST_PARALLEL_ROOT"), "requires the parallel SDK checkout")
+    def test_parallel_one_build_two_paths(self):
+        self.check_launch("SB", 2, "--parallel")
+
     def test_one_case_balanced_plan_without_sdk(self):
         r = self.cli("--dry-run", "--repeat", "12", WORLD_SIZE="4")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -178,7 +190,8 @@ class ProbeTests(unittest.TestCase):
         )
 
     def check_launch(self, tags, repeat, *options):
-        sdk = Path(os.environ["USP_TEST_SDK_ROOT"]).resolve()
+        key = "USP_TEST_PARALLEL_ROOT" if "--parallel" in options else "USP_TEST_SDK_ROOT"
+        sdk = Path(os.environ[key]).resolve()
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as work:
             root = Path(work).resolve()
             result = self.launch(sdk, root, repeat, *options)
@@ -216,6 +229,12 @@ class ProbeTests(unittest.TestCase):
             self.assertIn("mock", summary)
             self.assertIn("paired_wins", summary)
             self.assertIn("input_exchange", summary)
+            if "--parallel" in options:
+                self.assertEqual(report["orders"], ["SB", "BS"])
+                self.assertEqual(set(report["expected_builds"]), {"S", "B"})
+                self.assertEqual(len(set(report["expected_builds"].values())), 1)
+                self.assertIn("mindiesd.parallel", summary)
+                return
             if "B0" not in tags:
                 self.assertIn("SBA", summary)
                 return
