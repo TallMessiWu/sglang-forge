@@ -294,10 +294,12 @@ def stats(values):
 
 def comparison(base, candidate, before, after, recheck):
     pairs = []
-    # The last ABBA block pairs with the third. Match the same repeat index.
     targets = after
     if recheck:
-        targets = sorted(after, key=lambda r: (-r["block"], r["trial"]))
+        # ABBA compares adjacent loads at the same repeat index, in C1 order.
+        adjacent = {1: 2, 4: 3}
+        by_trial = {(r["block"], r["trial"]): r for r in after}
+        targets = [by_trial[adjacent[r["block"]], r["trial"]] for r in before]
     strict = (base, candidate) == ("C1", "C2")
     # Compare every strict trial to a single image sequence. Pairwise-only
     # checks would miss a change shared by both members of a later pair.

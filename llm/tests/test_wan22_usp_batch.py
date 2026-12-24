@@ -257,6 +257,29 @@ class DiffGenerator:
         row = report["cases"][0]
         self.assertEqual(row["comparisons"]["C1-C2"]["status"], "faster")
         self.assertEqual([r[2] for r in self.calls() if r[0] == "call"], [4, 10, 10] * 4)
+        # With block drift, adjacent pairs win 4/4 but crossing blocks wins only 2/4.
+        timings = {
+            1: [(4229, 2370), (4131, 2376)],
+            2: [(4041, 2250), (4105, 2304)],
+            3: [(3884, 2236), (3860, 2202)],
+            4: [(4035, 2327), (4026, 2311)],
+        }
+        for path in self.out.glob("runs/*/attempt-*/*/*/result.json"):
+            rec = json.loads(path.read_text())
+            e2e, denoise = timings[rec["group"]["block"]][rec["trial"] - 1]
+            rec["metrics"]["total_duration_ms"] = e2e
+            rec["metrics"]["stages"]["DenoisingStage"] = denoise
+            rec["timing_ms"] = {"e2e": e2e, "denoise": denoise}
+            path.write_text(json.dumps(rec))
+        self.cli("report", "--root", str(self.out))
+        refreshed = json.loads((self.out / "summary.json").read_text())
+        comp = refreshed["cases"][0]["comparisons"]["C1-C2"]
+        self.assertEqual(comp["e2e"]["wins"], 4)
+        self.assertEqual(comp["e2e"]["paired_ms"], [188, 26, 151, 166])
+        self.assertEqual(comp["denoise"]["paired_ms"], [120, 72, 91, 109])
+        self.assertEqual(comp["status"], "overlap")
+        self.assertEqual(len(comp["pixels"]), 7)
+
         # A matched pair can agree with itself but drift from the initial reference.
         import numpy as np
 
