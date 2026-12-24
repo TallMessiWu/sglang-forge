@@ -1,6 +1,6 @@
 # Wan2.2 送审分支的批量生成对照
 
-[RFC #47](https://github.com/TallMessiWu/sglang-forge/issues/47) 的新对照固定 [SGLang ccfc0979482](https://github.com/TallMessiWu/sglang/commit/ccfc097948258aa677a8fdcac1617fa1dea98a6a) 和 [MindIE-SD b42169a](https://gitcode.com/TallMessiWu/MindIE-SD/commit/b42169acf8b93ceaf8a93cda433c2c9819e72db9)。一次安装，整个批次使用同一个 Python 环境。保留[原 A/B 矩阵](wan22_usp.md)供复现，旧的 SDK 接管基线和本轮 C1 的通信执行者不同，数据分开记录。
+[RFC #47](https://github.com/TallMessiWu/sglang-forge/issues/47) 的新对照固定 [SGLang df880e91a77](https://github.com/TallMessiWu/sglang/commit/df880e91a779bb12e7250483a803de4d42083a18) 和 [MindIE-SD 42b3239](https://gitcode.com/TallMessiWu/MindIE-SD/commit/42b32399b7fb53403bc555e0692cb54618435141)。一次安装，整个批次使用同一个 Python 环境。保留[原 A/B 矩阵](wan22_usp.md)供复现，旧的 SDK 接管基线和本轮 C1 的通信执行者不同，数据分开记录。
 
 ## 四卡复验
 
@@ -31,7 +31,7 @@ python3 ./npu/wan22_usp_batch.py run --root "$RUN/wan" --devices 0 1 2 3 --phase
   --cases ti2v-4p-704x1280-81f ti2v-4p-512x1024-81f
 ```
 
-算子探针的 S 由 SDK 做原精度通信，批测的 C1 由 SGLang 做原精度通信，耗时分别比较。完整初筛或 P3 请另建目录。优化前的 `ccfc0979482` / `9464e83` 和迁移前的 `760bdbf` / `aeacb87` 批次均可用 `report` 复读。请在各自的原环境续跑，新版本不会续写旧计划。
+算子探针的 S 由 SDK 做原精度通信，批测的 C1 由 SGLang 做原精度通信，耗时分别比较。完整初筛或 P3 请另建目录。精简前的 `ccfc0979482` / `b42169a`、输出布局优化前的 `ccfc0979482` / `9464e83` 和迁移前的 `760bdbf` / `aeacb87` 批次均可用 `report` 复读。请在各自的原环境续跑，新版本不会续写旧计划。
 
 ## 测什么
 

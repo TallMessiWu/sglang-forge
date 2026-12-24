@@ -422,7 +422,7 @@ def report(root, phase=None):
         groups = [g for g in groups if g["phase"] == phase]
     if not groups or (cfg["sglang"], cfg["mindiesd"]) not in (
         (SGLANG, MINDIESD),
-        PREVIOUS_PARALLEL,
+        *PREVIOUS_PARALLEL,
         LEGACY_BUILDS,
     ):
         raise ValueError("没有匹配的计划或版本不符")

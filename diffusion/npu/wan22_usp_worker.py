@@ -16,12 +16,12 @@ from pathlib import Path
 
 from wan22_usp import configuration, timing_ms, versions
 
-SGLANG = "ccfc097948258aa677a8fdcac1617fa1dea98a6a"
-MINDIESD = "b42169acf8b93ceaf8a93cda433c2c9819e72db9"
-# Historical batches can be read but never resumed with a different output layout.
+SGLANG = "df880e91a779bb12e7250483a803de4d42083a18"
+MINDIESD = "42b32399b7fb53403bc555e0692cb54618435141"
+# Historical runs remain readable only with the exact pair used for that run.
 PREVIOUS_PARALLEL = (
-    "ccfc097948258aa677a8fdcac1617fa1dea98a6a",
-    "9464e83dc9c017784731fdbcc3e9e7b6b2b97a29",
+    ("ccfc097948258aa677a8fdcac1617fa1dea98a6a", "9464e83dc9c017784731fdbcc3e9e7b6b2b97a29"),
+    ("ccfc097948258aa677a8fdcac1617fa1dea98a6a", "b42169acf8b93ceaf8a93cda433c2c9819e72db9"),
 )
 LEGACY_BUILDS = (
     "760bdbf7bac337f9154d7e0598b2e2496e9f07dc",
