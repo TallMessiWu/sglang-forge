@@ -234,6 +234,10 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(set(report["expected_builds"]), {"S", "B"})
                 self.assertEqual(len(set(report["expected_builds"].values())), 1)
                 self.assertIn("mindiesd.parallel", summary)
+                self.assertIn("output_send_shared=2/2", summary)
+                for rank in report["ranks"]:
+                    for tag in tags:
+                        self.assertIs(rank[tag]["output_send_shared"], True)
                 return
             if "B0" not in tags:
                 self.assertIn("SBA", summary)

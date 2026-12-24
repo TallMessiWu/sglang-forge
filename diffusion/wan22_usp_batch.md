@@ -1,6 +1,6 @@
 # Wan2.2 送审分支的批量生成对照
 
-[RFC #47](https://github.com/TallMessiWu/sglang-forge/issues/47) 的新对照固定 [SGLang ccfc0979482](https://github.com/TallMessiWu/sglang/commit/ccfc097948258aa677a8fdcac1617fa1dea98a6a) 和 [MindIE-SD 9464e83](https://gitcode.com/TallMessiWu/MindIE-SD/commit/9464e83dc9c017784731fdbcc3e9e7b6b2b97a29)。一次安装，整个批次使用同一个 Python 环境。保留[原 A/B 矩阵](wan22_usp.md)供复现，旧的 SDK 接管基线和本轮 C1 的通信执行者不同，数据分开记录。
+[RFC #47](https://github.com/TallMessiWu/sglang-forge/issues/47) 的新对照固定 [SGLang ccfc0979482](https://github.com/TallMessiWu/sglang/commit/ccfc097948258aa677a8fdcac1617fa1dea98a6a) 和 [MindIE-SD b42169a](https://gitcode.com/TallMessiWu/MindIE-SD/commit/b42169acf8b93ceaf8a93cda433c2c9819e72db9)。一次安装，整个批次使用同一个 Python 环境。保留[原 A/B 矩阵](wan22_usp.md)供复现，旧的 SDK 接管基线和本轮 C1 的通信执行者不同，数据分开记录。
 
 ## 四卡复验
 
@@ -14,7 +14,7 @@ RUN=$(mktemp -d "$PWD/outputs_rfc47/parallel-XXXXXXXX")
 echo "$RUN"
 ```
 
-1. 算子对照无需模型。先测每卡 4620 个 token 的跨卡 V 块，再用 `--aligned` 测 2688 个 token 的对齐输入。两次均应显示 `npu`、`passed=True`。明细在 `$RUN/probe/*/result.json` 和 `summary.md`。
+1. 算子对照无需模型。先测每卡 4620 个 token 的跨卡 V 块，再用 `--aligned` 测 2688 个 token 的对齐输入。两次均应显示 `npu`、`passed=True`。两种路径均检查 `output_send_shared=4/4`，表示四卡均复用合并后的 FIA 输出存储。明细在 `$RUN/probe/*/result.json` 和 `summary.md`。
 
 ```bash
 run_parallel_probe() {
@@ -31,7 +31,7 @@ python3 ./npu/wan22_usp_batch.py run --root "$RUN/wan" --devices 0 1 2 3 --phase
   --cases ti2v-4p-704x1280-81f ti2v-4p-512x1024-81f
 ```
 
-算子探针的 S 由 SDK 做原精度通信，批测的 C1 由 SGLang 做原精度通信，耗时分别比较。完整初筛或 P3 请另建目录。旧版 SGLang `760bdbf` 与 MindIE-SD `aeacb87` 的批次仅支持用 `report` 复读，不能用新版本续跑。
+算子探针的 S 由 SDK 做原精度通信，批测的 C1 由 SGLang 做原精度通信，耗时分别比较。完整初筛或 P3 请另建目录。优化前的 `ccfc0979482` / `9464e83` 和迁移前的 `760bdbf` / `aeacb87` 批次均可用 `report` 复读。请在各自的原环境续跑，新版本不会续写旧计划。
 
 ## 测什么
 
@@ -79,6 +79,8 @@ python3 ./npu/wan22_usp_batch.py report --root "$RUN"
 - 每阶段自动输出 `summary-pN.json` 和脱敏的 `summary-pN.md`。单独执行 `report` 汇总整个批次，补齐 Ref→C0、C0→C1、Ref→C2 及核心 C1→C2 对照。即使中断也可用 `report --root "$RUN" --phase p1` 看缺项，未完成时返回非零。
 
 ## 复测与结果判读
+
+比较输出布局优化前后时，保持 SGLang、模型、卡序及运行栈一致，等旧批次结束后再换用新版 SDK。将四卡复验命令的 `--phase p0` 改为 `--phase p3`，使用新的 RUN，查看 `$RUN/wan/summary.md`。
 
 P3 在新目录复测指定的代表性场景。每个模型和卡数组合按 C1、C2、C2、C1 分四个独立进程块，每块每个尺寸预热一次后正式执行两次。相同进程内的重复不是独立加载样本。以下示例合计 4 次加载、16 次正式生成。
 

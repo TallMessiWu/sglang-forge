@@ -149,11 +149,21 @@ class Bytes:
         return patch.object(ops, "npu_fused_infer_attention_score_v2", inspect)
 
 
-def accuracy(call, ops, check, shape, dtype):
+def accuracy(call, ops, check, shape, dtype, *, parallel_variant=None):
     exchanges, maxima = [], []
     exchange, reduce = dist.all_to_all_single, dist.all_reduce
 
+    # Compare the merged FIA result to the actual reverse A2A send tensor.
+    # Hold the result only during accuracy checking to prevent allocator reuse.
+    fia_output = None
+    layout = {}
+
     def transfer(out, x, **kw):
+        if fia_output is not None:
+            layout["output_contiguous"] = fia_output.is_contiguous()
+            layout["output_send_shared"] = (
+                x.is_contiguous() and x.data_ptr() == fia_output.data_ptr()
+            )
         exchanges.append([str(x.dtype), x.numel() * x.element_size()])
         return exchange(out, x, **kw)
 
@@ -162,10 +172,22 @@ def accuracy(call, ops, check, shape, dtype):
         return reduce(x, **kw)
 
     with (
+        ExitStack() as stack,
         check.capture(ops),
         patch.object(dist, "all_to_all_single", transfer),
         patch.object(dist, "all_reduce", reduction),
     ):
+        if parallel_variant:
+            entry = importlib.import_module("mindiesd.parallel.distributed_mxfp8_attention")
+            name = "_run_mxfp8_fa" if parallel_variant == "baseline" else "_run_reused_mxfp8_fa"
+            compute = getattr(entry, name)
+
+            def capture_output(*args, **kwargs):
+                nonlocal fia_output
+                fia_output = compute(*args, **kwargs)
+                return fia_output
+
+            stack.enter_context(patch.object(entry, name, capture_output))
         result = call()
     if (
         list(result.shape) != shape
@@ -175,6 +197,7 @@ def accuracy(call, ops, check, shape, dtype):
         check.error = check.error or {"error": "invalid output"}
     check.check("output", result)
     return {
+        **layout,
         "exchanges": exchanges,
         "maxima": maxima,
         "first_difference": check.error,

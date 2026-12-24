@@ -19,6 +19,7 @@ from wan22_usp_worker import (
     HERE,
     LEGACY_BUILDS,
     MINDIESD,
+    PREVIOUS_PARALLEL,
     SGLANG,
     check_route,
     qkv_shape,
@@ -417,7 +418,11 @@ def report(root, phase=None):
         raise ValueError("计划不完整或版本不兼容")
     if phase and phase != "screen":
         groups = [g for g in groups if g["phase"] == phase]
-    if not groups or (cfg["sglang"], cfg["mindiesd"]) not in ((SGLANG, MINDIESD), LEGACY_BUILDS):
+    if not groups or (cfg["sglang"], cfg["mindiesd"]) not in (
+        (SGLANG, MINDIESD),
+        PREVIOUS_PARALLEL,
+        LEGACY_BUILDS,
+    ):
         raise ValueError("没有匹配的计划或版本不符")
     data = summarize(root, groups, cfg)
     stem = f"summary-{phase}" if phase and phase != "screen" else "summary"

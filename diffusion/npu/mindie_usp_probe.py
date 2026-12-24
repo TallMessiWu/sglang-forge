@@ -150,7 +150,7 @@ class MemoryCheck(Bytes):
             }
 
 
-def check_calls(calls, ops, qkv, options):
+def check_calls(calls, ops, qkv, options, *, parallel):
     reference: dict[str, torch.Tensor] = {}
     writer = MemoryCheck(reference, True)
     with writer.capture(ops):
@@ -159,11 +159,25 @@ def check_calls(calls, ops, qkv, options):
     cards = dist.get_world_size()
     checks: dict[str, dict] = {}
     for tag, call in calls.items():
-        row = accuracy(call, ops, MemoryCheck(reference, False), shape, qkv[0].dtype)
         variant = algorithm(tag)
+        row = accuracy(
+            call,
+            ops,
+            MemoryCheck(reference, False),
+            shape,
+            qkv[0].dtype,
+            parallel_variant=variant if parallel else None,
+        )
         row["path"] = observed(row, shape, cards, variant)
         row["reference_error"] = writer.error
         row["passed"] = not writer.error and row["path"] == variant and exact(row, shape, cards)
+        if (
+            parallel
+            and shape[0] == 1
+            and row.get("output_contiguous", True)
+            and not row.get("output_send_shared")
+        ):
+            row.update(passed=False, protocol_error="连续单批次 FIA 输出未复用发送存储")
         if tag in ("B1", "B2", "B3") and row["exchanges"] != checks["B0"]["exchanges"]:
             row.update(passed=False, protocol_error="All-to-All 与 B0 不符")
         checks[tag] = row
@@ -334,6 +348,10 @@ def summary_text(report):
         lines.append(
             f"{tag} rank0 a2a_bytes={sizes} max_bytes={maxima} fia_calls={check['fia_calls']}"
         )
+        if "output_send_shared" in check:
+            ranks = report["ranks"]
+            shared = sum(rank[tag]["output_send_shared"] for rank in ranks)
+            lines.append(f"{tag} output_send_shared={shared}/{len(ranks)}")
     return "\n".join(lines) + "\n"
 
 
@@ -393,7 +411,7 @@ def execute_probe(args, case):
                 calls = parallel_calls(sdks["S"], qkv, options)
             else:
                 calls = legacy_calls(sdks, qkv, options)
-            checks = check_calls(calls, torch_npu, qkv, options)
+            checks = check_calls(calls, torch_npu, qkv, options, parallel=args.parallel)
             passed = all(gather(all(r["passed"] for r in checks.values())))
             if passed:
                 measure(case, calls, torch_npu, sdks, checks)

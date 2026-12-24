@@ -4,7 +4,9 @@
 
 见[四卡复验](wan22_usp_batch.md#四卡复验)。使用 `probe --parallel` 时，`MINDIESD_SRC` 或 `--sdk-root` 指向单个 MindIE-SD Git 仓库，脚本以固定提交核对已加载的关键文件。无需旧版 SDK 目录。S 和 B 分别复用自己的 `ParallelState`，通过 `distributed_mxfp8_attention` 交错测原精度通信和打包通信。默认预热 3 轮、正式 12 轮，`--repeat` 要求正偶数。每两轮的顺序为 SB、BS。
 
-先逐卡对照全局 `quant_attention` 的 FIA 载荷、有效缩放字节和输出。S 要求四次原精度 All-to-All。B 要求一次定长打包交换和一次原精度输出交换，仅在存在跨卡 V 块时允许一次 FP32 MAX 归约。任一卡不满足复用条件时停止。性能数据取每轮最慢 rank，分段计时单独采集。`--mock` 仅验证 CPU/Gloo 流程。
+先逐卡对照全局 `quant_attention` 的 FIA 载荷、有效缩放字节和输出。S 要求四次原精度 All-to-All。B 要求一次定长打包交换和一次原精度输出交换，仅在存在跨卡 V 块时允许一次 FP32 MAX 归约。任一卡不满足复用条件时停止。
+
+单批次精度检查还会比较合并后的 FIA 输出与反向 All-to-All 发送张量的起始地址。若输出连续却额外拷贝，检查失败。每个 rank 记录 `output_contiguous` 和 `output_send_shared`，摘要显示各组复用存储的 rank 数。该检查不覆盖通信库内部拷贝，正式计时不安装这些钩子。性能数据取每轮最慢 rank，分段计时单独采集。`--mock` 仅验证 CPU/Gloo 流程。
 
 ## 历史三版本对照
 

@@ -205,7 +205,7 @@ class DiffGenerator:
         report = json.loads((self.out / "summary.json").read_text())
         self.assertTrue(report["complete"])
         self.assertTrue(report["versions"]["SGLANG_REV"].startswith("ccfc0979482"))
-        self.assertTrue(report["versions"]["MINDIESD_REV"].startswith("9464e83"))
+        self.assertTrue(report["versions"]["MINDIESD_REV"].startswith("b42169a"))
         self.assertEqual(report["cases"][0]["runs"]["C2"][0]["route"], "parallel-reuse")
         self.assertEqual(report["generations"], 4)
         self.assertEqual(report["loads"], 2)
@@ -222,6 +222,21 @@ class DiffGenerator:
         path.write_text("USP backend=mindiesd exchange=dequant")
         self.cli("report", "--root", str(self.out), ok=False)
         self.assertFalse(json.loads((self.out / "summary.json").read_text())["complete"])
+
+    def test_previous_parallel_batch_is_read_only(self):
+        self.execute()
+        previous = "9464e83dc9c017784731fdbcc3e9e7b6b2b97a29"
+        plan = self.out / "plan.json"
+        cfg = json.loads(plan.read_text())
+        cfg["mindiesd"] = previous
+        plan.write_text(json.dumps(cfg))
+        for path in self.out.glob("runs/*/attempt-*/*/*/result.json"):
+            rec = json.loads(path.read_text())
+            rec["versions"]["MINDIESD_REV"] = previous
+            path.write_text(json.dumps(rec))
+        self.cli("report", "--root", str(self.out))
+        self.assertIn(previous[:11], (self.out / "summary.md").read_text())
+        self.assertIn("不一致", self.execute(ok=False))
 
     def test_p3_repeats_and_order(self):
         self.cli(
