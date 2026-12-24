@@ -10,6 +10,7 @@
 
 ## 验证、控制边界与临时产物
 
+- 撰写、修改或续写给服务器 Agent 的提示词时，使用 `$server-agent-prompt`。
 - **临时产物**：所有日志、结果、交接草稿（`/handoff`）与运行缓存写入仓内已忽略目录（优先 `tmp/`）或当前命令子目录，禁止默认写系统 `$TMPDIR`、`/tmp`、`/var`、`/root`（优先于第三方 skill 默认约定）。
 - **用户命令口径**：给用户的 LLM 启动/压测/探针命令默认 cwd 为 `llm/`（如 `bash ./bench_serving.sh`、`bash ./npu/qwen3.5_moe_online_w4a8.sh ...`），避免主仓同名 `sglang/` 遮蔽安装环境；保持最简，只给本次必要参数，不附加整套缓存环境变量，不重加用户已跳过的数值前置。
 - **四端控制边界**（详见 [ADR-0002](docs/adr/0002-machine-control-modes-and-evidence.md)）：Mac M5 为 `Local Direct`（唯一编码源，环境 `./.venv/bin/python`）；RTX 5080 WSL2（`RoachDesktop-WSL`）为 `Controlled SSH Verifier`（可只读检查、拉分支跑测试/探针，禁止在 5080 直接改源码，未经授权禁止改全局环境、下大权重或强推）；Ascend NPU 与 H20 为 `Manual Remote`（人工控机回传日志；H20 须先经 Mac/5080 预验证）。

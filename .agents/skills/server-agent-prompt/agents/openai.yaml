@@ -1,0 +1,4 @@
+interface:
+  display_name: "服务器 Agent 提示词"
+  short_description: "确认可用卡号，按上下文编排并行任务，要求单个 Markdown 代码块回传报告"
+  default_prompt: "使用 $server-agent-prompt 撰写本轮可直接转发的服务器 Agent 提示词。"
