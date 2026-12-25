@@ -40,6 +40,11 @@ python3 diagnostics/summarize_serving_tails.py artifacts/bench-serving --last 1
 - 选择与运行中服务匹配的 tokenizer；A/B 对比须使用相同的 `FLUSH_CACHE`（清 prefix cache，非编译缓存）与完整预热策略。
 - `OUTPUT_DETAILS=1` 生成的原始 JSONL 可能含生成文本/错误，一般只分享短摘要；分位数不能跨轮直接合并，客户端 ITL 长间隔样本数不等于独立停顿次数。
 
+## Ascend 950 混合批次 FIA 拆分评测
+
+- **端到端对照**　用[启动脚本](npu/a5_fia_mixed_split_serve.sh)分别以 `off`、`on` 重启服务，配套运行[压测脚本](benchmarks/a5_fia_mixed_split_bench.sh)的 `run off`、`run on`。用 `inspect <服务日志>` 核对混合批次占比，`verify` 比对生成文本，`compare` 比较性能。
+- **算子对照**　[算子基准](benchmarks/a5_fia_mixed_split_op_bench.py)按 Qwen 注意力形状测量 FIA 调用耗时。服务吞吐和输出一致性另见[跟踪单 #15](https://github.com/TallMessiWu/sglang-forge/issues/15)。
+
 ## 按需诊断
 
 ```bash

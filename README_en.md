@@ -14,6 +14,7 @@ Cross-hardware R&D, evaluation, and upstream-incubation workbench for SGLang acr
 | Run or benchmark LLMs | [llm/README.md](llm/README.md) (run from `llm/`) |
 | Generate videos & probes | [diffusion/README.md](diffusion/README.md) |
 | Cross-hardware RFC roadmap | [GitHub Issue #13](https://github.com/TallMessiWu/sglang-forge/issues/13) (`RFC-01`–`04`: [#9](https://github.com/TallMessiWu/sglang-forge/issues/9)–[#12](https://github.com/TallMessiWu/sglang-forge/issues/12)) |
+| Upstream contributions, reviews and plans | [docs/contributions.md](docs/contributions.md) (Chinese) |
 | Upstream PR tracker (by hardware) | [GitHub Issue #41](https://github.com/TallMessiWu/sglang-forge/issues/41) |
 | Ascend MXFP refactoring goals (G1–G6) | [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2) |
 | Domain vocabulary & ADRs | [GLOSSARY.md](GLOSSARY.md), [docs/adr/](docs/adr/) |
@@ -23,6 +24,7 @@ Cross-hardware R&D, evaluation, and upstream-incubation workbench for SGLang acr
 | Layout/loading/deployment pitfalls | [docs/known-pitfalls.md](docs/known-pitfalls.md) |
 | 910/950 kernel wheel build guide | [docs/sgl-kernel-npu-build.md](docs/sgl-kernel-npu-build.md) |
 | Agent workflow & enforced checks | [AGENTS.md](AGENTS.md), [.agents/skills/](.agents/skills/) |
+| Common agent skills | [Server prompts](.agents/skills/server-agent-prompt/SKILL.md), [PR reviews](.agents/skills/pr-review-comment/SKILL.md), [Commits and pushes](.agents/skills/gitmoji-commit/SKILL.md) |
 
 ## Repository layout
 

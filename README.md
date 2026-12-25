@@ -24,6 +24,7 @@
 | 加载、布局与部署故障机制 | [docs/known-pitfalls.md](docs/known-pitfalls.md) |
 | 配套 910/950 kernel wheel 构建 | [docs/sgl-kernel-npu-build.md](docs/sgl-kernel-npu-build.md) |
 | Agent 工作流与强检规则 | [AGENTS.md](AGENTS.md)、[.agents/skills/](.agents/skills/) |
+| 常用 Agent 技能 | [服务器提示词](.agents/skills/server-agent-prompt/SKILL.md)、[PR 评审](.agents/skills/pr-review-comment/SKILL.md)、[提交与推送](.agents/skills/gitmoji-commit/SKILL.md) |
 
 ## 目录边界
 
