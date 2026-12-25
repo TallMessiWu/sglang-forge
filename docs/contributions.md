@@ -17,11 +17,11 @@
 | PR 状态 | 数量 | 新增行 | 删除行 | 改动行（新增 + 删除） |
 | --- | ---: | ---: | ---: | ---: |
 | 已合入 | 27 | 12,356 | 1,065 | 13,421 |
-| 开放中（含 Draft） | 13 | 29,211 | 1,744 | 30,955 |
+| 开放中（含 Draft） | 13 | 28,285 | 1,491 | 29,776 |
 | 关闭未合入 | 11 | 7,626 | 343 | 7,969 |
-| **累计** | **51** | **49,193** | **3,152** | **52,345** |
+| **累计** | **51** | **48,267** | **2,899** | **51,166** |
 
-按 GitHub 各 PR 的 diff 汇总，包含测试、文档、注释和配置。堆叠 PR 可能包含前置改动，替代 PR 也可能复用旧提交。**52,345 行是未去重的累计改动量**，不代表合入主干的代码量。27 个合入项中，21 个为功能、修复或重构，4 个为文档或注释，2 个为 CODEOWNERS 和 CI 权限变更。
+按 GitHub 各 PR 的 diff 汇总，包含测试、文档、注释和配置。堆叠 PR 可能包含前置改动，替代 PR 也可能复用旧提交。**51,166 行是未去重的累计改动量**，不代表合入主干的代码量。27 个合入项中，21 个为功能、修复或重构，4 个为文档或注释，2 个为 CODEOWNERS 和 CI 权限变更。
 
 ## 已合入的主要工作
 
@@ -135,7 +135,7 @@
 | [sglang#57339](https://github.com/sgl-project/sglang/pull/57339) · Draft | 2026-12-11 | 7351 | 259 | [Feat] [Apple] mlx/kv_cache: Support 8-bit and 4-bit group-quantized KV cache with Metal paged decode |
 | [sglang#57338](https://github.com/sgl-project/sglang/pull/57338) · Draft | 2026-12-11 | 3812 | 119 | [Perf] [Apple] mlx/kv_cache: Enable single-copy pool-direct KV lifecycle for paged decode |
 | [sglang#55913](https://github.com/sgl-project/sglang/pull/55913) · Draft | 2026-12-07 | 4685 | 380 | [Feat] [Apple] diffusion/quantization: Support online int8_wo and int4_wo weight-only quantization |
-| [sglang#55912](https://github.com/sgl-project/sglang/pull/55912) | 2026-12-07 | 1849 | 315 | [Feat] diffusion/loader: Quantize online weights on logical parameter completion |
+| [sglang#55912](https://github.com/sgl-project/sglang/pull/55912) | 2026-12-07 | 923 | 62 | [Feat] diffusion/loader: Quantize online weights on logical parameter completion |
 | [sglang#55909](https://github.com/sgl-project/sglang/pull/55909) | 2026-12-07 | 2651 | 73 | [Perf] [Apple] mlx: Implement native Metal paged decode attention over MlxAttentionKVPool |
 | [sglang#54063](https://github.com/sgl-project/sglang/pull/54063) | 2026-11-30 | 432 | 21 | [Feat] [Apple] diffusion/mps: Integrate MPS into unified-memory shared-pool management |
 | [sglang#53785](https://github.com/sgl-project/sglang/pull/53785) | 2026-11-28 | 1549 | 29 | [Feat] [Apple] diffusion/gguf: Support GGUF offline quantized checkpoints on MPS |
