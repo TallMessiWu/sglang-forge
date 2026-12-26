@@ -73,7 +73,7 @@
 
 ### Ascend NPU：量化与推理优化
 
-- **[HiFloat4（HiF4）RFC v4](rfc-sglang-ascend-hif4.md)** 的首期目标是支持 ModelSlim 离线 W4A4 Linear 与路由专家、W4A8 Linear 与共享专家，以及同一份权重的 DSpark。Indexer C4 单独验收。详见 [Spec #58](https://github.com/TallMessiWu/sglang-forge/issues/58)。提案尚未提交上游。
+- **[HiFloat4（HiF4）RFC v4.1](rfc-sglang-ascend-hif4.md)** 的首期目标是支持 ModelSlim 离线 W4A4 Linear 与路由专家、W4A8 Linear 与共享专家，以及同一份权重的 DSpark。Indexer C4 单独验收。详见 [Spec #58](https://github.com/TallMessiWu/sglang-forge/issues/58)。提案尚未提交上游。
 - **[MXFP 重构 #2](https://github.com/TallMessiWu/sglang-forge/issues/2)**：继续复用公共执行逻辑，完善权重生命周期管理、硬件能力预检与跨代适配，分别验证精度、显存和性能。
 - **[RFC-04 · Diffusion 与通信量化](https://github.com/TallMessiWu/sglang-forge/issues/12)**：推进 Ulysses 和 Ring-SP 低比特通信，验证与 TeaCache、Cache-DiT、CFG Parallel 的组合，后续扩展到 SRT MoE 机内与跨机通信。
 
