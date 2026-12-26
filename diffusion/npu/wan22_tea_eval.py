@@ -72,8 +72,6 @@ def plan(devices, precisions, port):
 
 
 def _read(path, group, item):
-    import numpy as np
-
     rec = json.loads((path / "result.json").read_text())
     for key in ("devices", "cards", "precision", "source", "task", "phase", "server"):
         if rec[key] != group[key]:
@@ -114,6 +112,8 @@ def _read(path, group, item):
             or (explicit and explicit != params)
         ):
             raise ValueError("实际 TeaCache 参数与指定来源不符")
+    import numpy as np
+
     frames = np.load(path / "frames.npy", mmap_mode="r")
     if (
         frames.shape != (sample["num_frames"], sample["height"], sample["width"], 3)
