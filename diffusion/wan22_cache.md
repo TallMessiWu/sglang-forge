@@ -1,0 +1,70 @@
+# Wan2.2 量化、特征缓存与 CFG 并行验收
+
+本页对应 [R4.3a](https://github.com/TallMessiWu/sglang-forge/issues/59)、[R4.3b](https://github.com/TallMessiWu/sglang-forge/issues/60)、[R4.3c](https://github.com/TallMessiWu/sglang-forge/issues/61) 和 [R4.3d](https://github.com/TallMessiWu/sglang-forge/issues/62)。**以下组合均待 Ascend 950DT 真机验收。** 计划、CPU 模拟和历史 USP 结果都不能作为部署推荐依据。
+
+## 先确认范围
+
+在 Forge 的 `diffusion/` 目录运行。预览只需 Python，无需设备或权重。默认仅测 TI2V-5B 的 Cache-DiT。传入 `--profiles` 才加入独立的 TeaCache 对照。
+
+```bash
+python3 ./npu/wan22_cache.py plan --precision mxfp8
+python3 ./npu/wan22_cache.py plan --calibration
+python3 ./npu/wan22_cache.py plan --tasks ti2v t2v i2v --profiles profiles.json
+```
+
+| 任务 | DiT 权重来源 | 输入与引导强度 | 可验收的缓存策略 |
+| --- | --- | --- | --- |
+| `ti2v`，TI2V-5B | BF16，MXFP8 和 MXFP4 各测运行时权重量化与离线预量化权重 | 纯文本，704×1280，5.0 | 关闭、Cache-DiT、单独校准的 TeaCache |
+| `t2v`，T2V-A14B | BF16，运行时 MXFP8 | 纯文本，720×1280，高噪声 4.0、低噪声 3.0 | 关闭、Cache-DiT |
+| `i2v`，I2V-A14B | BF16，离线 MXFP8 | 固定图片，720×1280，高低噪声均为 3.5 | 关闭、Cache-DiT |
+
+尺寸按高×宽列出。正式请求固定 81 帧、40 步、seed 42。每种权重在首卡串行执行 CFG，再用两卡分别计算正负分支。固定 BF16 注意力、TP=SP=1、eager 执行，关闭分段图捕获以免 Cache-DiT 被禁用。两种缓存分开测。A14B 的 TeaCache 未校准，MXFP4 也不在这轮 A14B 矩阵内。
+
+## 权重与环境
+
+在同一台机器上使用已分配的两张空闲 Ascend 950DT。示例卡号为 0、1，按实际分配替换。脚本不清卡。运行环境需安装相互匹配的 CANN、PyTorch、torch_npu、sgl-kernel-npu 和带 Diffusion 依赖的 SGLang。当前 [NPU 依赖配置](https://github.com/sgl-project/sglang/blob/5c7b970d928116796985ff1ef37cc28f38b93e22/python/pyproject_npu.toml) 指定 cache-dit 1.3.5 和 scikit-image 0.25.2。图像处理与拟合需 Pillow 和 NumPy。
+
+在当前终端设置 `SGLANG_REV` 为实际安装的 SGLang 提交号，`CANN_VERSION` 为实际运行版本。两者缺失会导致报告无法确认环境。记录每个模型的权重版本，校准与验收期间保持模型目录和内容不变。运行时量化与 BF16 共用原始权重，离线权重需带 ModelSlim 的 `quant_model_description.json`。
+
+| 路径覆盖变量 | 默认目录名，均位于 `/mnt/share/weight/` |
+| --- | --- |
+| `TI2V_MODEL_PATH` | `Wan2.2-TI2V-5B-Diffusers` |
+| `TI2V_MXFP8_MODEL_PATH` | `Wan2.2-TI2V-5B-Diffusers-mxfp8` |
+| `TI2V_MXFP4_MODEL_PATH` | `Wan2.2-TI2V-5B-Diffusers-mxfp4` |
+| `T2V_MODEL_PATH` | `Wan2.2-T2V-A14B-Diffusers` |
+| `I2V_MODEL_PATH` | `Wan2.2-I2V-A14B-Diffusers` |
+| `I2V_MXFP8_MODEL_PATH` | `Wan2.2-I2V-A14B-Diffusers-MXFP8-G2` |
+
+## 从单模型到全矩阵
+
+先用一个新的结果目录核对 TI2V 的 MXFP8 路径。只传 `--devices 0` 可缩小到串行 CFG，`--source online` 可仅测原始权重和运行时量化。缩小范围后报告仅代表选中的组合。
+
+```bash
+python3 ./npu/wan22_cache.py run outputs_cache_mxfp8 --precision mxfp8 --devices 0 1
+python3 ./npu/wan22_cache_report.py outputs_cache_mxfp8
+```
+
+然后采集 TI2V 的无缓存轨迹并拟合。5 种权重各用 6 组独立的提示词和 seed，单卡串行记录正负分支的相邻步相对 L1 距离。按精度和权重来源分别拟合四次多项式。默认以索引 5 至 38 的跳步窗口内约 25% 跳步为回放目标，首 5 步和最后一步完整计算。此目标仅供初筛，不能直接推断画质和提速。更改 `--target-skip` 时另存一份参数供对照。
+
+```bash
+python3 ./npu/wan22_cache.py calibrate outputs_cache_cal --devices 0
+python3 ./npu/wan22_teacache.py fit outputs_cache_cal --output outputs_cache_cal/profiles.json
+```
+
+确认校准结果有效后，另起新目录运行三模型验收。校准 30 次，正式生成 212 次，分别加载模型 5 次和 36 次。每次加载后先做一次 4 步预热。两批编码前 RGB 数据合计约 49.7 GiB，另需预留日志、缓存和重跑空间。
+
+```bash
+python3 ./npu/wan22_cache.py run outputs_cache_all --tasks ti2v t2v i2v \
+  --profiles outputs_cache_cal/profiles.json --devices 0 1
+python3 ./npu/wan22_cache_report.py outputs_cache_all > outputs_cache_all/report.json
+```
+
+单独复核 TeaCache 时只指定 `ti2v`，在 `--profiles` 外加 `--tea-only`。单独复核双 DiT 可只传 `--tasks t2v i2v` 并省略 `--profiles`。默认 Cache-DiT 残差阈值为 0.24，调整 `--rdt` 后保留新旧两批结果。每个进程默认超时 3600 秒，必要时用 `--timeout` 调整。遇到超时或失败请保留原目录并查看对应的 `run.log`，重新运行使用新目录。
+
+## 复核证据和部署边界
+
+1. 保留 `plan.json`、每个进程的 `job.json`、`run.log`、逐请求的 `rank-*.json`、`result.json` 和 `frames.npy`。I2V 将 [固定素材](assets/gyro.jpg) 等比缩放、补黑边为结果目录内的 `input.png`。迁移时保留该文件，汇总会重建参考图并逐像素核对。若不一致，先核对原素材和 Pillow 环境。
+2. `probe` 进程在同一模型实例上依次关闭、开启、再关闭缓存。核对正负分支逐步执行及合并、实际量化方法、跳过的计算、关缓存前后输出。A14B 的 `experts` 应同时出现高噪声 `transformer` 和低噪声 `transformer_2`，分别审查首步、跳步和方法。缺少分支、回退、零命中和跨请求污染需单列。
+3. `timing` 进程单独计时，默认每种模式交错运行 3 次。记录去噪与端到端耗时以及各卡分配峰值中的最大值，比较中位数和最小至最大区间。单轮速度变化或区间重叠不足以认定稳定加速。
+4. 只在同模型、同输入和同 CFG 方式内比较。先看同精度关缓存的 `vs_off`，再看 BF16 关缓存的 `vs_bf16`。结合编码前 RGB 的 PSNR、SSIM、相邻帧变化误差 `temporal_mae`、单色帧和冻结帧检查画质，并人工复核运动、细节和时序。缓存与基线间允许有损差异。
+5. `complete=true` 表示计划内证据校验完成。部署结论另按组合记录，只有画质达标且多轮端到端耗时稳定下降的组合可推荐。零命中、实测画质问题、回退或无净收益的组合列为受限并注明原因，明确拒绝的配置列为不支持。缺证、未校准或未实测的组合保留为未验证。

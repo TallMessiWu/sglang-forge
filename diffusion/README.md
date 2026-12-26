@@ -28,6 +28,10 @@ python3 ./npu/wait_npu_profile.py ./outputs_i2v_profile/<运行目录>/traces --
 - 生成结束与后台解析完成是两个时点：以各 capture 的 `sglang_analysis.json` 为 `succeeded` 且 `trace_view.json` 非空为准，不以视频落盘代替。短步数视频不作画质验收，开启 profiling 的耗时不作性能结论。
 - `ti2v_bf16.sh` 迁移到原生 `sglang generate` 后目前仅有 CPU/mock 参数回归，尚无新入口 NPU 实测结果；原 G2 验收范围见 [GitHub Issue #2](https://github.com/TallMessiWu/sglang-forge/issues/2)。
 
+## Wan2.2 特征缓存与 CFG 并行
+
+[量化、特征缓存与 CFG 并行验收](wan22_cache.md)覆盖 TI2V-5B、T2V-A14B 和 I2V-A14B。先用 `python3 ./npu/wan22_cache.py plan` 预览单卡串行与双卡并行 CFG 的 Cache-DiT 对照。TI2V 的 TeaCache 需单独校准。真机验收结果与下方 USP 实验分开记录。
+
 ## Wan2.2 USP 对照评测
 
 当前送审分支使用 `mindiesd.parallel`。从 [四卡复验](wan22_usp_batch.md#四卡复验) 开始，先用同一 SDK 比对两种通信方式，再做 Wan2.2 编码前 RGB 对照。
