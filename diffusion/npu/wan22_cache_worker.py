@@ -18,8 +18,29 @@ from wan22_usp import versions
 from wan22_usp_worker import request
 
 
-def sampling_params(group: dict, trial: int, cache: str, versions: dict) -> dict:
+def sampling_params(
+    group: dict,
+    trial: int,
+    cache: str,
+    versions: dict,
+    *,
+    variant=None,
+    prompt=None,
+    seed=None,
+) -> dict:
     sample: dict = dict(group["sample"], enable_cache_dit=False, enable_teacache=False)
+    if variant is not None:
+        sample.update(prompt=prompt, seed=seed, enable_teacache=cache == "teacache")
+        if variant == "shared":
+            from sglang.multimodal_gen.configs.sample.wan import (
+                Wan2_2_TI2V_5B_SamplingParam,
+            )
+
+            params = Wan2_2_TI2V_5B_SamplingParam(**sample).resolve_teacache("bf16")
+            if params is None:
+                raise ValueError("缺少匹配的 BF16 TeaCache 参数")
+            sample["teacache_params"] = params
+        return sample
     if group["phase"] == "calibration":
         return calibration_samples(sample)[trial - 1]
     if cache == "cache_dit":
@@ -71,7 +92,7 @@ def capture(session: Path, group: dict, generator, stack: dict) -> None:
         print("generate", out.name, flush=True)
         probe.begin(session, out)
         rgb, metrics, timing = request(generator, copy.deepcopy(sample))
-        if sample["enable_teacache"]:
+        if "teacache_params" in sample:
             sample["teacache_params"] = asdict(sample["teacache_params"])
         record = dict(
             **attributes,

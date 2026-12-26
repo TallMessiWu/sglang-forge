@@ -3,6 +3,7 @@
 import json
 import math
 import time
+from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 
@@ -55,7 +56,10 @@ def _forward_errors(record: dict, ranks: list[dict]):
             ) != last_full.get(key):
                 yield "TeaCache 残差未从当前请求同一分支的最近完整步复用"
             if record["cache"] == "teacache" and count != total:
-                params = record["sample"]["teacache_params"]
+                params = record["sample"].get("teacache_params") or rank.get("teacache")
+                if not params:
+                    yield "缺少实际 TeaCache 参数"
+                    continue
                 start, end = params["start_skipping"], params["end_skipping"]
                 if end < 0:
                     end += len(steps)
@@ -213,6 +217,7 @@ class RankProbe:
         self.rows.clear()
         self.combined.clear()
         self.attention.clear()
+        self.teacache = None
         self.blocks = 0
         self.methods.clear()
         self.saved.clear()
@@ -235,6 +240,7 @@ class RankProbe:
             row["denoise_ms"] = start.elapsed_time(end)
         if self.phase != "timing":
             row.update(
+                teacache=self.teacache,
                 rows=self.rows,
                 combined=self.combined,
                 attention=sorted(self.attention),
@@ -289,6 +295,8 @@ class RankProbe:
         )
         self.cache = "cache_dit" if stage._cache_dit_enabled else "off"
         if batch.enable_teacache and batch.teacache_params is not None:
+            if timestep_index == 0:
+                self.teacache = asdict(batch.teacache_params)
             self.cache = "teacache" if self.cache == "off" else "conflict"
         value = original(
             stage,

@@ -2,6 +2,20 @@
 
 本页对应 [R4.3a](https://github.com/TallMessiWu/sglang-forge/issues/59)、[R4.3b](https://github.com/TallMessiWu/sglang-forge/issues/60)、[R4.3c](https://github.com/TallMessiWu/sglang-forge/issues/61) 和 [R4.3d](https://github.com/TallMessiWu/sglang-forge/issues/62)。**以下组合均待 Ascend 950DT 真机验收。** 计划、CPU 模拟和历史 USP 结果都不能作为部署推荐依据。
 
+## TI2V 原生 TeaCache 与共享参数复验
+
+使用 [SGLang TI2V 分支](https://github.com/TallMessiWu/sglang/tree/junlin/wan22-ti2v-teacache)，核实实际导入路径，按下方要求设置 `SGLANG_REV`、`CANN_VERSION` 和原始权重目录。无需离线权重或外部校准文件。以下命令在 `diffusion/` 下运行，设备号用已分配的物理卡号替换。使用新的输出目录。
+
+```bash
+python3 ./npu/wan22_tea_eval.py plan --devices "$FIRST" "$SECOND"
+python3 ./npu/wan22_tea_eval.py run outputs_tea_eval --devices "$FIRST" "$SECOND"
+python3 ./npu/wan22_tea_eval.py report outputs_tea_eval > outputs_tea_eval/report.json
+```
+
+默认 6 个全新提示词和 seed，单卡串行与双卡并行 CFG 各运行 BF16、运行时 MXFP8 和 MXFP4，共加载 6 次、生成 96 次，编码前 RGB 约 19.6 GiB。可用 `--precision mxfp8` 或 `--precision mxfp4` 分组，每组保留自己的 BF16 对照。并发组使用不同目录、设备和互不重叠的 `--port-base` 至其后 3 个端口。
+
+每条输入先关缓存，再仅打开 TeaCache 开关。量化组另测显式传入 BF16 参数。汇总在同一版本环境执行，核对各 rank 实际参数和残差来源。比较 `vs_off`、`vs_bf16`，重点检查共享组的 `same_steps` 和 `vs_native`。时间嵌入仅由时间步决定，相同步表可能得到相同决策。即使共享与原生输出一致，也要逐提示词检查相对关缓存的运动和细节变化。这里只做带探针的画质验证，不用耗时作加速结论。
+
 ## 先确认范围
 
 在 Forge 的 `diffusion/` 目录运行。预览只需 Python，无需设备或权重。默认仅测 TI2V-5B 的 Cache-DiT。传入 `--profiles` 才加入独立的 TeaCache 对照。
