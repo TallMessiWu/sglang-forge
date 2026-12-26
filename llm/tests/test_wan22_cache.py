@@ -211,7 +211,7 @@ class CacheWorkerTests(unittest.TestCase):
             if len(calls) > 1:
                 out = Path((session / "current").read_text().strip())
                 (out / "rank-0.json").write_text(
-                    json.dumps({"rank": 0, "peak_mb": 128})
+                    json.dumps({"rank": 0, "peak_mb": 128, "denoise_ms": 17})
                 )
             return SimpleNamespace(
                 frames=np.full((5, 8, 8, 3), len(calls), dtype=np.uint8),

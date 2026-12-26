@@ -15,7 +15,17 @@ CLI = Path(__file__).resolve().parents[2] / "diffusion/npu/wan22_teacache.py"
 spec = importlib.util.spec_from_file_location("wan22_teacache", CLI)
 assert spec and spec.loader
 tea = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(tea)
+with patch.object(sys, "path", [str(CLI.parent), *sys.path]):
+    spec.loader.exec_module(tea)
+
+STACK = {
+    "sglang": "1.0",
+    "torch": "2.10",
+    "torch-npu": "2.10",
+    "hardware": ["Ascend950DT"],
+    "CANN_VERSION": "9.2",
+    "SGLANG_REV": "fixture",
+}
 
 
 class CalibrationTests(unittest.TestCase):
@@ -75,6 +85,7 @@ class CalibrationTests(unittest.TestCase):
             "source": source,
             "phase": "calibration",
             "cards": 1,
+            "devices": "0",
             "server": {"model_path": f"/weights/{source}"},
             "sample": self.sample,
             "requests": [],
@@ -122,7 +133,7 @@ class CalibrationTests(unittest.TestCase):
                 **group,
                 **request,
                 "sample": sample,
-                "versions": {"sglang": "fixture"},
+                "versions": STACK,
                 "evidence": {
                     "valid": True,
                     "ranks": [rank],
@@ -172,6 +183,39 @@ class CalibrationTests(unittest.TestCase):
             self.assertFalse((root / "bad.json").exists())
 
     @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy required")
+    def test_fit_rejects_unverified_versions_and_devices(self):
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:
+            root = Path(tmp)
+            group = self.write_calibration(root, "online", 2.0)
+            (root / "plan.json").write_text(json.dumps({"groups": [group]}))
+            files = list(root.rglob("result.json"))
+            for override in (
+                {"devices": "1"},
+                {"versions": dict(STACK, CANN_VERSION="unknown")},
+                {"versions": dict(STACK, hardware=["Ascend910B"])},
+            ):
+                with self.subTest(override=override):
+                    for path in files:
+                        data = json.loads(path.read_text())
+                        data.update({"versions": STACK, "devices": "0", **override})
+                        path.write_text(json.dumps(data))
+                    failed = subprocess.run(
+                        [
+                            sys.executable,
+                            CLI,
+                            "fit",
+                            root,
+                            "--output",
+                            root / "bad.json",
+                        ],
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertNotEqual(failed.returncode, 0)
+                    self.assertFalse((root / "bad.json").exists())
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy required")
     def test_fit_rechecks_execution_evidence_before_calibration(self):
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:
             root = Path(tmp)
@@ -207,6 +251,7 @@ class CalibrationTests(unittest.TestCase):
                 k: v for k, v in self.sample.items() if k not in ("prompt", "seed")
             },
             "parameters": params,
+            "versions": STACK,
         }
         data = {
             "task": "ti2v",
@@ -226,6 +271,7 @@ class CalibrationTests(unittest.TestCase):
                 precision="mxfp4",
                 source="online",
                 model_path="/weights/online",
+                versions=None,
                 **kwargs,
             ):
                 return tea.teacache_args(
@@ -234,6 +280,7 @@ class CalibrationTests(unittest.TestCase):
                     source,
                     {**self.sample, **kwargs},
                     model_path=model_path,
+                    versions=versions,
                 )
 
             with self.assertRaisesRegex(ValueError, "校准"):
@@ -243,6 +290,14 @@ class CalibrationTests(unittest.TestCase):
             self.assertEqual(vars(actual["teacache_params"]), params)
             self.assertTrue(actual["enable_teacache"])
             self.assertFalse(actual["enable_cache_dit"])
+            parallel = dict(STACK, hardware=["Ascend 950DT"] * 2)
+            self.assertTrue(load(versions=parallel)["enable_teacache"])
+            for field in ("CANN_VERSION", "SGLANG_REV", "sglang", "torch", "torch-npu"):
+                changed = {**parallel, field: "other"}
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    load(versions=changed)
+            with self.assertRaises(ValueError):
+                load(versions=dict(parallel, hardware=["Ascend950DT", "Ascend910B"]))
             for override in (
                 {"precision": "mxfp8"},
                 {"source": "offline"},

@@ -11,13 +11,14 @@ from importlib import import_module, metadata
 from pathlib import Path
 
 import wan22_cache_probe as probe
+from wan22_cache_env import validate_stack
 from wan22_cache_report import request_dir
 from wan22_teacache import calibration_samples, teacache_args
 from wan22_usp import versions
 from wan22_usp_worker import request
 
 
-def sampling_params(group: dict, trial: int, cache: str) -> dict:
+def sampling_params(group: dict, trial: int, cache: str, versions: dict) -> dict:
     sample: dict = dict(group["sample"], enable_cache_dit=False, enable_teacache=False)
     if group["phase"] == "calibration":
         return calibration_samples(sample)[trial - 1]
@@ -34,6 +35,7 @@ def sampling_params(group: dict, trial: int, cache: str) -> dict:
                 group["source"],
                 group["sample"],
                 model_path=group["server"]["model_path"],
+                versions=versions,
             )
         )
     return sample
@@ -65,7 +67,7 @@ def capture(session: Path, group: dict, generator, stack: dict) -> None:
     for item in group["requests"]:
         out = request_dir(session, item)
         out.mkdir()
-        sample = sampling_params(group, **item)
+        sample = sampling_params(group, versions=stack, **item)
         print("generate", out.name, flush=True)
         probe.begin(session, out)
         rgb, metrics, timing = request(generator, copy.deepcopy(sample))
@@ -106,8 +108,6 @@ def run(session: Path) -> None:
         raise RuntimeError("实际可见 NPU 与计划不符")
     stack: dict = versions()
     hardware = [torch_npu.npu.get_device_name(i) for i in range(cards)]
-    if any("950DT" not in name.upper().replace(" ", "") for name in hardware):
-        raise RuntimeError(f"仅适用 Ascend 950DT，实际设备为 {hardware}")
     stack.update(
         {
             "hardware": hardware,
@@ -119,6 +119,11 @@ def run(session: Path) -> None:
         stack["cache-dit"] = metadata.version("cache-dit")
     except metadata.PackageNotFoundError:
         stack["cache-dit"] = "unknown"
+    validate_stack(
+        stack,
+        cards,
+        cache_dit=any(r["cache"] == "cache_dit" for r in group["requests"]),
+    )
     generator = DiffGenerator.from_pretrained(**copy.deepcopy(group["server"]))
     try:
         capture(session, group, generator, stack)

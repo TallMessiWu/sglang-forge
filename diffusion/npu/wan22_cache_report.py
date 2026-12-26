@@ -8,9 +8,12 @@ from collections import Counter
 from pathlib import Path
 from statistics import median
 
+from wan22_cache_env import validate_stack
 from wan22_cache_image import verify_input
 from wan22_cache_probe import validate
 from wan22_usp import compare_pixels, timing_ms
+
+READ_ERRORS = (OSError, KeyError, ValueError, TypeError, EOFError)
 
 
 def session_dir(root: Path, group: dict) -> Path:
@@ -86,7 +89,9 @@ def _performance(before: dict, after: dict) -> dict:
     }
 
 
-def _inspect(path: Path, group: dict, request: dict, case: dict) -> tuple[dict, dict]:
+def _inspect(
+    path: Path, group: dict, request: dict, case: dict, errors: list[str]
+) -> tuple[dict, dict]:
     import numpy as np
 
     record = json.loads((path / "result.json").read_text())
@@ -112,16 +117,7 @@ def _inspect(path: Path, group: dict, request: dict, case: dict) -> tuple[dict, 
     if sample != group["sample"]:
         raise ValueError(f"{path} 输入与计划不符")
     stack = record["versions"]
-    required = ["sglang", "torch", "torch-npu", "CANN_VERSION", "SGLANG_REV"]
-    if mode == "cache_dit":
-        required.append("cache-dit")
-    for name in required:
-        if not stack.get(name) or stack[name] in ("mock", "unknown"):
-            raise ValueError(f"{path} 缺少 {name} 版本")
-    if len(stack["hardware"]) != group["cards"] or any(
-        "950DT" not in name.upper().replace(" ", "") for name in stack["hardware"]
-    ):
-        raise ValueError(f"{path} 设备与 Ascend 950DT 计划不符")
+    validate_stack(stack, group["cards"], cache_dit=mode == "cache_dit")
     for field in ("versions", "devices", "server", "sample"):
         value = record[field] if field != "sample" else sample
         if value != case.setdefault(field, value):
@@ -129,14 +125,14 @@ def _inspect(path: Path, group: dict, request: dict, case: dict) -> tuple[dict, 
     evidence = validate(record, record["evidence"]["ranks"])
     if not evidence["valid"] or record["evidence"]["valid"] is not True:
         reasons = evidence["reasons"] or record["evidence"]["reasons"]
-        case["errors"].append(f"{group['phase']}/{path.name} {reasons}")
+        errors.append(f"{group['phase']}/{path.name} {reasons}")
     frames = np.load(path / "frames.npy", mmap_mode="r")
     expected = (sample["num_frames"], sample["height"], sample["width"], 3)
     if frames.shape != expected or frames.dtype != np.uint8:
         raise ValueError(f"{path} RGB 尺寸或类型不符")
     flat = [i for i, frame in enumerate(frames) if frame.min() == frame.max()]
     if flat:
-        case["errors"].append(f"{group['phase']}/{path.name} 单色异常帧 {flat}，需复查")
+        errors.append(f"{group['phase']}/{path.name} 单色异常帧 {flat}，需复查")
     return record, evidence
 
 
@@ -166,7 +162,7 @@ def _probe_details(evidence: dict) -> dict:
     }
 
 
-def _timing(path: Path, record: dict, peak_mb: float) -> dict:
+def _timing(path: Path, record: dict, evidence: dict) -> dict:
     warmup = record["warmup"]
     if any(not math.isfinite(warmup[k]) or warmup[k] <= 0 for k in ("e2e", "denoise")):
         raise ValueError(f"{path} 预热无效")
@@ -181,7 +177,11 @@ def _timing(path: Path, record: dict, peak_mb: float) -> dict:
         not math.isfinite(t) or t < 0 for t in steps
     ):
         raise ValueError(f"{path} 去噪步计时不完整")
-    return record["timing_ms"] | {"peak_mb": peak_mb}
+    return {
+        "e2e": record["timing_ms"]["e2e"],
+        "denoise": evidence["denoise_ms"],
+        "peak_mb": evidence["peak_mb"],
+    }
 
 
 def _identical(first: Path, second: Path) -> bool:
@@ -221,28 +221,33 @@ def _read_case(root: Path, phases: dict, case: dict) -> dict[str, Path]:
             if counts[mode] != request["trial"]:
                 raise ValueError(f"{session} {mode} 试验编号重复或缺失")
             path = request_dir(session, request)
-            record, evidence = _inspect(path, group, request, case)
-            if phase == "timing":
-                if not _identical(probes[mode], path):
-                    case["errors"].append(f"{path.name} 与同配置探针输出不同，需复查")
-                times.setdefault(mode, []).append(
-                    _timing(path, record, evidence["peak_mb"])
-                )
-                continue
-            if mode in probes:
-                if not _identical(probes[mode], path):
-                    case["errors"].append(f"{path.name} 输出变化，无法确认缓存重置")
-                continue
-            probes[mode] = path
-            result = case["modes"][mode] = _probe_details(evidence)
-            if mode == "cache_dit":
-                result["threshold"] = group["rdt"]
-            if mode == "teacache":
-                result["threshold"] = case["teacache_params"]["teacache_thresh"]
+            result = case["modes"].setdefault(mode, {"errors": []})
+            errors = result["errors"]
+            try:
+                record, evidence = _inspect(path, group, request, case, errors)
+                if phase == "timing":
+                    if not _identical(probes[mode], path):
+                        errors.append(f"{path.name} 与同配置探针输出不同，需复查")
+                    times.setdefault(mode, []).append(_timing(path, record, evidence))
+                elif mode in probes:
+                    if not _identical(probes[mode], path):
+                        errors.append(f"{path.name} 输出变化，无法确认缓存重置")
+                else:
+                    probes[mode] = path
+                    result.update(_probe_details(evidence))
+                    if mode == "cache_dit":
+                        result["threshold"] = group["rdt"]
+                    if mode == "teacache":
+                        result["threshold"] = case["teacache_params"]["teacache_thresh"]
+            except READ_ERRORS as exc:
+                errors.append(f"{phase}/{path.name} {exc}")
     for mode, result in case["modes"].items():
-        measurements = times[mode]
-        if len(measurements) < 2 or len(measurements) != len(times["off"]):
-            case["errors"].append(f"{mode} 重复计时次数不足或不一致")
+        measurements = times.get(mode, [])
+        if len(measurements) < 2 or len(measurements) != len(times.get("off", [])):
+            result["errors"].append(f"{mode} 重复计时次数不足或不一致")
+        if result["errors"]:
+            case["errors"].extend(result["errors"])
+            continue
         result["timing"] = {
             name: _stats([run[name] for run in measurements])
             for name in ("denoise", "e2e", "peak_mb")
@@ -252,7 +257,7 @@ def _read_case(root: Path, phases: dict, case: dict) -> dict[str, Path]:
 
 
 def _compare(case: dict, probes: dict, bf16: dict, refs: dict) -> None:
-    if bf16["errors"] or any(
+    if bf16["modes"]["off"]["errors"] or any(
         case[k] != bf16[k] for k in ("devices", "versions", "sample")
     ):
         raise ValueError("BF16 参考无效或输入、设备、环境不一致")
@@ -264,15 +269,22 @@ def _compare(case: dict, probes: dict, bf16: dict, refs: dict) -> None:
         raise ValueError("BF16 对照的加载或并行配置不匹配")
     baseline = case["modes"]["off"]["timing"]
     for mode, metrics in case["modes"].items():
+        if metrics["errors"]:
+            continue
         if mode != "off":
             metrics["vs_off"] = quality(probes["off"], probes[mode])
             metrics["e2e"] = _performance(baseline["e2e"], metrics["timing"]["e2e"])
             metrics["denoise"] = _performance(
                 baseline["denoise"], metrics["timing"]["denoise"]
             )
-            ref = bf16["modes"][mode]
-            metrics["hit_rate_delta_vs_bf16"] = metrics["hit_rate"] - ref["hit_rate"]
-            metrics["threshold_delta_vs_bf16"] = metrics["threshold"] - ref["threshold"]
+            ref = bf16["modes"].get(mode)
+            if ref and not ref["errors"]:
+                metrics["hit_rate_delta_vs_bf16"] = (
+                    metrics["hit_rate"] - ref["hit_rate"]
+                )
+                metrics["threshold_delta_vs_bf16"] = (
+                    metrics["threshold"] - ref["threshold"]
+                )
         if case is not bf16:
             metrics["vs_bf16"] = quality(refs["off"], probes[mode])
 
@@ -292,21 +304,20 @@ def report(root: Path) -> dict:
         if group["phase"] in phases:
             raise ValueError(f"{key} 的 {group['phase']} 重复")
         phases[group["phase"]] = group
-    errors = (OSError, KeyError, ValueError, TypeError, EOFError)
     for key, phases in sessions.items():
         case: dict = dict(zip(fields, key), errors=[], modes={})
         cases[key] = case
         try:
             probes[key] = _read_case(root, phases, case)
-        except errors as exc:
+        except READ_ERRORS as exc:
             case["errors"].append(str(exc))
     for key, case in cases.items():
         ref = (*key[:2], "bf16", "bf16")
-        if case["errors"]:
+        if key not in probes or case["modes"]["off"]["errors"]:
             continue
         try:
             _compare(case, probes[key], cases[ref], probes[ref])
-        except errors as exc:
+        except READ_ERRORS as exc:
             case["errors"].append(f"对照不完整 {exc}")
     return {
         "complete": bool(cases) and not any(case["errors"] for case in cases.values()),

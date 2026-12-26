@@ -6,6 +6,8 @@ import json
 import math
 from pathlib import Path
 
+from wan22_cache_env import validate_stack
+
 CALIBRATION_INPUTS = (
     ("A paper boat drifts down a canal beneath a stone bridge at sunset.", 101),
     ("A busy intersection in the rain, neon signs reflected in the road.", 102),
@@ -170,6 +172,7 @@ def fit_profiles(root: Path, target: float) -> dict:
         for request, sample in zip(group["requests"], samples, strict=True):
             path = request_dir(session_dir(root, group), request) / "result.json"
             record = json.loads(path.read_text())
+            validate_stack(record["versions"], group["cards"])
             if (
                 any(
                     record[k] != group[k]
@@ -177,6 +180,7 @@ def fit_profiles(root: Path, target: float) -> dict:
                         "phase",
                         "task",
                         "cards",
+                        "devices",
                         "source",
                         "precision",
                         "server",
@@ -223,6 +227,7 @@ def profile_parameters(
     sample: dict,
     *,
     model_path: str,
+    versions: dict | None = None,
 ) -> dict:
     """Reject stale or incompatible profiles before dispatching the request."""
     calibration_samples(sample)  # Includes disjoint prompt and seed checks.
@@ -230,6 +235,11 @@ def profile_parameters(
     try:
         data = json.loads(Path(calibration_path).read_text())
         profile = data["profiles"][key]
+        calibrated = validate_stack(profile["versions"], 1)
+        if versions is not None and calibrated != validate_stack(
+            versions, len(versions["hardware"])
+        ):
+            raise ValueError("校准与当前运行的设备型号或软件版本不一致")
         params = profile["parameters"]
         threshold = params["teacache_thresh"]
         coefficients = params["coefficients"]
@@ -263,9 +273,15 @@ def teacache_args(
     sample: dict,
     *,
     model_path: str,
+    versions: dict | None = None,
 ) -> dict:
     params = profile_parameters(
-        calibration_path, precision, source, sample, model_path=model_path
+        calibration_path,
+        precision,
+        source,
+        sample,
+        model_path=model_path,
+        versions=versions,
     )
     from sglang.multimodal_gen.configs.sample.teacache import TeaCacheParams
 

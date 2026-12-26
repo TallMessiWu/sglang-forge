@@ -101,12 +101,29 @@ class EvidenceTests(unittest.TestCase):
         for rank in self.ranks:
             for row in rank["rows"]:
                 row["cache"] = "teacache"
+                row["residual_from"] = row["step"]
         self.assertFalse(probe.validate(self.record, self.ranks)["valid"])
         for rank in self.ranks:
-            rank["rows"][1].update(blocks=0, methods=[])
+            rank["rows"][1].update(blocks=0, methods=[], residual_from=0)
         self.assertTrue(probe.validate(self.record, self.ranks)["valid"])
+        self.ranks[0]["rows"][1]["residual_from"] = None
+        self.assertFalse(probe.validate(self.record, self.ranks)["valid"])
+        self.ranks[0]["rows"][1]["residual_from"] = 0
         self.ranks[1]["rows"][2].update(blocks=0, methods=[])
         self.assertFalse(probe.validate(self.record, self.ranks)["valid"])
+
+    def test_bad_latent_invalidates_the_probe_before_conversion_to_uint8(self):
+        self.ranks[1]["nonfinite_steps"] = [2]
+        self.assertFalse(probe.validate(self.record, self.ranks)["valid"])
+
+    def test_timing_uses_slowest_rank_event_and_rejects_missing_time(self):
+        self.record["phase"] = "timing"
+        self.assertFalse(probe.validate(self.record, self.ranks)["valid"])
+        for rank, ms in zip(self.ranks, [10.25, 12.5], strict=True):
+            rank["denoise_ms"] = ms
+        result = probe.validate(self.record, self.ranks)
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["denoise_ms"], 12.5)
 
     def test_rank_files_are_isolated_by_request(self):
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:

@@ -90,10 +90,13 @@ class ReportTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
 
-    def write_results(self, tea=False):
+    def write_results(self, tea=False, combined=False):
         import numpy as np
 
-        matrix = plan("--profiles", "fitted.json", "--tea-only") if tea else plan()
+        options = ["--profiles", "fitted.json"] if tea or combined else []
+        if tea:
+            options.append("--tea-only")
+        matrix = plan(*options)
         for group in matrix["groups"]:
             source, cards = group["source"], group["cards"]
             group["sample"].update(
@@ -107,6 +110,7 @@ class ReportTests(unittest.TestCase):
             }[source]
             for request in group["requests"]:
                 trial, cache = request["trial"], request["cache"]
+                is_tea = cache == "teacache"
                 path = report.request_dir(session, request)
                 path.mkdir(parents=True)
                 cached = cache != "off"
@@ -139,12 +143,11 @@ class ReportTests(unittest.TestCase):
                                 "negative": neg,
                                 "expert": "transformer",
                                 "total": 30,
-                                "blocks": (0 if tea else 2)
+                                "blocks": (0 if is_tea else 2)
                                 if cached and i in skipped
                                 else 30,
-                                "methods": []
-                                if tea and cached and i in skipped
-                                else [method],
+                                "methods": [] if is_tea and i in skipped else [method],
+                                "residual_from": 0 if is_tea and i in skipped else i,
                                 "cache": cache,
                             }
                             for i in range(4)
@@ -152,6 +155,9 @@ class ReportTests(unittest.TestCase):
                             if cards == 1 or neg == rank["rank"]
                         ]
                 ms = trial + (70 if cached else 100)
+                if group["phase"] == "timing":
+                    for rank in ranks:
+                        rank["denoise_ms"] = ms + rank["rank"]
                 timing = {"denoise": ms, "e2e": ms + 20}
                 result = dict(
                     group,
@@ -198,7 +204,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(dit["threshold"], 0.24)
         self.assertEqual(dit["vs_off"]["MaxDiff"], 5)
         self.assertEqual(dit["vs_bf16"]["MaxDiff"], 15)
-        self.assertEqual(dit["timing"]["denoise"], {"min": 71, "median": 72, "max": 73})
+        self.assertEqual(dit["timing"]["denoise"], {"min": 72, "median": 73, "max": 74})
         self.assertEqual(dit["timing"]["peak_mb"]["median"], 515)
         self.assertEqual(dit["e2e"]["status"], "faster")
 
@@ -221,6 +227,39 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(observed["methods"], ["ModelSlimMXFP4Scheme"])
         self.assertEqual(observed["negative"], [1, 2])
         self.assertEqual(observed["positive"], [1, 2])
+
+    def test_failed_tea_does_not_discard_independent_cache_dit_or_bf16_off(self):
+        self.write_results(combined=True)
+        path = self.root / "ti2v-bf16-bf16-2p/probe/1-teacache/result.json"
+        data = json.loads(path.read_text())
+        for rank in data["evidence"]["ranks"]:
+            for row in rank["rows"]:
+                row.update(
+                    blocks=30,
+                    methods=["UnquantizedLinearMethod"],
+                    residual_from=row["step"],
+                )
+        path.write_text(json.dumps(data))
+        # A missing timed TeaCache request must not invalidate sibling modes either.
+        (self.root / "ti2v-mxfp4-online-2p/timing/2-teacache/result.json").write_text(
+            ""
+        )
+        result = report.report(self.root)
+        self.assertFalse(result["complete"])
+        cases = {c["source"]: c for c in result["cases"] if c["cards"] == 2}
+        self.assertIn("零命中", str(cases["bf16"]["errors"]))
+        for source in ("bf16", "online"):
+            self.assertTrue(cases[source]["errors"])
+            modes = cases[source]["modes"]
+            self.assertNotIn("e2e", modes["teacache"])
+            self.assertEqual(modes["cache_dit"]["e2e"]["status"], "faster")
+        self.assertEqual(cases["online"]["modes"]["off"]["vs_bf16"]["MaxDiff"], 10)
+        self.assertEqual(
+            cases["online"]["modes"]["cache_dit"]["hit_rate_delta_vs_bf16"], 0.25
+        )
+        self.assertNotIn(
+            "hit_rate_delta_vs_bf16", cases["offline"]["modes"]["teacache"]
+        )
 
     def test_recheck_rank_evidence_and_detect_mixed_inputs(self):
         self.write_results()

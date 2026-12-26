@@ -33,7 +33,9 @@ def _forward_errors(record: dict, ranks: list[dict]):
             yield "缺少 CFG 合并"
         if rank.get("attention") != ["torch.bfloat16"]:
             yield "无法确认 BF16 自注意力执行"
-        seen = set()
+        if rank.get("nonfinite_steps"):
+            yield f"CFG 预测包含 NaN 或 Inf，步号 {rank['nonfinite_steps']}"
+        last_full = {}
         for row in rank["rows"]:
             expert = row["expert"]
             if schedule.setdefault(row["step"], expert) != expert:
@@ -44,9 +46,14 @@ def _forward_errors(record: dict, ranks: list[dict]):
             if total <= 0 or not 0 <= count <= total or row["cache"] != record["cache"]:
                 yield "实际缓存模式或执行层数不符"
             key = expert, row["negative"]
-            if key not in seen and count != total:
+            if key not in last_full and count != total:
                 yield "分支或专家首步错误复用"
-            seen.add(key)
+            if count == total:
+                last_full[key] = row["step"]
+            if record["cache"] == "teacache" and row.get(
+                "residual_from"
+            ) != last_full.get(key):
+                yield "TeaCache 残差未从当前请求同一分支的最近完整步复用"
             if record["cache"] == "teacache" and count != total:
                 params = record["sample"]["teacache_params"]
                 start, end = params["start_skipping"], params["end_skipping"]
@@ -75,7 +82,12 @@ def validate(record: dict, ranks: list[dict]) -> dict:
     if any(not math.isfinite(mb) or mb <= 0 for mb in peaks):
         reasons.add("无效的峰值显存")
     result = {"ranks": ranks, "peak_mb": max(peaks, default=0)}
-    if record["phase"] != "timing":
+    if record["phase"] == "timing":
+        times = [rank.get("denoise_ms", 0) for rank in ranks]
+        if any(not math.isfinite(ms) or ms <= 0 for ms in times):
+            reasons.add("无效或缺失的 NPU 去噪事件时长")
+        result["denoise_ms"] = max(times, default=0)
+    else:
         reasons.update(_forward_errors(record, ranks))
         rows = [row for rank in ranks for row in rank["rows"]]
         hits = sum(row["blocks"] < row["total"] for row in rows)
@@ -136,6 +148,10 @@ class RankProbe:
         self.recorder = None
         self.observed = set()
         self.attention: set[str] = set()
+        self.saved: dict[bool, tuple] = {}
+        self.residual_from: int | None = None
+        self.nonfinite_steps: list[int] = []
+        self.events = None
 
     def register(self) -> None:
         # Resolve all targets at SGLang's plugin boundary after platform activation.
@@ -153,6 +169,11 @@ class RankProbe:
             HookType.AROUND,
         )
         if self.phase == "timing":
+            register(
+                "pipelines_core.stages.denoising.DenoisingStage.forward",
+                self.time_stage,
+                HookType.AROUND,
+            )
             return
         register(
             "pipelines_core.stages.denoising.DenoisingStage._predict_noise_with_cfg",
@@ -169,6 +190,19 @@ class RankProbe:
             self.fa,
             HookType.AFTER,
         )
+        register(
+            "distributed.parallelism.cfg.cfg_model_parallel_all_reduce",
+            self.reduced,
+            HookType.AFTER,
+        )
+        HookRegistry.register(
+            "sglang.multimodal_gen.configs.cfg_policy.CFGPolicy.combine",
+            self.serial,
+            HookType.AFTER,
+        )
+        wan = "models.dits.wanvideo.WanTransformer3DModel."
+        register(wan + "maybe_cache_states", self.store, HookType.AFTER)
+        register(wan + "retrieve_cached_states", self.reuse, HookType.AFTER)
 
     def request(self, original, worker, req, **kwargs):
         import torch
@@ -181,20 +215,32 @@ class RankProbe:
         self.attention.clear()
         self.blocks = 0
         self.methods.clear()
+        self.saved.clear()
+        self.nonfinite_steps.clear()
+        self.events = None
+        self.residual_from = None
         if self.phase == "calibration":
             from wan22_teacache import Recorder
 
             self.recorder = Recorder()
         # GPUWorker resets the allocator peak before the pipeline call on every rank.
         output = original(worker, req, **kwargs)
-        row = {
+        row: dict = {
             "rank": self.rank,
             "peak_mb": torch.get_device_module().max_memory_allocated() / (1024**2),
         }
+        if self.events is not None:
+            start, end = self.events
+            end.synchronize()
+            row["denoise_ms"] = start.elapsed_time(end)
         if self.phase != "timing":
             row.update(
-                rows=self.rows, combined=self.combined, attention=sorted(self.attention)
+                rows=self.rows,
+                combined=self.combined,
+                attention=sorted(self.attention),
+                nonfinite_steps=self.nonfinite_steps,
             )
+        self.saved.clear()
         if self.recorder is not None:
             row["trajectory"] = self.recorder.rows
             self.recorder = None
@@ -202,6 +248,18 @@ class RankProbe:
         pending = path.with_suffix(".pending")
         pending.write_text(json.dumps(row, allow_nan=False))
         pending.replace(path)
+        return output
+
+    def time_stage(self, original, stage, *args, **kwargs):
+        # Query events only after the request to avoid synchronizing each step.
+        import torch
+
+        event = torch.get_device_module().Event
+        start, end = event(enable_timing=True), event(enable_timing=True)
+        start.record()
+        output = original(stage, *args, **kwargs)
+        end.record()
+        self.events = (start, end)
         return output
 
     def fa(self, _output, impl, query, key, value, attn_metadata, *args, **kwargs):
@@ -215,9 +273,13 @@ class RankProbe:
     def predict(
         self, original, stage, *, current_model, timestep_index, batch, **kwargs
     ):
+        import torch
+
         # Cache-DiT temporarily replaces model.blocks inside forward. Attach to
         # the real FFN projections before that swap, and count completed blocks.
         self.total = len(current_model.blocks)
+        self.step = timestep_index
+        self.parallel = kwargs["server_args"].enable_cfg_parallel
         if current_model not in self.observed:
             for block in current_model.blocks:
                 block.ffn.fc_out.register_forward_hook(self.ffn)
@@ -235,8 +297,41 @@ class RankProbe:
             batch=batch,
             **kwargs,
         )
-        self.combined.append(timestep_index)
+        if not torch.isfinite(value).all().item():
+            self.nonfinite_steps.append(timestep_index)
         return value
+
+    def serial(self, output, policy, predictions, *args, **kwargs):
+        if not self.parallel and len(predictions) == 2:
+            self.combined.append(self.step)
+
+    def reduced(self, output, *args, **kwargs):
+        if self.parallel:
+            self.combined.append(self.step)
+
+    def store(self, _output, model, hidden_states, original_hidden_states):
+        import torch
+
+        _, negative = self.branch()
+        residual = (
+            model.previous_residual_negative if negative else model.previous_residual
+        )
+        if residual is not None and torch.equal(
+            residual, hidden_states.squeeze(0) - original_hidden_states
+        ):
+            self.saved[negative] = (self.step, residual)
+            self.residual_from = self.step
+
+    def reuse(self, output, model, hidden_states):
+        import torch
+
+        _, negative = self.branch()
+        if negative in self.saved:
+            step, residual = self.saved[negative]
+            if model.is_cfg_negative == negative and torch.equal(
+                output, hidden_states + residual
+            ):
+                self.residual_from = step
 
     def ffn(self, layer, _inputs, _output):
         method = layer.quant_method
@@ -245,16 +340,19 @@ class RankProbe:
         self.methods.add(type(method).__name__)
         self.blocks += 1
 
-    def observe(self, _model, hidden_states, timestep_embeddings, grid_size):
+    @staticmethod
+    def branch() -> tuple[int, bool]:
         from sglang.multimodal_gen.runtime.managers.forward_context import (
             get_forward_context,
         )
 
         ctx = get_forward_context()
-        step = ctx.current_timestep
         if ctx.forward_batch is None:
             raise RuntimeError("Wan 前向缺少请求上下文，无法识别 CFG 分支")
-        negative = ctx.forward_batch.is_cfg_negative
+        return ctx.current_timestep, ctx.forward_batch.is_cfg_negative
+
+    def observe(self, _model, hidden_states, timestep_embeddings, grid_size):
+        step, negative = self.branch()
         self.rows.append(
             {
                 "step": step,
@@ -264,9 +362,11 @@ class RankProbe:
                 "blocks": self.blocks,
                 "total": self.total,
                 "methods": sorted(self.methods),
+                "residual_from": self.residual_from,
             }
         )
         if self.recorder is not None:
             self.recorder.observe(step, negative, timestep_embeddings, hidden_states)
         self.blocks = 0
         self.methods.clear()
+        self.residual_from = None
