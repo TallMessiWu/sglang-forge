@@ -15,12 +15,11 @@ from collections import Counter
 from pathlib import Path
 
 from wan22_cache_image import prepare_input, verify_input
-from wan22_cache_report import request_dir, session_dir, weight_args
+from wan22_cache_report import A14B_SOURCES, request_dir, session_dir, weight_args
 from wan22_teacache import calibration_samples, profile_parameters
 
 HERE = Path(__file__).resolve().parent
 COMMON = HERE.parents[1] / "llm/npu/common/npu-launch.sh"
-A14B_SOURCES = {"t2v": "online", "i2v": "offline"}
 
 
 def model_path(precision: str, source: str, task: str) -> str:
@@ -110,10 +109,10 @@ def schedule(
 
 def model_groups(args: argparse.Namespace, task: str):
     profiles = args.profiles if task == "ti2v" else None
-    weights = [("bf16", "bf16")]
+    weights = [] if args.only == "mxfp8" else [("bf16", "bf16")]
     if task == "ti2v":
         weights.extend(itertools.product(args.precision, args.source))
-    else:
+    elif args.only != "bf16":
         weights.append(("mxfp8", A14B_SOURCES[task]))
     counts = (8,) if len(args.devices) == 8 else range(1, len(args.devices) + 1)
     for (precision, source), cards in itertools.product(weights, counts):
@@ -143,11 +142,15 @@ def model_groups(args: argparse.Namespace, task: str):
 
 def plan(args: argparse.Namespace) -> dict:
     groups = [group for task in args.tasks for group in model_groups(args, task)]
-    return {"groups": groups, "generations": sum(len(g["requests"]) for g in groups)}
+    return {
+        "only": args.only,
+        "groups": groups,
+        "generations": sum(len(g["requests"]) for g in groups),
+    }
 
 
 def preflight(groups: list[dict]) -> None:
-    """Validate all checkpoints before reserving the first single-card session."""
+    """Validate only the selected checkpoints before starting any session."""
     checked = set()
     for group in groups:
         model = group["server"]["model_path"]
@@ -287,14 +290,12 @@ def main() -> None:
         "--profiles", type=Path, help="指定已拟合的参数以加入 TeaCache 对照"
     )
     parser.add_argument(
-        "--precision", choices=["mxfp8", "mxfp4"], nargs="+", default=["mxfp8", "mxfp4"]
+        "--only",
+        choices=["bf16", "mxfp8"],
+        help="八卡 A14B 仅运行指定精度的关缓存与 Cache-DiT 对照，默认两种精度都运行",
     )
-    parser.add_argument(
-        "--source",
-        choices=["online", "offline"],
-        nargs="+",
-        default=["online", "offline"],
-    )
+    parser.add_argument("--precision", choices=["mxfp8", "mxfp4"], nargs="+")
+    parser.add_argument("--source", choices=["online", "offline"], nargs="+")
     parser.add_argument(
         "--repeat", type=int, default=3, help="每种模式的计时轮数，默认 3"
     )
@@ -312,6 +313,12 @@ def main() -> None:
         parser.error("--timeout 必须是正数")
     if args.devices is None:
         args.devices = [0] if args.calibration else [0, 1]
+    if args.only and len(args.devices) != 8:
+        parser.error("--only 仅适用于八卡 A14B")
+    if args.only == "bf16" and (args.precision or args.source):
+        parser.error("--only bf16 不接受量化选项 --precision 或 --source")
+    args.precision = args.precision or ["mxfp8", "mxfp4"]
+    args.source = args.source or ["online", "offline"]
     for name in ("devices", "precision", "source", "tasks"):
         values = getattr(args, name)
         if len(set(values)) != len(values):

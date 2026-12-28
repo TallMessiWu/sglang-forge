@@ -114,7 +114,7 @@ def capture(session: Path, group: dict, generator, stack: dict) -> None:
 
 def run(session: Path) -> None:
     group = json.loads((session / "job.json").read_text())
-    probe.prepare(session, group["phase"])
+    probe.prepare(session, group["phase"], group["cards"])
     import torch
 
     torch_npu = import_module("torch_npu")

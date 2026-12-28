@@ -24,6 +24,31 @@ def preview(*args, **env):
 
 
 class WanModelTests(unittest.TestCase):
+    def test_eight_card_precision_selection_leaves_only_the_requested_loads(self):
+        options = ["--tasks", "t2v", "i2v", "--devices", *"01234567"]
+        for precision, sources in (
+            ("bf16", {"bf16"}),
+            ("mxfp8", {"online", "offline"}),
+        ):
+            result = preview(*options, "--only", precision)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(result.stdout)
+            self.assertEqual(plan["only"], precision)
+            self.assertEqual(plan["generations"], 18)
+            self.assertEqual({g["source"] for g in plan["groups"]}, sources)
+            self.assertEqual(
+                [(g["task"], g["phase"], g["precision"]) for g in plan["groups"]],
+                [
+                    (t, p, precision)
+                    for t in ("t2v", "i2v")
+                    for p in ("probe", "timing")
+                ],
+            )
+        self.assertEqual(preview("--tasks", "t2v", "--only", "mxfp8").returncode, 2)
+        self.assertEqual(
+            preview(*options, "--only", "bf16", "--precision", "mxfp8").returncode, 2
+        )
+
     def test_eight_devices_select_only_sp4_cfg2_for_both_experts(self):
         devices = ["7", "6", "5", "4", "3", "2", "1", "0"]
         result = preview("--tasks", "t2v", "i2v", "--devices", *devices)

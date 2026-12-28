@@ -14,6 +14,7 @@ from wan22_cache_probe import branch_ranks, validate
 from wan22_usp import compare_pixels, timing_ms
 
 READ_ERRORS = (OSError, KeyError, ValueError, TypeError, EOFError)
+A14B_SOURCES = {"t2v": "online", "i2v": "offline"}
 
 
 def session_dir(root: Path, group: dict) -> Path:
@@ -256,16 +257,33 @@ def _read_case(root: Path, phases: dict, case: dict) -> dict[str, Path]:
     return probes
 
 
-def _compare(case: dict, probes: dict, bf16: dict, refs: dict) -> None:
-    if bf16["modes"]["off"]["errors"] or any(
-        case[k] != bf16[k] for k in ("devices", "versions", "sample")
+def _compare_cache(case: dict, probes: dict) -> None:
+    """Preserve same-precision results even when another model load failed."""
+    baseline = case["modes"]["off"]["timing"]
+    for mode, metrics in case["modes"].items():
+        if mode == "off" or metrics["errors"]:
+            continue
+        metrics["vs_off"] = quality(probes["off"], probes[mode])
+        for name in ("e2e", "denoise"):
+            metrics[name] = _performance(baseline[name], metrics["timing"][name])
+
+
+def _compare_bf16(
+    case: dict, probes: dict, bf16: dict, refs: dict, *, separate: bool
+) -> None:
+    sample = case["sample"].copy()
+    if separate and case["task"] == "i2v":
+        # _read_case has verified both bundled input.png files pixel by pixel.
+        sample["image_path"] = bf16["sample"]["image_path"]
+    if sample != bf16["sample"] or any(
+        case[k] != bf16[k] for k in ("devices", "versions")
     ):
         raise ValueError("BF16 参考无效或输入、设备、环境不一致")
     server = case["server"].copy()
     server.pop("quantization", None)
     if case["source"] == "offline":
         server["model_path"] = bf16["server"]["model_path"]
-    if case["cards"] == 8 and case is not bf16:
+    if case["cards"] == 8:
         # Compare pixels across deployment policies, never infer a pure
         # quantization speedup from a change in expert residency.
         if (
@@ -279,31 +297,48 @@ def _compare(case: dict, probes: dict, bf16: dict, refs: dict) -> None:
         )
     if server != bf16["server"]:
         raise ValueError("BF16 对照的加载或并行配置不匹配")
-    baseline = case["modes"]["off"]["timing"]
     for mode, metrics in case["modes"].items():
         if metrics["errors"]:
             continue
-        if mode != "off":
-            metrics["vs_off"] = quality(probes["off"], probes[mode])
-            metrics["e2e"] = _performance(baseline["e2e"], metrics["timing"]["e2e"])
-            metrics["denoise"] = _performance(
-                baseline["denoise"], metrics["timing"]["denoise"]
-            )
-            ref = bf16["modes"].get(mode)
-            if ref and not ref["errors"]:
-                metrics["hit_rate_delta_vs_bf16"] = (
-                    metrics["hit_rate"] - ref["hit_rate"]
-                )
-                metrics["threshold_delta_vs_bf16"] = (
-                    metrics["threshold"] - ref["threshold"]
-                )
-        if case is not bf16:
-            metrics["vs_bf16"] = quality(refs["off"], probes[mode])
+        metrics["vs_bf16"] = quality(refs["off"], probes[mode])
+        ref = bf16["modes"].get(mode)
+        if mode != "off" and ref and not ref["errors"]:
+            metrics["hit_rate_delta_vs_bf16"] = metrics["hit_rate"] - ref["hit_rate"]
+            metrics["threshold_delta_vs_bf16"] = metrics["threshold"] - ref["threshold"]
 
 
-def report(root: Path) -> dict:
+def _load_plan(root: Path) -> tuple[str | None, list[dict]]:
+    plan = json.loads((root / "plan.json").read_text())
+    only = plan.get("only")
+    groups = plan["groups"]
+    if only is not None and (
+        only not in ("mxfp8", "bf16")
+        or any(
+            g["cards"] != 8
+            or g["task"] not in A14B_SOURCES
+            or g["precision"] != only
+            or g["source"] != ("bf16" if only == "bf16" else A14B_SOURCES[g["task"]])
+            or g["server"].get("quantization")
+            != weight_args(only, g["source"]).get("quantization")
+            or g["server"]["dit_cpu_offload"] is not (only == "bf16")
+            for g in groups
+        )
+    ):
+        raise ValueError("独立验收精度与八卡 A14B 计划不一致")
+    return only, groups
+
+
+def report(root: Path, *, bf16_root: Path | None = None) -> dict:
     """Audit planned sessions, keeping failures visible even in a partial run."""
-    groups = json.loads((root / "plan.json").read_text())["groups"]
+    only, groups = _load_plan(root)
+    if bf16_root is not None:
+        reference_only, reference_groups = _load_plan(bf16_root)
+        if only != "mxfp8" or reference_only != "bf16":
+            raise ValueError("--bf16-root 须将独立 MXFP8 结果与独立 BF16 结果配对")
+        if {g["task"] for g in groups} != {g["task"] for g in reference_groups}:
+            raise ValueError("两次独立验收的模型不一致")
+        groups = groups + reference_groups
+        only = None
     sessions: dict[tuple, dict] = {}
     cases: dict[tuple, dict] = {}
     probes: dict[tuple, dict[str, Path]] = {}
@@ -320,7 +355,12 @@ def report(root: Path) -> dict:
         case: dict = dict(zip(fields, key), errors=[], modes={})
         cases[key] = case
         try:
-            probes[key] = _read_case(root, phases, case)
+            directory = (
+                bf16_root
+                if bf16_root is not None and case["precision"] == "bf16"
+                else root
+            )
+            probes[key] = _read_case(directory, phases, case)
         except READ_ERRORS as exc:
             case["errors"].append(str(exc))
     for key, case in cases.items():
@@ -328,11 +368,36 @@ def report(root: Path) -> dict:
         if key not in probes or case["modes"]["off"]["errors"]:
             continue
         try:
-            _compare(case, probes[key], cases[ref], probes[ref])
+            _compare_cache(case, probes[key])
+            if key == ref:
+                if (
+                    case["cards"] == 8
+                    and only is None
+                    and (*key[:2], "mxfp8", A14B_SOURCES[case["task"]]) not in cases
+                ):
+                    case["errors"].append("八卡双精度计划缺少 MXFP8")
+                continue
+            if ref not in probes or cases[ref]["modes"]["off"]["errors"]:
+                case["bf16_comparison"] = "BF16 参考不可用"
+                for metrics in case["modes"].values():
+                    metrics["vs_bf16"] = None
+                if only != "mxfp8":
+                    case["errors"].append("对照不完整，缺少有效的 BF16 参考")
+                continue
+            _compare_bf16(
+                case,
+                probes[key],
+                cases[ref],
+                probes[ref],
+                separate=bf16_root is not None,
+            )
         except READ_ERRORS as exc:
             case["errors"].append(f"对照不完整 {exc}")
+    complete = bool(cases) and not any(case["errors"] for case in cases.values())
     return {
-        "complete": bool(cases) and not any(case["errors"] for case in cases.values()),
+        "only": only,
+        "complete": complete,
+        "paired_complete": complete and only is None,
         "cases": list(cases.values()),
     }
 
@@ -340,9 +405,12 @@ def report(root: Path) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="含 plan.json 的 Wan2.2 缓存运行目录")
+    parser.add_argument(
+        "--bf16-root", type=Path, help="给独立 MXFP8 报告配对同模型独立 BF16 结果目录"
+    )
     args = parser.parse_args()
     try:
-        summary = report(args.root)
+        summary = report(args.root, bf16_root=args.bf16_root)
         print(json.dumps(summary, indent=2, ensure_ascii=False, allow_nan=False))
     except (KeyError, ValueError, OSError) as exc:
         parser.error(str(exc))

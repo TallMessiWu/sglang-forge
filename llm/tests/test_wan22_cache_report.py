@@ -18,16 +18,13 @@ finally:
 
 
 def plan(*options):
+    if "--tasks" not in options:
+        options = ("--precision", "mxfp4", "--devices", "3", "1", *options)
     out = subprocess.check_output(
         [
             sys.executable,
             str(NPU / "wan22_cache.py"),
             "plan",
-            "--precision",
-            "mxfp4",
-            "--devices",
-            "3",
-            "1",
             *options,
         ],
         text=True,
@@ -90,7 +87,9 @@ class ReportTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
 
-    def write_results(self, tea=False, combined=False, a14b=False):
+    def write_results(
+        self, tea=False, combined=False, a14b=False, only=None, task="t2v"
+    ):
         import numpy as np
 
         options = ["--profiles", "fitted.json"] if tea or combined else []
@@ -99,25 +98,32 @@ class ReportTests(unittest.TestCase):
         if a14b:
             options = [
                 "--tasks",
-                "t2v",
-                "--precision",
-                "mxfp8",
+                task,
                 "--devices",
                 *"01234567",
             ]
+        if only:
+            options.extend(["--only", only])
         matrix = plan(*options)
+        if task == "i2v":
+            from wan22_cache_image import prepare_input
+
+            self.root.mkdir(exist_ok=True)
+            prepare_input(self.root)
         for group in matrix["groups"]:
             source, cards = group["source"], group["cards"]
             group["sample"].update(
                 height=8, width=8, num_frames=3, num_inference_steps=4
             )
+            if task == "i2v":
+                group["sample"]["image_path"] = str(self.root / "input.png")
             session = report.session_dir(self.root, group)
             method = {
                 "bf16": "UnquantizedLinearMethod",
                 "online": "NPUMXFP8LinearMethod"
                 if a14b
                 else "NPUMXFP4DiffusionLinearMethod",
-                "offline": "ModelSlimMXFP4Scheme",
+                "offline": "ModelSlimMXFP8Scheme" if a14b else "ModelSlimMXFP4Scheme",
             }[source]
             for request in group["requests"]:
                 trial, cache = request["trial"], request["cache"]
@@ -212,6 +218,81 @@ class ReportTests(unittest.TestCase):
                 np.save(path / "frames.npy", rgb)
             (session / "run.log").write_text("test fixture")
         (self.root / "plan.json").write_text(json.dumps(matrix))
+
+    def test_independent_mxfp8_reports_cache_benefits_without_a_bf16_reference(self):
+        self.write_results(a14b=True, only="mxfp8")
+        proc = subprocess.run(
+            [sys.executable, str(NPU / "wan22_cache_report.py"), str(self.root)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout)
+        self.assertTrue(result["complete"])
+        self.assertFalse(result["paired_complete"])
+        self.assertEqual(result["only"], "mxfp8")
+        (case,) = result["cases"]
+        cached = case["modes"]["cache_dit"]
+        self.assertEqual(cached["vs_off"]["MaxDiff"], 5)
+        self.assertEqual(cached["e2e"]["status"], "faster")
+        self.assertIsNone(cached["vs_bf16"])
+        self.assertIsNone(case["modes"]["off"]["vs_bf16"])
+        self.assertNotIn("hit_rate_delta_vs_bf16", cached)
+        # Missing groups in a paired plan must still fail the report.
+        manifest = self.root / "plan.json"
+        data = json.loads(manifest.read_text())
+        del data["only"]
+        manifest.write_text(json.dumps(data))
+        result = report.report(self.root)
+        self.assertFalse(result["complete"])
+        self.assertEqual(
+            result["cases"][0]["modes"]["cache_dit"]["vs_off"]["MaxDiff"], 5
+        )
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "I2V input requires Pillow")
+    def test_pairing_i2v_rechecks_both_images_despite_different_paths(self):
+        self.write_results(a14b=True, only="mxfp8", task="i2v")
+        mx = self.root
+        self.root = mx / "bf16"
+        self.write_results(a14b=True, only="bf16", task="i2v")
+        result = report.report(mx, bf16_root=self.root)
+        self.assertTrue(
+            result["paired_complete"], [c["errors"] for c in result["cases"]]
+        )
+        (self.root / "input.png").write_bytes(b"bad")
+        self.assertFalse(report.report(mx, bf16_root=self.root)["paired_complete"])
+
+    def test_pairing_independent_runs_rechecks_the_reference_and_preserves_mxfp8(self):
+        self.write_results(a14b=True, only="mxfp8")
+        mx = self.root
+        self.root = mx / "bf16"
+        self.write_results(a14b=True, only="bf16")
+        result = report.report(mx, bf16_root=self.root)
+        self.assertTrue(result["paired_complete"])
+        cached = result["cases"][0]["modes"]["cache_dit"]
+        self.assertEqual(cached["vs_bf16"]["MaxDiff"], 15)
+        for path in self.root.rglob("result.json"):
+            rec = json.loads(path.read_text())
+            rec["versions"]["SGLANG_REV"] = "other"
+            path.write_text(json.dumps(rec))
+        result = report.report(mx, bf16_root=self.root)
+        self.assertFalse(result["complete"])
+        cached = result["cases"][0]["modes"]["cache_dit"]
+        self.assertEqual(cached["vs_off"]["MaxDiff"], 5)
+        self.assertNotIn("vs_bf16", cached)
+
+    def test_independent_bf16_cannot_pass_for_a_paired_plan(self):
+        self.write_results(a14b=True, only="bf16")
+        result = report.report(self.root)
+        self.assertTrue(result["complete"])
+        self.assertFalse(result["paired_complete"])
+        manifest = self.root / "plan.json"
+        data = json.loads(manifest.read_text())
+        del data["only"]
+        manifest.write_text(json.dumps(data))
+        self.assertFalse(report.report(self.root)["complete"])
 
     def test_sp4_report_pairs_offloaded_bf16_and_resident_mxfp8(self):
         self.write_results(a14b=True)

@@ -7,6 +7,8 @@ from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 
+from wan22_cache_warmup import WarmupTrace
+
 METHODS = {
     ("bf16", "bf16"): "UnquantizedLinearMethod",
     ("mxfp8", "online"): "NPUMXFP8LinearMethod",
@@ -141,29 +143,30 @@ def finish(out: Path, record: dict) -> dict:
     return validate(record, [json.loads(p.read_text()) for p in paths if p.exists()])
 
 
-def prepare(session_dir: Path, phase: str) -> None:
+def prepare(session_dir: Path, phase: str, cards: int) -> None:
     """Propagate instrumentation only to this isolated DiffGenerator's children."""
     from sglang.multimodal_gen.runtime.entrypoints import launch_server
 
     # SGLang uses spawn. Patching model classes in the parent would have no effect.
     launch_server.bootstrap_scheduler_process = partial(
-        _start_rank, session_dir.resolve(), phase
+        _start_rank, session_dir.resolve(), phase, cards
     )
 
 
-def _start_rank(session_dir: Path, phase: str, spec) -> None:
+def _start_rank(session_dir: Path, phase: str, cards: int, spec) -> None:
     from sglang.multimodal_gen.runtime.managers.worker_bootstrap import (
         bootstrap_scheduler_process,
     )
 
-    RankProbe(session_dir, phase, spec.rank).register()
+    RankProbe(session_dir, phase, spec.rank, cards).register()
     bootstrap_scheduler_process(spec)
 
 
 class RankProbe:
     """One scheduler rank, one active request, two independent CFG branches."""
 
-    def __init__(self, session: Path, phase: str, rank: int):
+    def __init__(self, session: Path, phase: str, rank: int, cards: int):
+        self.warmup = WarmupTrace(session, rank) if cards == 8 else None
         self.current = session / "current"
         self.phase = phase
         self.rank = rank
@@ -194,6 +197,20 @@ class RankProbe:
             self.request,
             HookType.AROUND,
         )
+        if self.warmup:
+            dit = "pipelines_core.stages.denoising.DenoisingStage."
+            register(dit + "_prepare_step_state", self.warmup.step, HookType.BEFORE)
+            register(dit + "_manage_dit_use_site", self.warmup.expert, HookType.BEFORE)
+            strategy = "managers.memory_managers.residency.strategies.ComponentOffloadStrategy."
+            for method, direction in (
+                ("prepare_for_use", "H2D"),
+                ("finish_use", "D2H"),
+            ):
+                register(
+                    strategy + method,
+                    partial(self.warmup.transfer, direction),
+                    HookType.AROUND,
+                )
         if self.phase == "timing":
             register(
                 "pipelines_core.stages.denoising.DenoisingStage.forward",
@@ -233,6 +250,28 @@ class RankProbe:
     def request(self, original, worker, req, **kwargs):
         import torch
 
+        layout: dict = {}
+        if self.warmup:
+            from sglang.multimodal_gen.runtime.distributed.parallel_state import (
+                get_cfg_group,
+                get_sp_group,
+            )
+
+            cfg, sp = get_cfg_group(), get_sp_group()
+            layout.update(
+                cfg_size=cfg.world_size,
+                cfg_rank=cfg.rank_in_group,
+                sp_size=sp.world_size,
+                sp_rank=sp.rank_in_group,
+                dit_modes=[
+                    worker.server_args.residency_mode(name)
+                    for name in ("transformer", "transformer_2")
+                ],
+            )
+            # The explicit four-step request is sent before begin() creates current.
+            if not self.current.exists():
+                with self.warmup.request(layout):
+                    return original(worker, req, **kwargs)
         if req.is_warmup or not self.current.exists():
             return original(worker, req, **kwargs)
         out = Path(self.current.read_text())
@@ -253,26 +292,10 @@ class RankProbe:
         # GPUWorker resets the allocator peak before the pipeline call on every rank.
         output = original(worker, req, **kwargs)
         row: dict = {
+            **layout,
             "rank": self.rank,
             "peak_mb": torch.get_device_module().max_memory_allocated() / (1024**2),
         }
-        if worker.server_args.num_gpus == 8:
-            from sglang.multimodal_gen.runtime.distributed.parallel_state import (
-                get_cfg_group,
-                get_sp_group,
-            )
-
-            cfg, sp = get_cfg_group(), get_sp_group()
-            row.update(
-                cfg_size=cfg.world_size,
-                cfg_rank=cfg.rank_in_group,
-                sp_size=sp.world_size,
-                sp_rank=sp.rank_in_group,
-                dit_modes=[
-                    worker.server_args.residency_mode(name)
-                    for name in ("transformer", "transformer_2")
-                ],
-            )
         if self.events is not None:
             start, end = self.events
             end.synchronize()

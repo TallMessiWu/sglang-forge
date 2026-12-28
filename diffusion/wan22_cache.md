@@ -64,6 +64,22 @@ python3 ./npu/wan22_cache_report.py outputs_i2v_8p > outputs_i2v_8p/report.json
 
 SP 只分摊序列计算。BF16 对两个 DiT 使用组件级 CPU 卸载，MXFP8 的 DiT 常驻设备，两者都启用编码器和 VAE 卸载。关闭 FSDP 和逐层卸载。启动前检查主机可用内存和容器上限，八个进程各自可能持有权重副本。以实际加载、专家切换和解码峰值判断能否运行。跨精度计时包含卸载开销差异，缓存收益只比较同精度的开关结果。本矩阵无法单独衡量 CFG 并行收益。
 
+### 分精度执行与预热诊断
+
+若 BF16 卸载阻塞了后续请求，按以下方式拆开执行。每个命令独占八卡，使用新目录。I2V 将示例中的 `t2v` 全部换成 `i2v`。同模型两次运行须保持权重版本、软件栈、输入、采样和物理卡顺序一致。
+
+```bash
+python3 ./npu/wan22_cache.py run t2v_mx --tasks t2v --only mxfp8 --devices 0 1 2 3 4 5 6 7
+python3 ./npu/wan22_cache_report.py t2v_mx > t2v_mx/report.json
+python3 ./npu/wan22_cache.py run t2v_bf --tasks t2v --only bf16 --devices 0 1 2 3 4 5 6 7
+python3 ./npu/wan22_cache_report.py t2v_bf > t2v_bf/report.json
+python3 ./npu/wan22_cache_report.py t2v_mx --bf16-root t2v_bf > t2v_paired.json
+```
+
+每个精度独立加载两次，生成 9 次。单精度报告的 `complete` 仅表示所选范围的证据完整，`paired_complete` 为假。独立 MXFP8 报告保留同精度 `vs_off`，`vs_bf16` 为空。两组均有结果后通过 `--bf16-root` 离线复核，不重复生成。I2V 分别验证两份固定图片。配对完成也需要另行判断画质和收益。
+
+八卡每个进程的 `warmup/rank-*.jsonl` 按事件写入分组、驻留模式、步号、选中的专家、组件操作及内存采样。检查 `first_copy` 和 `copy_failed` 的源设备、目标设备、`non_blocking` 和单个张量字节数。只有实际观察到跨设备复制时才有这些字段。缺少复制记录时结合原始日志排查，不据此推断同步策略。主机指标按 Linux 可读取的 RSS、PSS 和 MemAvailable 记录，单位 KiB。预热记录不进入正式统计，`request_returned` 只表示工作进程返回，仍须检查请求结果与退出码。
+
 ## TI2V 从单模型到全矩阵
 
 先用一个新的结果目录核对 TI2V 的 MXFP8 路径。只传 `--devices 0` 可缩小到串行 CFG，`--source online` 可仅测原始权重和运行时量化。缩小范围后报告仅代表选中的组合。
