@@ -24,6 +24,27 @@ def preview(*args, **env):
 
 
 class WanModelTests(unittest.TestCase):
+    def test_eight_devices_select_only_sp4_cfg2_for_both_experts(self):
+        devices = ["7", "6", "5", "4", "3", "2", "1", "0"]
+        result = preview("--tasks", "t2v", "i2v", "--devices", *devices)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertEqual((len(plan["groups"]), plan["generations"]), (8, 36))
+        for group in plan["groups"]:
+            server = group["server"]
+            self.assertEqual(group["devices"], "7,6,5,4,3,2,1,0")
+            self.assertEqual((group["cards"], server["num_gpus"]), (8, 8))
+            self.assertEqual(
+                (server["sp_degree"], server["cfg_parallel_degree"]), (4, 2)
+            )
+            self.assertFalse(server["use_fsdp_inference"])
+            self.assertFalse(server["dit_layerwise_offload"])
+            self.assertEqual(server["dit_cpu_offload"], group["precision"] == "bf16")
+            self.assertTrue(server["text_encoder_cpu_offload"])
+            self.assertTrue(server["vae_cpu_offload"])
+        for task, ids in (("ti2v", devices), ("i2v", devices[:-1])):
+            self.assertEqual(preview("--tasks", task, "--devices", *ids).returncode, 2)
+
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "I2V input requires Pillow")
     def test_all_i2v_sessions_share_the_saved_image_before_the_first_model_load(self):
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as temporary:

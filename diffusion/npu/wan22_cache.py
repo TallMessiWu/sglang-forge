@@ -39,9 +39,9 @@ def configuration(
     server = dict(
         model_path=model_path(precision, source, task),
         num_gpus=cards,
-        cfg_parallel_degree=cards,
+        cfg_parallel_degree=2 if cards == 8 else cards,
         tp_size=1,
-        sp_degree=1,
+        sp_degree=4 if cards == 8 else 1,
         attention_backend="fa",
         attention_backend_config={"precision": "bf16"},
         # Streaming layers can batch both serial CFG branches into one forward.
@@ -53,6 +53,16 @@ def configuration(
         warmup_mode="off",
         **weight_args(precision, source),
     )
+    if cards == 8:
+        # SP shards activations, not weights. Stage BF16 experts at their use
+        # sites without wrapping Cache-DiT blocks or moving MXFP8 weights.
+        server.update(
+            ulysses_degree=4,
+            dit_cpu_offload=precision == "bf16",
+            text_encoder_cpu_offload=True,
+            image_encoder_cpu_offload=True,
+            vae_cpu_offload=True,
+        )
     sample = {
         "prompt": "Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage.",
         "negative_prompt": "blurry, static, distorted, captions, watermark",
@@ -105,9 +115,8 @@ def model_groups(args: argparse.Namespace, task: str):
         weights.extend(itertools.product(args.precision, args.source))
     else:
         weights.append(("mxfp8", A14B_SOURCES[task]))
-    for (precision, source), cards in itertools.product(
-        weights, range(1, len(args.devices) + 1)
-    ):
+    counts = (8,) if len(args.devices) == 8 else range(1, len(args.devices) + 1)
+    for (precision, source), cards in itertools.product(weights, counts):
         server, sample = configuration(precision, source, cards, task)
         if task == "i2v":
             sample.update(
@@ -263,7 +272,10 @@ def main() -> None:
     )
     parser.add_argument("--timeout", type=int, default=3600, help="每个进程的超时秒数")
     parser.add_argument(
-        "--devices", type=int, nargs="+", help="首卡串行 CFG，提供第二张则另测双卡 CFG"
+        "--devices",
+        type=int,
+        nargs="+",
+        help="1/2 卡逐级测 CFG，A14B 指定八卡时仅测 SP4 × CFG2",
     )
     parser.add_argument(
         "--calibration", action="store_true", help="预览单卡无缓存校准计划"
@@ -304,8 +316,11 @@ def main() -> None:
         values = getattr(args, name)
         if len(set(values)) != len(values):
             parser.error(f"--{name} 有重复项")
-    if min(args.devices) < 0 or len(args.devices) > (1 if args.calibration else 2):
-        parser.error("只支持单卡或双卡，校准限单卡。请指定非负的设备编号")
+    allowed = {1} if args.calibration else {1, 2}
+    if not args.calibration and "ti2v" not in args.tasks:
+        allowed.add(8)
+    if min(args.devices) < 0 or len(args.devices) not in allowed:
+        parser.error("设备号须非负，支持单卡或双卡，校准限单卡，纯 A14B 可指定八卡")
     if args.repeat < 1 or not math.isfinite(args.rdt) or args.rdt <= 0:
         parser.error("重复次数和残差阈值须为有限正值")
     if args.tea_only and not args.profiles:

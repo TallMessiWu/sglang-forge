@@ -90,12 +90,21 @@ class ReportTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
 
-    def write_results(self, tea=False, combined=False):
+    def write_results(self, tea=False, combined=False, a14b=False):
         import numpy as np
 
         options = ["--profiles", "fitted.json"] if tea or combined else []
         if tea:
             options.append("--tea-only")
+        if a14b:
+            options = [
+                "--tasks",
+                "t2v",
+                "--precision",
+                "mxfp8",
+                "--devices",
+                *"01234567",
+            ]
         matrix = plan(*options)
         for group in matrix["groups"]:
             source, cards = group["source"], group["cards"]
@@ -105,7 +114,9 @@ class ReportTests(unittest.TestCase):
             session = report.session_dir(self.root, group)
             method = {
                 "bf16": "UnquantizedLinearMethod",
-                "online": "NPUMXFP4DiffusionLinearMethod",
+                "online": "NPUMXFP8LinearMethod"
+                if a14b
+                else "NPUMXFP4DiffusionLinearMethod",
                 "offline": "ModelSlimMXFP4Scheme",
             }[source]
             for request in group["requests"]:
@@ -132,8 +143,18 @@ class ReportTests(unittest.TestCase):
                         "use_ret_steps": False,
                     }
                 ranks = [{"rank": i, "peak_mb": 512 + trial + i} for i in range(cards)]
+                if a14b:
+                    mode = "component-offload" if source == "bf16" else "resident"
+                    for i, rank in enumerate(ranks):
+                        rank.update(
+                            cfg_rank=i // 4,
+                            sp_rank=i % 4,
+                            cfg_size=2,
+                            sp_size=4,
+                            dit_modes=[mode, mode],
+                        )
                 if group["phase"] == "probe":
-                    skipped = {1} if source == "bf16" else {1, 2}
+                    skipped = {1} if source == "bf16" else {1, 3} if a14b else {1, 2}
                     for rank in ranks:
                         rank["attention"] = ["torch.bfloat16"]
                         rank["combined"] = list(range(4))
@@ -141,7 +162,9 @@ class ReportTests(unittest.TestCase):
                             {
                                 "step": i,
                                 "negative": neg,
-                                "expert": "transformer",
+                                "expert": "transformer_2"
+                                if a14b and i >= 2
+                                else "transformer",
                                 "total": 30,
                                 "blocks": (0 if is_tea else 2)
                                 if cached and i in skipped
@@ -152,7 +175,7 @@ class ReportTests(unittest.TestCase):
                             }
                             for i in range(4)
                             for neg in (False, True)
-                            if cards == 1 or neg == rank["rank"]
+                            if cards == 1 or neg == rank.get("cfg_rank", rank["rank"])
                         ]
                 ms = trial + (70 if cached else 100)
                 if group["phase"] == "timing":
@@ -189,6 +212,21 @@ class ReportTests(unittest.TestCase):
                 np.save(path / "frames.npy", rgb)
             (session / "run.log").write_text("test fixture")
         (self.root / "plan.json").write_text(json.dumps(matrix))
+
+    def test_sp4_report_pairs_offloaded_bf16_and_resident_mxfp8(self):
+        self.write_results(a14b=True)
+        result = report.report(self.root)
+        self.assertTrue(result["complete"], [c["errors"][:1] for c in result["cases"]])
+        case = next(c for c in result["cases"] if c["source"] == "online")
+        cached = case["modes"]["cache_dit"]
+        self.assertIn("vs_bf16", cached)
+        self.assertEqual((cached["hits"], cached["forwards"]), (4, 8))
+        self.assertEqual(cached["experts"]["transformer_2"]["negative"], [3])
+        path = self.root / "t2v-bf16-bf16-8p/timing/1-off/result.json"
+        rec = json.loads(path.read_text())
+        rec["evidence"]["ranks"][7]["dit_modes"][1] = "resident"
+        path.write_text(json.dumps(rec))
+        self.assertFalse(report.report(self.root)["complete"])
 
     def test_same_source_and_bf16_comparisons_and_probe_separation(self):
         self.write_results()

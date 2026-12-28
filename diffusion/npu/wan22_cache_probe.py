@@ -25,8 +25,14 @@ def _forward_errors(record: dict, ranks: list[dict]):
         else ["transformer", "transformer_2"]
     )
     schedule: dict[int, str] = {}
+    shard_rows: dict[int, list] = {}
     for rank in ranks:
-        branches = [False, True] if record["cards"] == 1 else [bool(rank["rank"])]
+        branch = rank["rank"]
+        if record["cards"] == 8:
+            branch = rank["rank"] // 4
+            if shard_rows.setdefault(branch, rank["rows"]) != rank["rows"]:
+                yield "同一 CFG 分支的 SP 分片执行记录不一致"
+        branches = [False, True] if record["cards"] == 1 else [bool(branch)]
         expected = [(i, neg) for i in steps for neg in branches]
         if [(r["step"], r["negative"]) for r in rank["rows"]] != expected:
             yield "CFG 分支或步序不符"
@@ -77,11 +83,27 @@ def _forward_errors(record: dict, ranks: list[dict]):
         yield "DiT 专家切换不完整"
 
 
+def branch_ranks(ranks: list[dict]) -> list[dict]:
+    """One logical forward per CFG branch, regardless of the SP shard count."""
+    return [rank for rank in ranks if rank.get("sp_rank", 0) == 0]
+
+
 def validate(record: dict, ranks: list[dict]) -> dict:
     """Recompute results from raw observations, including when reading a saved run."""
     reasons: set[str] = set()
     if [r["rank"] for r in ranks] != list(range(record["cards"])):
         reasons.add("缺少或重复的 CFG rank")
+    if record["cards"] == 8:
+        mode = "component-offload" if record["precision"] == "bf16" else "resident"
+        for rank in ranks:
+            # SGLang orders ranks tp-sp-pp-cfg-dp with TP=PP=DP=1.
+            if (rank.get("cfg_size"), rank.get("sp_size")) != (2, 4) or (
+                rank.get("cfg_rank"),
+                rank.get("sp_rank"),
+            ) != divmod(rank["rank"], 4):
+                reasons.add("实际 SP4 × CFG2 分组与计划不符")
+            if rank.get("dit_modes") != [mode, mode]:
+                reasons.add("双 DiT 驻留策略与计划不符")
     peaks = [r["peak_mb"] for r in ranks]
     if any(not math.isfinite(mb) or mb <= 0 for mb in peaks):
         reasons.add("无效的峰值显存")
@@ -93,7 +115,7 @@ def validate(record: dict, ranks: list[dict]) -> dict:
         result["denoise_ms"] = max(times, default=0)
     else:
         reasons.update(_forward_errors(record, ranks))
-        rows = [row for rank in ranks for row in rank["rows"]]
+        rows = [row for rank in branch_ranks(ranks) for row in rank["rows"]]
         hits = sum(row["blocks"] < row["total"] for row in rows)
         if record["cache"] != "off" and not hits:
             reasons.add("缓存零命中")
@@ -234,6 +256,23 @@ class RankProbe:
             "rank": self.rank,
             "peak_mb": torch.get_device_module().max_memory_allocated() / (1024**2),
         }
+        if worker.server_args.num_gpus == 8:
+            from sglang.multimodal_gen.runtime.distributed.parallel_state import (
+                get_cfg_group,
+                get_sp_group,
+            )
+
+            cfg, sp = get_cfg_group(), get_sp_group()
+            row.update(
+                cfg_size=cfg.world_size,
+                cfg_rank=cfg.rank_in_group,
+                sp_size=sp.world_size,
+                sp_rank=sp.rank_in_group,
+                dit_modes=[
+                    worker.server_args.residency_mode(name)
+                    for name in ("transformer", "transformer_2")
+                ],
+            )
         if self.events is not None:
             start, end = self.events
             end.synchronize()

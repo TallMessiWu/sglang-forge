@@ -49,6 +49,40 @@ class EvidenceTests(unittest.TestCase):
                 }
             )
 
+    def test_sp_shards_must_agree_and_count_each_branch_only_once(self):
+        self.record.update(task="t2v", cards=8)
+        ranks = []
+        for i in range(8):
+            rank = copy.deepcopy(self.ranks[i // 4])
+            rank["rows"][2]["expert"] = "transformer_2"
+            rank.update(
+                rank=i,
+                sp_rank=i % 4,
+                cfg_rank=i // 4,
+                sp_size=4,
+                cfg_size=2,
+                dit_modes=["resident", "resident"],
+                peak_mb=100 + i,
+            )
+            ranks.append(rank)
+        result = probe.validate(self.record, ranks)
+        self.assertTrue(result["valid"], result["reasons"])
+        self.assertEqual(
+            (result["hits"], result["forwards"], result["peak_mb"]), (2, 6, 107)
+        )
+        self.assertFalse(probe.validate(self.record, ranks[:-1])["valid"])
+        for change in (
+            {"cfg_rank": 1},
+            {"sp_rank": 0},
+            {"sp_size": 2},
+            {"dit_modes": ["resident", "component-offload"]},
+        ):
+            bad = copy.deepcopy(ranks)
+            bad[1].update(change)
+            self.assertFalse(probe.validate(self.record, bad)["valid"])
+        ranks[6]["rows"][1]["blocks"] = 30
+        self.assertFalse(probe.validate(self.record, ranks)["valid"])
+
     def test_count_partial_execution_once_per_cfg_branch(self):
         result = probe.validate(self.record, self.ranks)
         self.assertTrue(result["valid"], result["reasons"])

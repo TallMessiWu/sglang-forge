@@ -23,7 +23,7 @@ python3 ./npu/wan22_tea_eval.py report outputs_tea_eval > outputs_tea_eval/repor
 ```bash
 python3 ./npu/wan22_cache.py plan --precision mxfp8
 python3 ./npu/wan22_cache.py plan --calibration
-python3 ./npu/wan22_cache.py plan --tasks ti2v t2v i2v --profiles profiles.json
+python3 ./npu/wan22_cache.py plan --tasks t2v i2v --devices 0 1 2 3 4 5 6 7
 ```
 
 | 任务 | DiT 权重来源 | 输入与引导强度 | 可验收的缓存策略 |
@@ -32,11 +32,11 @@ python3 ./npu/wan22_cache.py plan --tasks ti2v t2v i2v --profiles profiles.json
 | `t2v`，T2V-A14B | BF16，运行时 MXFP8 | 纯文本，720×1280，高噪声 4.0、低噪声 3.0 | 关闭、Cache-DiT |
 | `i2v`，I2V-A14B | BF16，离线 MXFP8 | 固定图片，720×1280，高低噪声均为 3.5 | 关闭、Cache-DiT |
 
-尺寸按高×宽列出。正式请求固定 81 帧、40 步、seed 42。每种权重在首卡串行执行 CFG，再用两卡分别计算正负分支。固定 BF16 注意力、TP=SP=1、eager 执行，关闭分段图捕获以免 Cache-DiT 被禁用。两种缓存分开测。A14B 的 TeaCache 未校准，MXFP4 也不在这轮 A14B 矩阵内。
+尺寸按高×宽列出。正式请求固定 81 帧、40 步、seed 42。TI2V 在首卡串行执行 CFG，再用两卡分别计算正负分支，SP=1。A14B 八卡方案见下节。固定 BF16 注意力、TP=1、eager 执行，关闭分段图捕获以免 Cache-DiT 被禁用。两种缓存分开测。A14B 的 TeaCache 未校准，MXFP4 也不在这轮 A14B 矩阵内。
 
 ## 权重与环境
 
-在同一台机器上使用已分配的两张空闲 Ascend 950DT。示例卡号为 0、1，按实际分配替换。脚本不清卡。运行环境需安装相互匹配的 CANN、PyTorch、torch_npu、sgl-kernel-npu 和带 Diffusion 依赖的 SGLang。当前 [NPU 依赖配置](https://github.com/sgl-project/sglang/blob/5c7b970d928116796985ff1ef37cc28f38b93e22/python/pyproject_npu.toml) 指定 cache-dit 1.3.5 和 scikit-image 0.25.2。图像处理与拟合需 Pillow 和 NumPy。
+在同一台机器上使用已分配的空闲 Ascend 950DT，TI2V 用两张，A14B 用八张。示例卡号为 0、1，按实际分配替换。脚本不清卡。运行环境需安装相互匹配的 CANN、PyTorch、torch_npu、sgl-kernel-npu 和带 Diffusion 依赖的 SGLang。当前 [NPU 依赖配置](https://github.com/sgl-project/sglang/blob/5c7b970d928116796985ff1ef37cc28f38b93e22/python/pyproject_npu.toml) 指定 cache-dit 1.3.5 和 scikit-image 0.25.2。图像处理与拟合需 Pillow 和 NumPy。
 
 在当前终端设置 `SGLANG_REV` 为实际安装的 SGLang 提交号，`CANN_VERSION` 为实际运行版本。两者缺失会导致报告无法确认环境。记录每个模型的权重版本，校准与验收期间保持模型目录和内容不变。运行时量化与 BF16 共用原始权重，离线权重需带 ModelSlim 的 `quant_model_description.json`。
 
@@ -49,7 +49,22 @@ python3 ./npu/wan22_cache.py plan --tasks ti2v t2v i2v --profiles profiles.json
 | `I2V_MODEL_PATH` | `Wan2.2-I2V-A14B-Diffusers` |
 | `I2V_MXFP8_MODEL_PATH` | `Wan2.2-I2V-A14B-Diffusers-MXFP8-G2` |
 
-## 从单模型到全矩阵
+## A14B 八卡验收
+
+明确传入八个互不重复的物理卡号，只选择 t2v 或 i2v。每个模型独占八卡，依次运行，等待上一组释放设备后再启动下一组。旧的一卡和两卡入口仍会从单卡开始，A14B 验收请勿沿用。
+
+```bash
+python3 ./npu/wan22_cache.py run outputs_t2v_8p --tasks t2v --devices 0 1 2 3 4 5 6 7
+python3 ./npu/wan22_cache_report.py outputs_t2v_8p > outputs_t2v_8p/report.json
+python3 ./npu/wan22_cache.py run outputs_i2v_8p --tasks i2v --devices 0 1 2 3 4 5 6 7
+python3 ./npu/wan22_cache_report.py outputs_i2v_8p > outputs_i2v_8p/report.json
+```
+
+每个模型加载 4 次，每次预热 4 步，正式生成共 18 次。仅运行 SP4 × CFG2。按传入顺序，前四张和后四张各为一个 Ulysses 组，分别计算正、负分支。报告检查八个 rank 的分组、双专家驻留策略及组内执行一致性，每个分支每一步只计一次。40 步共 80 次逻辑前向。
+
+SP 只分摊序列计算。BF16 对两个 DiT 使用组件级 CPU 卸载，MXFP8 的 DiT 常驻设备，两者都启用编码器和 VAE 卸载。关闭 FSDP 和逐层卸载。启动前检查主机可用内存和容器上限，八个进程各自可能持有权重副本。以实际加载、专家切换和解码峰值判断能否运行。跨精度计时包含卸载开销差异，缓存收益只比较同精度的开关结果。本矩阵无法单独衡量 CFG 并行收益。
+
+## TI2V 从单模型到全矩阵
 
 先用一个新的结果目录核对 TI2V 的 MXFP8 路径。只传 `--devices 0` 可缩小到串行 CFG，`--source online` 可仅测原始权重和运行时量化。缩小范围后报告仅代表选中的组合。
 
@@ -65,15 +80,15 @@ python3 ./npu/wan22_cache.py calibrate outputs_cache_cal --devices 0
 python3 ./npu/wan22_teacache.py fit outputs_cache_cal --output outputs_cache_cal/profiles.json
 ```
 
-确认校准结果有效后，另起新目录运行三模型验收。校准 30 次，正式生成 212 次，分别加载模型 5 次和 36 次。每次加载后先做一次 4 步预热。两批编码前 RGB 数据合计约 49.7 GiB，另需预留日志、缓存和重跑空间。
+确认校准结果有效后，另起新目录运行 TI2V 验收。校准 30 次，正式生成 140 次，分别加载模型 5 次和 20 次。每次加载后先做一次 4 步预热。
 
 ```bash
-python3 ./npu/wan22_cache.py run outputs_cache_all --tasks ti2v t2v i2v \
+python3 ./npu/wan22_cache.py run outputs_cache_all --tasks ti2v \
   --profiles outputs_cache_cal/profiles.json --devices 0 1
 python3 ./npu/wan22_cache_report.py outputs_cache_all > outputs_cache_all/report.json
 ```
 
-单独复核 TeaCache 时只指定 `ti2v`，在 `--profiles` 外加 `--tea-only`。单独复核双 DiT 可只传 `--tasks t2v i2v` 并省略 `--profiles`。默认 Cache-DiT 残差阈值为 0.24，调整 `--rdt` 后保留新旧两批结果。每个进程默认超时 3600 秒，必要时用 `--timeout` 调整。遇到超时或失败请保留原目录并查看对应的 `run.log`，重新运行使用新目录。
+单独复核 TeaCache 时只指定 `ti2v`，在 `--profiles` 外加 `--tea-only`。默认 Cache-DiT 残差阈值为 0.24，调整 `--rdt` 后保留新旧两批结果。每个进程默认超时 3600 秒，必要时用 `--timeout` 调整。遇到超时或失败请保留原目录并查看对应的 `run.log`，重新运行使用新目录。
 
 ## 复核证据和部署边界
 

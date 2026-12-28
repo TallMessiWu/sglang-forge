@@ -10,7 +10,7 @@ from statistics import median
 
 from wan22_cache_env import validate_stack
 from wan22_cache_image import verify_input
-from wan22_cache_probe import validate
+from wan22_cache_probe import branch_ranks, validate
 from wan22_usp import compare_pixels, timing_ms
 
 READ_ERRORS = (OSError, KeyError, ValueError, TypeError, EOFError)
@@ -139,7 +139,7 @@ def _inspect(
 def _probe_details(evidence: dict) -> dict:
     experts: dict[str, dict] = {}
     attention = set()
-    for rank in evidence["ranks"]:
+    for rank in branch_ranks(evidence["ranks"]):
         attention.update(rank.get("attention", []))
         for row in rank["rows"]:
             expert = experts.setdefault(
@@ -265,6 +265,18 @@ def _compare(case: dict, probes: dict, bf16: dict, refs: dict) -> None:
     server.pop("quantization", None)
     if case["source"] == "offline":
         server["model_path"] = bf16["server"]["model_path"]
+    if case["cards"] == 8 and case is not bf16:
+        # Compare pixels across deployment policies, never infer a pure
+        # quantization speedup from a change in expert residency.
+        if (
+            server["dit_cpu_offload"] is not False
+            or bf16["server"]["dit_cpu_offload"] is not True
+        ):
+            raise ValueError("八卡对照需要 BF16 卸载、MXFP8 常驻")
+        server["dit_cpu_offload"] = True
+        case["bf16_comparison"] = (
+            "BF16 双专家卸载，MXFP8 常驻，跨精度耗时包含驻留策略差异"
+        )
     if server != bf16["server"]:
         raise ValueError("BF16 对照的加载或并行配置不匹配")
     baseline = case["modes"]["off"]["timing"]
