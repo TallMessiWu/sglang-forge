@@ -97,6 +97,8 @@ class ExecutionTests(CLIBase):
             "mindiesd/parallel/quantized_attention_wire.py",
             "mindiesd/layers/flash_attn/fused_infer_attention_score.py",
             "sglang/multimodal_gen/runtime/layers/attention/layer.py",
+            "sglang/multimodal_gen/runtime/layers/attention/parallel/usp.py",
+            "sglang/multimodal_gen/runtime/models/dits/wanvideo.py",
             "sglang/multimodal_gen/runtime/layers/attention/backends/ascend_fa.py",
         ):
             path = self.work / f
@@ -204,8 +206,8 @@ class DiffGenerator:
         self.cli("report", "--root", str(self.out))
         report = json.loads((self.out / "summary.json").read_text())
         self.assertTrue(report["complete"])
-        self.assertTrue(report["versions"]["SGLANG_REV"].startswith("df880e91a77"))
-        self.assertTrue(report["versions"]["MINDIESD_REV"].startswith("42b3239"))
+        self.assertTrue(report["versions"]["SGLANG_REV"].startswith("165c9896732"))
+        self.assertTrue(report["versions"]["MINDIESD_REV"].startswith("0cb876f"))
         self.assertEqual(report["cases"][0]["runs"]["C2"][0]["route"], "parallel-reuse")
         self.assertEqual(report["generations"], 4)
         self.assertEqual(report["loads"], 2)
@@ -225,10 +227,11 @@ class DiffGenerator:
 
     def test_previous_parallel_batch_is_read_only(self):
         self.execute()
-        sglang = "ccfc097948258aa677a8fdcac1617fa1dea98a6a"
-        for previous in (
-            "9464e83dc9c017784731fdbcc3e9e7b6b2b97a29",
-            "b42169acf8b93ceaf8a93cda433c2c9819e72db9",
+        previous_sglang = "ccfc097948258aa677a8fdcac1617fa1dea98a6a"
+        for sglang, previous in (
+            ("df880e91a779bb12e7250483a803de4d42083a18", "42b32399b7fb53403bc555e0692cb54618435141"),
+            (previous_sglang, "9464e83dc9c017784731fdbcc3e9e7b6b2b97a29"),
+            (previous_sglang, "b42169acf8b93ceaf8a93cda433c2c9819e72db9"),
         ):
             with self.subTest(mindiesd=previous):
                 plan = self.out / "plan.json"

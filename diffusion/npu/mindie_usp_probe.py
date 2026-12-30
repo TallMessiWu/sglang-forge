@@ -5,12 +5,14 @@ import os
 import sys
 import tempfile
 import time
+from contextlib import nullcontext
 from functools import partial
 from importlib import import_module, metadata
 from inspect import signature
 from pathlib import Path
 from statistics import median
 from types import ModuleType
+from unittest.mock import patch
 
 import torch
 import torch.distributed as dist
@@ -405,7 +407,14 @@ def execute_probe(args, case):
         config = (case, versions, builds, tuple(sdk.__file__ for sdk in sdks.values()))
         if not all(item == config for item in gather(config)):
             raise ValueError("各 rank 的参数或环境不一致")
-        with torch.inference_mode():
+        # The merged SDK rejects CPU tensors. Only the explicit Gloo simulation
+        # substitutes the device check, leaving shape and group checks intact.
+        runtime = (
+            patch("mindiesd.parallel._layers.require_dense_mxfp8_runtime")
+            if args.mock and args.parallel
+            else nullcontext()
+        )
+        with torch.inference_mode(), runtime:
             qkv, options = inputs(case["shape"], device, torch.bfloat16, args.rotation)
             if args.parallel:
                 calls = parallel_calls(sdks["S"], qkv, options)
