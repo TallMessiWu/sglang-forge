@@ -1,6 +1,35 @@
 """Opt-in DiT-only strategy selection inside a disposable experiment worker."""
 
+from contextlib import contextmanager
+
+COPY_FLAGS = {"sync": False, "async": True, "snapshot": None}
 EXPERTS = ("transformer", "transformer_2")
+
+
+@contextmanager
+def sync_only(module):
+    """Fail before enqueueing an unexpected full-model async D2H."""
+    move = module.to
+    previous = vars(module).get("to")
+    called = False
+
+    def checked(device, **kwargs):
+        nonlocal called
+        if str(device) != "cpu" or kwargs.get("non_blocking", False) is not False:
+            raise RuntimeError("禁止完整专家异步回传或意外的目标设备")
+        called = True
+        return move(device, **kwargs)
+
+    module.to = checked
+    try:
+        yield
+        if not called:
+            raise RuntimeError("未观察到组件卸载调用")
+    finally:
+        if previous is None:
+            del module.to
+        else:
+            module.to = previous
 
 
 class ExpertExperiment:
@@ -40,7 +69,8 @@ class ExpertExperiment:
             raise RuntimeError(f"{name} 的实际快照与实验计划不符")
         ptr = snapshot[key].data_ptr() if snapshot is not None else None
         del snapshot, weight
-        result = original(strategy, module, use, state)
+        with sync_only(module):
+            result = original(strategy, module, use, state)
         restored = module.get_parameter(key)
         if not restored.is_cpu or (ptr is not None and ptr != restored.data_ptr()):
             raise RuntimeError(f"{name} 未恢复预期 CPU 权重")

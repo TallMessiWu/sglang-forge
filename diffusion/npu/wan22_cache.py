@@ -255,6 +255,10 @@ def launch(root: Path, group: dict, timeout: int) -> None:
             if worker.poll() is None:
                 os.killpg(worker.pid, signal.SIGKILL)
             raise RuntimeError(f"运行超时或已中断，详见 {log_path}") from None
+    if group.get("offload_experiment"):
+        (session / "exit.json").write_text(
+            json.dumps({"pid": worker.pid, "returncode": rc})
+        )
     if rc or any(
         not (request_dir(session, item) / "result.json").is_file()
         for item in group["requests"]

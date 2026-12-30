@@ -12,6 +12,7 @@ from sglang.multimodal_gen.runtime.managers.memory_managers.residency.strategies
 from sglang.multimodal_gen.runtime.managers.memory_managers.weight_snapshot import (
     weight_snapshot,
 )
+from wan22_offload_hooks import COPY_FLAGS
 
 
 class Payload(torch.nn.Module):
@@ -72,7 +73,7 @@ class Component:
         w = self.module.weight
         self.copy_flag = self.module.copy_flag
         self.restored = w.data_ptr() == self.cpu_ptr
-        expected = {"sync": False, "async": True, "snapshot": None}[self.module.mode]
+        expected = COPY_FLAGS[self.module.mode]
         if self.copy_flag is not expected or (expected is None and not self.restored):
             raise ValueError("实际 D2H 参数或快照存储不符")
         if (

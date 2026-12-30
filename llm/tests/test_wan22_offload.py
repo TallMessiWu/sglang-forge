@@ -13,6 +13,7 @@ CLI = NPU / "wan22_offload.py"
 
 sys.path.insert(0, str(NPU))
 try:
+    import wan22_offload_hooks
     from wan22_offload import (
         check_experts,
         check_headroom,
@@ -114,3 +115,34 @@ class OffloadTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "退出"):
                 micro_report(root, plan(range(8), "t2v"))
+
+    def test_model_rejects_late_worker_failure_and_missing_status(self):
+        from wan22_offload import check_exit
+
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
+            session = Path(temp)
+            with self.assertRaises(OSError):
+                check_exit(session)
+            (session / "exit.json").write_text('{"pid": 321, "returncode": 1}')
+            with self.assertRaises(ValueError):
+                check_exit(session)
+            (session / "exit.json").write_text('{"pid": 321, "returncode": 0}')
+            check_exit(session)
+
+    def test_reject_async_before_full_weight_copy_and_restore_method(self):
+        sync_only = wan22_offload_hooks.sync_only
+
+        class Module:
+            called = False
+
+            def to(self, device, **kwargs):
+                self.called = True
+
+        module = Module()
+        with self.assertRaises(RuntimeError), sync_only(module):
+            module.to("cpu", non_blocking=True)
+        self.assertFalse(module.called)
+        self.assertNotIn("to", vars(module))
+        with sync_only(module):
+            module.to("cpu", non_blocking=False)
+        self.assertTrue(module.called)

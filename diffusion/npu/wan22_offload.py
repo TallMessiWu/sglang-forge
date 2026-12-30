@@ -5,6 +5,7 @@ import json
 import math
 import multiprocessing
 import os
+import subprocess
 import time
 import traceback
 from contextlib import redirect_stderr, redirect_stdout
@@ -14,6 +15,7 @@ from statistics import median
 
 from wan22_cache import model_groups as cache_groups
 from wan22_cache_env import validate_stack
+from wan22_offload_hooks import COPY_FLAGS
 
 
 def plan(devices, task):
@@ -38,6 +40,24 @@ def check_headroom(host_bytes, cgroup_bytes, minimum_gib):
         )
 
 
+def check_runtime():
+    import sglang
+
+    base = Path(sglang.__file__).resolve().parent
+    revision = subprocess.check_output(
+        ["git", "-C", str(base), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if (
+        revision != "1fab828f01dfc7609934ceddec05911211140b66"
+        or os.environ.get("SGLANG_REV") != revision
+    ):
+        raise RuntimeError("实验需要从指定同步卸载提交 1fab828f 导入 SGLang")
+    subprocess.run(
+        ["git", "-C", str(base), "diff", "--quiet", "HEAD", "--", "multimodal_gen"],
+        check=True,
+    )
+
+
 def guard(minimum_gib):
     import psutil
     from sglang.multimodal_gen.runtime.managers.memory_managers.budget.host import (
@@ -59,7 +79,7 @@ def summarize(rows, mode, mib, repeats):
     expected = {(rank, t) for rank in range(8) for t in range(1, repeats + 1)}
     if keys != expected or len(rows) != len(keys):
         raise ValueError("缺少或重复 rank / 轮次")
-    flag = {"sync": False, "async": True, "snapshot": None}[mode]
+    flag = COPY_FLAGS[mode]
     metrics = (
         "load_ms",
         "release_ms",
@@ -239,6 +259,12 @@ def model_groups(root, config):
         yield root / f"{i + 1}-{mode}", dict(group, offload_experiment=mode)
 
 
+def check_exit(session):
+    status = json.loads((session / "exit.json").read_text())
+    if status["returncode"] != 0 or status["pid"] <= 0:
+        raise ValueError(f"{session} 模型进程退出异常 {status}")
+
+
 def model_report(root, config, stack, count=4):
     import wan22_cache_report as audit
     from wan22_cache_image import verify_input
@@ -250,6 +276,7 @@ def model_report(root, config, stack, count=4):
     blocks = []
     for folder, group in list(model_groups(root, config))[:count]:
         session = audit.session_dir(folder, group)
+        check_exit(session)
         if json.loads((session / "job.json").read_text()) != group:
             raise ValueError(f"{session} 运行计划或路径不匹配")
         measurements = []
@@ -322,6 +349,7 @@ def main():
             parser.error("卡序、任务或实验参数与首轮不符")
         if args.command != "report":
             isolate(root, config["devices"])
+            check_runtime()
         result = (
             run_micro(root, config)
             if args.command == "micro"
