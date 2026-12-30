@@ -16,10 +16,11 @@ from pathlib import Path
 
 from wan22_usp import configuration, timing_ms, versions
 
-SGLANG = "165c989673205a85182410bf9f1c0558ac99819f"
+SGLANG = "28e3d3a68b46a61a9f7e13abb705584acd40accd"
 MINDIESD = "0cb876f5663192ec2e13c32cd7629dea7cd7c0c1"
 # Historical runs remain readable only with the exact pair used for that run.
 PREVIOUS_PARALLEL = (
+    ("165c989673205a85182410bf9f1c0558ac99819f", "0cb876f5663192ec2e13c32cd7629dea7cd7c0c1"),
     ("df880e91a779bb12e7250483a803de4d42083a18", "42b32399b7fb53403bc555e0692cb54618435141"),
     ("ccfc097948258aa677a8fdcac1617fa1dea98a6a", "9464e83dc9c017784731fdbcc3e9e7b6b2b97a29"),
     ("ccfc097948258aa677a8fdcac1617fa1dea98a6a", "b42169acf8b93ceaf8a93cda433c2c9819e72db9"),
@@ -135,6 +136,7 @@ def verify_sources():
             "multimodal_gen/runtime/layers/attention/backends/ascend_fa.py",
             "multimodal_gen/runtime/layers/attention/layer.py",
             "multimodal_gen/runtime/layers/attention/parallel/usp.py",
+            "multimodal_gen/runtime/loader/fsdp_load.py",
             "multimodal_gen/runtime/models/dits/wanvideo.py",
         ),
         prefix="python/",
