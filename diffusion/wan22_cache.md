@@ -113,3 +113,23 @@ python3 ./npu/wan22_cache_report.py outputs_cache_all > outputs_cache_all/report
 3. `timing` 进程单独计时，默认每种模式交错运行 3 次。报告的去噪耗时取各卡去噪阶段首尾 NPU 事件时长的最大值，端到端耗时取 SGLang 请求计时，显存取各卡分配峰值中的最大值。保留原始主机计时供排查异步下发。比较中位数和最小至最大区间，单轮速度变化或区间重叠不足以认定稳定加速。
 4. 只在同模型、同输入和同 CFG 方式内比较。先看同精度关缓存的 `vs_off`，再看 BF16 关缓存的 `vs_bf16`。结合编码前 RGB 的 PSNR、SSIM、相邻帧变化误差 `temporal_mae`、单色帧和冻结帧检查画质，并人工复核运动、细节和时序。缓存与基线间允许有损差异。
 5. `complete=true` 表示计划内证据校验完成。部署结论另按组合记录，只有画质达标且多轮端到端耗时稳定下降的组合可推荐。零命中、实测画质问题、回退或无净收益的组合列为受限并注明原因，明确拒绝的配置列为不支持。缺证、未校准或未实测的组合保留为未验证。
+
+## 八卡卸载策略对照
+
+用 [SGLang 1fab828f](https://github.com/TallMessiWu/sglang/commit/1fab828f01dfc7609934ceddec05911211140b66) 和上述环境。先核对实际导入路径及 `SGLANG_REV`、`CANN_VERSION`。该版本公开的 `snapshot-offload` 选项仅允许独立显存 CUDA。Forge 只在隔离的实验进程里给两个 DiT 选择底层 `SnapshotOffloadStrategy`，不额外申请锁页预算。此实验不能作为 Ascend 已支持该部署选项的证据。
+
+在 `diffusion/` 目录运行。八卡独占，固定物理卡顺序。将 OUT 设为项目 tmp 下尚不存在的短路径。默认 T2V，另测 I2V 时换新目录并将全部命令改成 `--task i2v`。
+
+```bash
+args=(--task t2v --devices 0 1 2 3 4 5 6 7)
+python3 npu/wan22_offload.py plan "${args[@]}"
+python3 npu/wan22_offload.py micro "$OUT" "${args[@]}"
+# 检查 micro.json、进程退出码、主机内存和设备释放后再执行模型
+python3 npu/wan22_offload.py model "$OUT" "${args[@]}"
+python3 npu/wan22_offload.py report "$OUT" "${args[@]}"
+```
+
+- 组件对照每种策略新启八个进程，各进程只看一张卡。每卡使用单个 BF16 权重张量，从 64、256 到 1024 MiB 逐级测试。每档预热一轮、正式五轮，每轮分别做单独释放、释放完成后计算、提交释放后在另一条流计算三次往返。每次都校验设备和 CPU 数据。独立计算为 8 次 4096 阶 BF16 矩阵乘。重叠收益只反映这段合成负载。禁止把异步对照放大到完整专家。
+- 每轮取八卡最慢值再汇总中位数与范围。`submit_ms` 到主机调用返回，`release_ms` 等到设备同步完成。`gib_s` 按单卡权重字节数除以完成耗时计算。快照恢复 CPU 存储，不计算 D2H 带宽。`load_ms` 包含准备快照与 H2D。Linux `rss_peak_kib` 为进程启动以来的高水位，各大小共享进程。同步记录主机 MemAvailable、容器内存和设备 HBM，不能直接把各进程 RSS 加总当作实际主机占用。
+- 整模型固定 BF16、SP4 × CFG2、关闭特征缓存。按同步、快照、快照、同步加载四次，每次预热 4 步后生成两次 40 步视频。首尾两组分别与相邻快照组的同序号请求配对。检查八个 rank 实际卸载两个专家，快照路径核对首个参数的 CPU 存储恢复，所有编码前 RGB 必须与首个同步结果逐像素一致。`e2e` 和 `denoise` 单位为毫秒，`peak_mb` 单位为 MiB。保留相同目录和权重路径以重算报告。
+- 组件实验和每次模型加载前，分别要求主机与 cgroup 可用内存至少 32 和 1024 GiB（扣除可回收文件缓存的影响）。这是针对上一轮机器的保守实验门槛，不保证没有 OOM。出现 207001、系统异常、数据不一致或进程残留时停止，保留原目录。完整模型只比较同步与快照，不能据此断言同步相对异步的端到端损益。

@@ -158,7 +158,15 @@ def _start_rank(session_dir: Path, phase: str, cards: int, spec) -> None:
         bootstrap_scheduler_process,
     )
 
-    RankProbe(session_dir, phase, spec.rank, cards).register()
+    probe = RankProbe(session_dir, phase, spec.rank, cards)
+    experiment = json.loads((session_dir / "job.json").read_text()).get(
+        "offload_experiment"
+    )
+    if experiment:
+        from wan22_offload_hooks import ExpertExperiment
+
+        probe.experiment = ExpertExperiment(experiment)
+    probe.register()
     bootstrap_scheduler_process(spec)
 
 
@@ -166,6 +174,7 @@ class RankProbe:
     """One scheduler rank, one active request, two independent CFG branches."""
 
     def __init__(self, session: Path, phase: str, rank: int, cards: int):
+        self.experiment = None
         self.warmup = WarmupTrace(session, rank) if cards == 8 else None
         self.current = session / "current"
         self.phase = phase
@@ -211,6 +220,18 @@ class RankProbe:
                     partial(self.warmup.transfer, direction),
                     HookType.AROUND,
                 )
+        if self.experiment:
+            prefix = "managers.memory_managers."
+            register(
+                prefix + "component_manager._build_residency_strategy",
+                self.experiment.select,
+                HookType.AFTER,
+            )
+            register(
+                prefix + "residency.strategies.ComponentOffloadStrategy.finish_use",
+                self.experiment.finish,
+                HookType.AROUND,
+            )
         if self.phase == "timing":
             register(
                 "pipelines_core.stages.denoising.DenoisingStage.forward",
@@ -289,6 +310,8 @@ class RankProbe:
             from wan22_teacache import Recorder
 
             self.recorder = Recorder()
+        if self.experiment:
+            self.experiment.observed.clear()
         # GPUWorker resets the allocator peak before the pipeline call on every rank.
         output = original(worker, req, **kwargs)
         row: dict = {
@@ -296,6 +319,8 @@ class RankProbe:
             "rank": self.rank,
             "peak_mb": torch.get_device_module().max_memory_allocated() / (1024**2),
         }
+        if self.experiment:
+            row["offload"] = self.experiment.observed.copy()
         if self.events is not None:
             start, end = self.events
             end.synchronize()
